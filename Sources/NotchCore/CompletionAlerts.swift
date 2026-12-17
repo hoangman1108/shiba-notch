@@ -10,6 +10,8 @@ public struct Completion: Identifiable, Equatable, Sendable {
     public let finishedAt: Date
     /// Copied at Stop: a SessionEnd right after it removes the session, and Open must still work.
     public let focus: FocusTarget
+    /// Arrives after the completion: git diffs the turn once Stop has been handled.
+    public var turnDiff: TurnDiffSummary?
 
     public init(
         sessionId: String,
@@ -17,7 +19,8 @@ public struct Completion: Identifiable, Equatable, Sendable {
         summary: String?,
         duration: TimeInterval,
         finishedAt: Date,
-        focus: FocusTarget
+        focus: FocusTarget,
+        turnDiff: TurnDiffSummary? = nil
     ) {
         self.sessionId = sessionId
         self.project = project
@@ -25,6 +28,7 @@ public struct Completion: Identifiable, Equatable, Sendable {
         self.duration = duration
         self.finishedAt = finishedAt
         self.focus = focus
+        self.turnDiff = turnDiff
     }
 }
 
@@ -88,6 +92,17 @@ public struct CompletionQueue: Equatable, Sendable {
         entries.removeAll { $0.sessionId == completion.sessionId }
         entries.append(completion)
         deadline = now.addingTimeInterval(Self.displaySeconds)
+        return true
+    }
+
+    /// Fills in the turn diff of a queued completion; returns whether one was waiting for it.
+    /// An empty diff is kept too, so the banner can tell "no changes" from "not known yet".
+    @discardableResult
+    public mutating func attach(_ diff: TurnDiffSummary, sessionId: String) -> Bool {
+        guard let index = entries.lastIndex(where: { $0.sessionId == sessionId }) else {
+            return false
+        }
+        entries[index].turnDiff = diff
         return true
     }
 
