@@ -1,4 +1,5 @@
 import AppKit
+import NotchCore
 import SwiftUI
 
 final class NotchPanel: NSPanel {
@@ -189,6 +190,7 @@ final class NotchPanelController {
     private var geometry: NotchGeometry?
     private var hoverTask: Task<Void, Never>?
     private var hoverIntent: HoverIntent?
+    private var hoverWatchTask: Task<Void, Never>?
     /// Set when a non-hover collapse leaves the pointer on the notch; cleared once it leaves.
     private var hoverSuppressed = false
     private var screenObserver: (any NSObjectProtocol)?
@@ -196,6 +198,7 @@ final class NotchPanelController {
 
     private static let hoverExpandDelay: Duration = .milliseconds(120)
     private static let hoverCollapseDelay: Duration = .milliseconds(300)
+    private static let hoverWatchInterval: Duration = .milliseconds(500)
 
     init(model: AppModel) {
         self.model = model
@@ -272,7 +275,42 @@ final class NotchPanelController {
             MainActor.assumeIsolated { self?.pointerMoved() }
             return event
         }
-        eventMonitors = [global, local].compactMap { $0 }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let globalClick = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clicked() }
+        }
+        let localClick = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+            MainActor.assumeIsolated { self?.clicked() }
+            return event
+        }
+        eventMonitors = [global, local, globalClick, localClick].compactMap { $0 }
+    }
+
+    /// A pinned panel ignores the pointer leaving, so a click elsewhere is what dismisses it.
+    private func clicked() {
+        guard expansion == .hotKey, !isPointerInside else { return }
+        collapse()
+    }
+
+    private var isPointerInside: Bool {
+        visibleRect().map { Self.contains($0, NSEvent.mouseLocation) } ?? false
+    }
+
+    private func watchHover() {
+        var hold = HoverHold(pointerInside: isPointerInside)
+        hoverWatchTask = Task { [weak self] in
+            while true {
+                do {
+                    try await Task.sleep(for: Self.hoverWatchInterval)
+                } catch {
+                    return
+                }
+                guard let self, self.expansion == .hover else { return }
+                if hold.shouldClose(pointerInside: self.isPointerInside) {
+                    self.scheduleHover(.collapse)
+                }
+            }
+        }
     }
 
     /// The rect of the shape the user can currently see, in screen coordinates.
@@ -396,6 +434,7 @@ final class NotchPanelController {
 
     private func expand(_ reason: Expansion) {
         cancelHover()
+        hoverWatchTask?.cancel()
         if !layout.isExpanded { model.panelWillExpand() }
         expansion = reason
         panel.allowsKey = reason == .hotKey
@@ -404,11 +443,13 @@ final class NotchPanelController {
             panel.makeKeyAndOrderFront(nil)
         }
         updateMouseCapture()
+        if reason == .hover { watchHover() }
     }
 
     /// Settles on the banner while approvals wait, so closing the panel never hides them.
     private func collapse() {
         cancelHover()
+        hoverWatchTask?.cancel()
         let resting: Expansion = model.banner == nil ? .collapsed : .banner
         expansion = resting
         panel.allowsKey = false
