@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             failLaunch(error)
             return
         }
+        model.chat.pruneAttachments()
         let panel = NotchPanelController(model: model)
         do {
             hotKey = try HotKey { [weak panel] in panel?.toggleFromHotKey() }

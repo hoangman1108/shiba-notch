@@ -23,7 +23,11 @@ struct ChatThreadView: View {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(chat.messages) { message in
                     switch message.role {
-                    case .user: UserBubble(text: message.text)
+                    case .user:
+                        UserBubble(
+                            text: message.text, attachments: message.attachments ?? [],
+                            store: model.chat.attachmentStore,
+                            onOpen: { model.previewChatAttachment($0, among: $1) })
                     case .assistant: AnswerView(message: message)
                     }
                 }
@@ -42,9 +46,9 @@ struct ChatThreadView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let queued = activity?.queued { QueuedNote(text: queued) }
+            if let queued = activity?.queued { QueuedNote(draft: queued) }
             ChatField(
-                model: model, text: draft,
+                model: model, chatID: chat.id, text: draft,
                 placeholder: "Message \(chat.agent.displayName)",
                 sendTitle: activity == nil ? "Send" : "Queue",
                 fill: Theme.surfaceCard
@@ -138,21 +142,50 @@ private struct IconButton: View {
 
 private struct UserBubble: View {
     let text: String
+    let attachments: [ChatAttachment]
+    let store: ChatAttachmentStore
+    /// The file clicked, and every file of the message for Quick Look to page through.
+    let onOpen: (ChatAttachment, [ChatAttachment]) -> Void
+
+    private var images: [ChatAttachment] { attachments.filter { $0.kind == .image } }
+    private var files: [ChatAttachment] { attachments.filter { $0.kind != .image } }
+    /// The order they appear in: tiles first, then chips.
+    private var ordered: [ChatAttachment] { images + files }
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 48)
-            Text(verbatim: text)
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textPrimary)
-                .textSelection(.enabled)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Theme.surfaceControl))
+        VStack(alignment: .trailing, spacing: 6) {
+            if !images.isEmpty {
+                HStack {
+                    Spacer(minLength: 48)
+                    AttachmentImageTiles(
+                        images: images, store: store, onOpen: { onOpen($0, ordered) })
+                }
+            }
+            if !files.isEmpty {
+                HStack {
+                    Spacer(minLength: 48)
+                    AttachmentChips(
+                        attachments: files, store: store, alignment: .trailing,
+                        onOpen: { onOpen($0, ordered) })
+                }
+            }
+            if !text.isEmpty {
+                HStack {
+                    Spacer(minLength: 48)
+                    Text(verbatim: text)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textPrimary)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Theme.surfaceControl))
+                }
+                .accessibilityLabel("You: \(text)")
+            }
         }
-        .accessibilityLabel("You: \(text)")
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -243,7 +276,12 @@ private struct StreamingAnswer: View {
 }
 
 private struct QueuedNote: View {
-    let text: String
+    let draft: ChatDraft
+
+    private var text: String {
+        let files = draft.attachments.map(\.name).joined(separator: ", ")
+        return [draft.text, files].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
