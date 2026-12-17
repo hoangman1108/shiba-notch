@@ -65,10 +65,17 @@ private func statusContext(_ state: String) -> String {
     #"{"__typename":"StatusContext","context":"ci/legacy","state":"\#(state)"}"#
 }
 
-private func rollupState(_ contexts: [String]) throws -> CIState {
-    let json = "[" + contexts.joined(separator: ",") + "]"
-    let decoded = try JSONDecoder().decode([CheckContext].self, from: Data(json.utf8))
-    return PRService.ciState(for: decoded)
+private func contexts(_ json: [String]) throws -> [CheckContext] {
+    let array = "[" + json.joined(separator: ",") + "]"
+    return try JSONDecoder().decode([CheckContext].self, from: Data(array.utf8))
+}
+
+private func rollupState(_ json: [String]) throws -> CIState {
+    PRService.ciState(for: try contexts(json))
+}
+
+private func checkSummary(_ json: [String]) throws -> CheckSummary {
+    PRService.summarize(try contexts(json))
 }
 
 @Suite struct PRServiceTests {
@@ -203,10 +210,77 @@ private func rollupState(_ contexts: [String]) throws -> CIState {
         #expect(prs.first { $0.id == "me/app#1" }?.ciState == .failing)
     }
 
+    @Test func countsMixedCheckRunsAndStatusContexts() throws {
+        let summary = try checkSummary([
+            checkRun("COMPLETED", "SUCCESS"), checkRun("COMPLETED", "NEUTRAL"),
+            checkRun("IN_PROGRESS", ""), statusContext("SUCCESS"), statusContext("PENDING"),
+        ])
+        #expect(summary == CheckSummary(ciState: .pending, passed: 3, total: 5))
+        let failing = try checkSummary([
+            checkRun("COMPLETED", "FAILURE"), statusContext("ERROR"), statusContext("SUCCESS"),
+        ])
+        #expect(failing == CheckSummary(ciState: .failing, passed: 1, total: 3))
+    }
+
+    @Test func countsZeroAndAllSkippedChecks() throws {
+        #expect(try checkSummary([]) == CheckSummary(ciState: .none, passed: 0, total: 0))
+        #expect(PRService.summarize(nil) == CheckSummary(ciState: .none, passed: 0, total: 0))
+        let skipped = try checkSummary([
+            checkRun("COMPLETED", "SKIPPED"), checkRun("COMPLETED", "SKIPPED"),
+        ])
+        #expect(skipped == CheckSummary(ciState: .passing, passed: 2, total: 2))
+    }
+
+    @Test func totalCountCoversChecksPastTheFirstPage() throws {
+        let decoded = try contexts([checkRun("COMPLETED", "SUCCESS")])
+        let summary = PRService.summarize(decoded, rollupState: "FAILURE", totalCount: 140)
+        #expect(summary == CheckSummary(ciState: .failing, passed: 1, total: 140))
+    }
+
+    @Test func enrichmentFillsCheckCounts() async throws {
+        var routes = Routes()
+        routes.authored = .success(searchJSON([("NA", "me/app", 1, "2026-12-01T00:00:00Z")]))
+        routes.reviewRequested = .success(searchJSON([("NR", "t/lib", 2, "2026-12-02T00:00:00Z")]))
+        let mixed = "[\(checkRun("COMPLETED", "SUCCESS")),\(checkRun("COMPLETED", "SKIPPED")),"
+            + "\(statusContext("FAILURE"))]"
+        routes.graphql = .success("""
+            {"data":{"nodes":[
+              {"id":"NA","reviewDecision":"","commits":{"nodes":[{"commit":
+                {"statusCheckRollup":{"state":"FAILURE",
+                  "contexts":{"totalCount":3,"nodes":\(mixed)}}}}]}},
+              {"id":"NR","reviewDecision":"","commits":{"nodes":[{"commit":
+                {"statusCheckRollup":null}}]}}
+            ]}}
+            """)
+
+        let prs = try await routes.service().fetch(watchedRepos: [])
+
+        let authored = try #require(prs.first { $0.id == "me/app#1" })
+        #expect(authored.ciState == .failing)
+        #expect((authored.checksPassed, authored.checksTotal) == (2, 3))
+        let review = try #require(prs.first { $0.id == "t/lib#2" })
+        #expect((review.checksPassed, review.checksTotal) == (0, 0))
+    }
+
+    @Test func watchedRepoListingFillsCheckCounts() async throws {
+        var routes = Routes()
+        let rollup = "[\(checkRun("COMPLETED", "SUCCESS")),\(checkRun("QUEUED", "")),"
+            + "\(statusContext("SUCCESS"))]"
+        routes.repos["o/w"] = .success(repoJSON(
+            number: 3, updated: "2026-11-01T00:00:00Z", rollup: rollup))
+
+        let prs = try await routes.service().fetch(watchedRepos: ["o/w"])
+
+        let watched = try #require(prs.first)
+        #expect(watched.ciState == .pending)
+        #expect((watched.checksPassed, watched.checksTotal) == (2, 3))
+    }
+
     @Test func graphQLQueryCarriesEveryNodeID() {
         let query = PRService.enrichmentQuery(nodeIDs: ["PR_a", #"we"ird"#])
         #expect(query.contains(#"nodes(ids: ["PR_a","we\"ird"])"#))
         #expect(query.contains("statusCheckRollup { state"))
+        #expect(query.contains("contexts(first: 100) { totalCount nodes"))
     }
 
     @Test func dedupKeepsMostSpecificRole() async throws {

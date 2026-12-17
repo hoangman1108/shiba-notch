@@ -51,7 +51,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 }
 
 struct NotchGeometry: Equatable {
-    static let wingWidth: CGFloat = 30
+    static let wingWidth: CGFloat = 34
     static let expandedSize = CGSize(width: 560, height: 420)
     static let fallbackNotch = CGSize(width: 200, height: 32)
 
@@ -226,7 +226,7 @@ final class NotchPanelController {
     }
 
     private func collapsedRect(_ geometry: NotchGeometry) -> NSRect {
-        let width = geometry.collapsedWidth(showWings: model.hasActiveSessions)
+        let width = geometry.collapsedWidth(showWings: model.wingActivity != nil)
         return geometry.visibleRect(width: width, height: geometry.notchSize.height)
     }
 
