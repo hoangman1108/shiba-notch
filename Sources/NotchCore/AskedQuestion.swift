@@ -22,7 +22,11 @@ public struct AskedQuestion: Codable, Sendable, Equatable {
             entry["multiSelect"] != .bool(true),
             case .array(let rawOptions)? = entry["options"], !rawOptions.isEmpty
         else { return nil }
-        let labels = rawOptions.compactMap { ApprovalFormatter.nonEmptyString($0["label"]) }
+        // Labels stay exactly as sent: the answer must match one byte for byte.
+        let labels = rawOptions.compactMap { option -> String? in
+            guard ApprovalFormatter.nonEmptyString(option["label"]) != nil else { return nil }
+            return option["label"]?.stringValue
+        }
         guard labels.count == rawOptions.count, Set(labels).count == labels.count else {
             return nil
         }

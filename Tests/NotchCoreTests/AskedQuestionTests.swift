@@ -100,6 +100,18 @@ enum QuestionFixtures {
         #expect(answers == .object(["  Which color?\n": .string("Red")]))
     }
 
+    @Test func labelsKeepTheirExactTextForChipsAndAnswers() throws {
+        let input = QuestionFixtures.input(options: [
+            QuestionFixtures.label("Red "), QuestionFixtures.label("Red"),
+        ])
+
+        #expect(AskedQuestion.chipEligible(from: input)?.options == ["Red ", "Red"])
+        let data = try #require(AskedQuestion.hookResponse(answer: "Red ", toolInput: input))
+        let answers = try QuestionFixtures.decode(data)["hookSpecificOutput"]?["updatedInput"]?[
+            "answers"]
+        #expect(answers == .object(["Which color?": .string("Red ")]))
+    }
+
     @Test(arguments: ["Green", "", "red"])
     func answerThatIsNotAnOptionIsRefused(answer: String) {
         let input = QuestionFixtures.input()

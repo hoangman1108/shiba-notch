@@ -39,8 +39,16 @@ final class AppModel {
     /// Sessions that need the user come first; the id tiebreak keeps rows from reshuffling
     /// on every hook event.
     var sessions: [AgentSession] {
-        sessionsByID.values
+        // A question's only hook event is a PreToolUse, which reads as working.
+        let asking = Set(approvals.filter { $0.question != nil }.map(\.sessionId))
+        return sessionsByID.values
             .filter { $0.phase != .ended }
+            .map { session in
+                guard asking.contains(session.id) else { return session }
+                var waiting = session
+                waiting.phase = .needsInput
+                return waiting
+            }
             .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
     }
 
