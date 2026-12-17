@@ -87,6 +87,7 @@ final class FakeGit: Sendable {
         var unpushed = 0
         var orphans: [String] = []
         var locked = false
+        var ignored: [String] = []
     }
 
     static let repoPath = "/r/app"
@@ -120,6 +121,7 @@ final class FakeGit: Sendable {
             throw ProcessRunnerError.nonZeroExit(command: "git", code: 128, stderr: "no tree")
         }
         if args.contains("--format=%ct") { return "1700000000\n" }
+        if args.contains("ls-files") { return tree.ignored.map { $0 + "\0" }.joined() }
         if args.contains("status") { return String(repeating: " M f\n", count: tree.dirty) }
         if args.contains("--count") { return "\(tree.unpushed)\n" }
         if args.contains("--oneline") { return tree.orphans.map { $0 + "\n" }.joined() }

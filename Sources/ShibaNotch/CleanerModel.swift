@@ -10,11 +10,29 @@ enum PanelTab: Hashable {
 /// What the confirmation card is asking about. Detached removal has two steps: the commit list,
 /// then the final confirm (with the typed name when any commit exists only there).
 enum CleanerConfirmation: Equatable {
-    case removeWorktree(WorktreeRow)
+    /// With the gitignored files removal deletes, as read when the user asked.
+    case removeWorktree(WorktreeRow, ignored: [String])
     case detachedCommits(DetachedReview)
     case detachedFinal(DetachedReview)
     case dropNodeModules(WorktreeRow)
     case cleanCache(CacheEntry)
+    case cleanAllSafe(SafeBatch)
+}
+
+/// Every safe worktree and safe cache at the moment the user asked, for one confirmation.
+struct SafeBatch: Equatable {
+    let rows: [WorktreeRow]
+    let ignored: [String: [String]]
+    let caches: [CacheEntry]
+}
+
+/// What a batch could not do; the rest of the batch still ran.
+struct BatchFailures: LocalizedError {
+    let messages: [String]
+
+    var errorDescription: String? {
+        "\(messages.count) skipped: " + messages.joined(separator: "; ")
+    }
 }
 
 enum CleanerSelection: Hashable {
@@ -121,9 +139,24 @@ final class CleanerModel {
         (usage[row.path] ?? nil)?.kilobytes ?? 0
     }
 
-    /// What Remove would free across every worktree that is safe right now.
+    func toggleSelection(_ item: CleanerSelection) {
+        selection = selection == item ? nil : item
+    }
+
+    var safeRows: [WorktreeRow] {
+        allRows.filter { verdict(for: $0).isSafe }.sorted { kilobytes($0) > kilobytes($1) }
+    }
+
+    /// Safe caches that have something to run; report-only entries are never in a batch.
+    var safeCaches: [CacheEntry] {
+        caches.filter { $0.safety == .safe && $0.action != .reportOnly }
+    }
+
+    /// What Clean all would free: safe worktrees plus the measured safe caches.
     var safeKilobytes: Int64 {
-        allRows.filter { verdict(for: $0).isSafe }.map(kilobytes).reduce(0, +)
+        let worktrees = safeRows.map(kilobytes).reduce(0, +)
+        let cached = safeCaches.compactMap { cacheUsage[$0.id] ?? nil }.map(\.kilobytes)
+        return worktrees + cached.reduce(0, +)
     }
 
     private var allRows: [WorktreeRow] {
@@ -145,6 +178,26 @@ final class CleanerModel {
         actionError = nil
         confirmation = request
         onPin?()
+    }
+
+    /// The card names the gitignored files git will delete, so they are read before it opens.
+    func askRemove(_ row: WorktreeRow) {
+        perform { cleaner in
+            let ignored = try await cleaner.ignoredFiles(row.path)
+            self.ask(.removeWorktree(row, ignored: ignored))
+        }
+    }
+
+    func askCleanAllSafe() {
+        let rows = safeRows
+        let batchCaches = safeCaches
+        perform { cleaner in
+            var ignored: [String: [String]] = [:]
+            for row in rows {
+                ignored[row.path] = try await cleaner.ignoredFiles(row.path)
+            }
+            self.ask(.cleanAllSafe(SafeBatch(rows: rows, ignored: ignored, caches: batchCaches)))
+        }
     }
 
     /// Step one of a detached removal reads the commits before anything is shown.
@@ -179,8 +232,8 @@ final class CleanerModel {
         _ request: CleanerConfirmation, cleaner: Cleaner, typedName: String, paths: [String]
     ) async throws {
         switch request {
-        case let .removeWorktree(row):
-            try await cleaner.removeWorktree(row, sessionPaths: paths)
+        case let .removeWorktree(row, ignored):
+            try await cleaner.removeWorktree(row, sessionPaths: paths, shownIgnored: ignored)
             drop(row)
         case let .detachedFinal(review):
             try await cleaner.removeDetached(review, typedName: typedName, sessionPaths: paths)
@@ -189,13 +242,41 @@ final class CleanerModel {
             try cleaner.dropNodeModules(row, sessionPaths: paths)
             usage[row.path] = await DiskUsageProbe.measure(row.path, runner: runner)
         case let .cleanCache(entry):
-            try await cleaner.clean(entry)
-            if let path = entry.path {
-                cacheUsage[entry.id] = await DiskUsageProbe.measure(path, runner: runner)
-            }
+            try await clean(entry, cleaner: cleaner)
+        case let .cleanAllSafe(batch):
+            try await runBatch(batch, cleaner: cleaner, paths: paths)
         case .detachedCommits:
             break
         }
+    }
+
+    private func clean(_ entry: CacheEntry, cleaner: Cleaner) async throws {
+        try await cleaner.clean(entry)
+        if let path = entry.path {
+            cacheUsage[entry.id] = await DiskUsageProbe.measure(path, runner: runner)
+        }
+    }
+
+    /// One item failing (a commit landed, a tool is missing) skips that item only.
+    private func runBatch(_ batch: SafeBatch, cleaner: Cleaner, paths: [String]) async throws {
+        var failures: [String] = []
+        for row in batch.rows {
+            do {
+                try await cleaner.removeWorktree(
+                    row, sessionPaths: paths, shownIgnored: batch.ignored[row.path] ?? [])
+                drop(row)
+            } catch {
+                failures.append(error.localizedDescription)
+            }
+        }
+        for entry in batch.caches {
+            do {
+                try await clean(entry, cleaner: cleaner)
+            } catch {
+                failures.append(error.localizedDescription)
+            }
+        }
+        if !failures.isEmpty { throw BatchFailures(messages: failures) }
     }
 
     private func perform(_ work: @escaping (Cleaner) async throws -> Void) {

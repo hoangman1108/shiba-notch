@@ -82,7 +82,18 @@ import Testing
         #expect(WorktreeSafety.verdict(for: loose, inUse: false) == .kept([.detached]))
 
         let cleaner = Cleaner(runner: runner, fileSystem: fs, scanner: scanner, home: "/nohome")
-        try await cleaner.removeWorktree(merged, sessionPaths: [])
+        try Data(".env\n".utf8).write(
+            to: URL(fileURLWithPath: repo.path).appendingPathComponent(".git/info/exclude"))
+        try Data("KEY=1".utf8).write(to: URL(fileURLWithPath: path("merged/.env")))
+        let shown = try await cleaner.ignoredFiles(path("merged"))
+        #expect(shown == [".env"])
+        await #expect {
+            try await cleaner.removeWorktree(merged, sessionPaths: [])
+        } throws: { error in
+            if case .ignoredFilesChanged = error as? CleanerError { true } else { false }
+        }
+        #expect(fs.exists(path("merged/.env")))
+        try await cleaner.removeWorktree(merged, sessionPaths: [], shownIgnored: shown)
         #expect(!fs.exists(path("merged")))
         await #expect(throws: CleanerError.self) {
             try await cleaner.removeWorktree(dirty, sessionPaths: [])

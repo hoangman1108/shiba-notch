@@ -26,6 +26,7 @@ struct CleanerConfirmationCard: View {
                 .font(.caption)
                 .foregroundStyle(isPermanent ? Theme.statusDangerText : Theme.textSecondary)
             commits
+            ignoredFiles
             nameField
             buttons
         }
@@ -56,6 +57,34 @@ struct CleanerConfirmationCard: View {
                     }
                 }
             }
+        }
+    }
+
+    /// What `git worktree remove` deletes without asking, beyond what an install rebuilds.
+    @ViewBuilder private var ignoredFiles: some View {
+        switch request {
+        case let .removeWorktree(_, ignored): IgnoredFilesList(files: ignored)
+        case let .detachedFinal(review): IgnoredFilesList(files: review.ignoredFiles)
+        case let .cleanAllSafe(batch):
+            let lossy = batch.rows.filter { !(batch.ignored[$0.path] ?? []).isEmpty }
+            if !lossy.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Gitignored files deleted with these worktrees:")
+                        .font(.caption).foregroundStyle(Theme.statusDangerText)
+                    ForEach(lossy) { row in
+                        let files = batch.ignored[row.path] ?? []
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("\(row.name) · \(files.count) gitignored")
+                                .font(.caption.weight(.semibold))
+                            Text(files.joined(separator: ", "))
+                                .font(.system(size: 11).monospaced())
+                                .foregroundStyle(Theme.textCode).lineLimit(2)
+                        }
+                    }
+                }
+            }
+        case .detachedCommits, .dropNodeModules, .cleanCache:
+            EmptyView()
         }
     }
 
@@ -93,22 +122,25 @@ struct CleanerConfirmationCard: View {
 
     private var title: String {
         switch request {
-        case let .removeWorktree(row): "Remove worktree \(row.name)?"
+        case let .removeWorktree(row, _): "Remove worktree \(row.name)?"
         case let .detachedCommits(review): "Detached HEAD in \(review.row.name)"
         case let .detachedFinal(review): "Remove worktree \(review.row.name)?"
         case .dropNodeModules: "Move node_modules to the Trash?"
         case let .cleanCache(entry): "Clean \(entry.title)?"
+        case let .cleanAllSafe(batch):
+            "Clean \(batch.rows.count + batch.caches.count) safe items?"
         }
     }
 
     private var target: String {
         switch request {
-        case let .removeWorktree(row): "\(row.path)  (\(size(row.path)))"
+        case let .removeWorktree(row, _): "\(row.path)  (\(size(row.path)))"
         case let .detachedCommits(review), let .detachedFinal(review):
             "\(review.row.path)  (\(size(review.row.path)))"
         case let .dropNodeModules(row):
             "\(row.path)/node_modules  (\(nodeModulesSize(row.path)))"
         case let .cleanCache(entry): cacheTarget(entry)
+        case let .cleanAllSafe(batch): batchTarget(batch)
         }
     }
 
@@ -116,12 +148,15 @@ struct CleanerConfirmationCard: View {
         switch request {
         case .removeWorktree, .detachedFinal:
             "Runs git worktree remove. Permanent: the folder is deleted, not moved to the "
-                + "Trash. Git refuses tracked or untracked changes, but gitignored files "
-                + "such as .env go with it."
+                + "Trash. Git refuses tracked or untracked changes, not gitignored files."
         case .detachedCommits:
             "Step 1 of 2. No branch points at this HEAD."
         case .dropNodeModules:
             "Goes to the Trash. pnpm install brings it back."
+        case .cleanAllSafe:
+            "Worktrees are removed permanently with git worktree remove; pnpm and brew prune "
+                + "permanently; the other caches go to the Trash. Each item is checked again "
+                + "first, and one that changed is skipped."
         case let .cleanCache(entry):
             switch entry.action {
             case let .command(command):
@@ -135,7 +170,7 @@ struct CleanerConfirmationCard: View {
 
     private var isPermanent: Bool {
         switch request {
-        case .removeWorktree, .detachedFinal: true
+        case .removeWorktree, .detachedFinal, .cleanAllSafe: true
         case .detachedCommits, .dropNodeModules: false
         case let .cleanCache(entry):
             if case .command = entry.action { true } else { false }
@@ -146,6 +181,7 @@ struct CleanerConfirmationCard: View {
         switch request {
         case .removeWorktree, .detachedFinal: "Remove permanently"
         case .detachedCommits: "Continue"
+        case .cleanAllSafe: "Clean all"
         case .dropNodeModules: "Move to Trash"
         case let .cleanCache(entry):
             if case .command = entry.action { "Run" } else { "Move to Trash" }
@@ -160,6 +196,17 @@ struct CleanerConfirmationCard: View {
         return "\(path)  (\(SizeText.of(measured)))"
     }
 
+    /// One line per item: worktrees first (permanent), then caches with how each is cleaned.
+    private func batchTarget(_ batch: SafeBatch) -> String {
+        let worktrees = batch.rows.map { "\($0.name)  \(size($0.path))  removed" }
+        let caches = batch.caches.map { entry in
+            let how = if case .command = entry.action { "pruned" } else { "to Trash" }
+            let measured = model.cacheUsage[entry.id].flatMap { $0 }
+            return "\(entry.title)  \(entry.path == nil ? "—" : SizeText.of(measured))  \(how)"
+        }
+        return (worktrees + caches).joined(separator: "\n")
+    }
+
     private func size(_ path: String) -> String {
         SizeText.of(model.usage[path].flatMap { $0 })
     }
@@ -167,5 +214,31 @@ struct CleanerConfirmationCard: View {
     private func nodeModulesSize(_ path: String) -> String {
         let kilobytes = model.usage[path].flatMap { $0 }?.nodeModulesKilobytes
         return kilobytes.map(SizeText.format(kilobytes:)) ?? "?"
+    }
+}
+
+private struct IgnoredFilesList: View {
+    let files: [String]
+
+    private static let maxLines = 8
+
+    var body: some View {
+        if files.isEmpty {
+            Text("No gitignored files beyond node_modules and build output.")
+                .font(.caption).foregroundStyle(Theme.textSecondary)
+        } else {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Gitignored files deleted with it:")
+                    .font(.caption).foregroundStyle(Theme.statusDangerText)
+                ForEach(files.prefix(Self.maxLines), id: \.self) {
+                    Text($0).font(.system(size: 11).monospaced())
+                        .foregroundStyle(Theme.textCode).lineLimit(1).truncationMode(.middle)
+                }
+                if files.count > Self.maxLines {
+                    Text("and \(files.count - Self.maxLines) more").font(.caption2)
+                        .foregroundStyle(Theme.textTertiary)
+                }
+            }
+        }
     }
 }

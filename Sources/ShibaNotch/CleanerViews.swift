@@ -114,6 +114,7 @@ struct CleanerSection: View {
             } else {
                 CleanerActionBar(model: model)
                 VStack(alignment: .leading, spacing: 20) {
+                    SafeToDelete(model: model)
                     WorktreeHeatmap(model: model)
                     CacheHeatmap(model: model)
                 }
@@ -124,11 +125,12 @@ struct CleanerSection: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("Storage").font(.headline)
             ForEach(TileTone.allCases, id: \.self) { tone in
-                HStack(spacing: 4) {
-                    Circle().fill(tone.legendDot).frame(width: 6, height: 6)
+                // The dot sits on the text's center line; the row aligns on text baselines.
+                HStack(alignment: .center, spacing: 4) {
+                    Circle().fill(tone.legendDot).frame(width: 7, height: 7)
                     Text(tone.legend)
                 }
                 .font(.system(size: 10))
@@ -212,7 +214,7 @@ private struct WorktreeActions: View {
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             }
             if model.verdict(for: row).isSafe {
-                Button("Remove") { model.ask(.removeWorktree(row)) }
+                Button("Remove") { model.askRemove(row) }
                     .buttonStyle(ActionButtonStyle(fill: Theme.actionDestructive))
             } else if row.entry.branch == nil, !inUse, !row.entry.isLocked,
                 !row.entry.isPrunable
@@ -225,26 +227,33 @@ private struct WorktreeActions: View {
     }
 }
 
-/// Three equal columns. Not lazy: a repo has tens of tiles, and every row needs its height.
+/// Three equal columns. Each tile gets an exact width from the grid's own measured width, so
+/// a long size or badge can never push the grid wider than the panel and shift it sideways.
 private struct HeatGrid<Item: Identifiable, Tile: View>: View {
     let items: [Item]
     @ViewBuilder let tile: (Item) -> Tile
+    @State private var width: CGFloat = 0
 
     private static var columns: Int { 3 }
+    private static var spacing: CGFloat { 8 }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Self.spacing) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: Self.spacing) {
                     ForEach(row) { item in
-                        tile(item).frame(maxWidth: .infinity)
-                    }
-                    ForEach(row.count..<Self.columns, id: \.self) { _ in
-                        Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                        tile(item).frame(width: columnWidth)
                     }
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+    }
+
+    private var columnWidth: CGFloat {
+        let gaps = Self.spacing * CGFloat(Self.columns - 1)
+        return max(0, (width - gaps) / CGFloat(Self.columns))
     }
 
     private var rows: [[Item]] {
@@ -280,46 +289,8 @@ private struct WorktreeHeatmap: View {
                 title: repo.name,
                 detail: "\(rows.count == 1 ? "1 worktree" : "\(rows.count) worktrees") · "
                     + SizeText.format(kilobytes: total))
-            HeatGrid(items: rows) { row in worktreeTile(row) }
+            HeatGrid(items: rows) { row in WorktreeTile(row: row, model: model) }
         }
-    }
-
-    private func worktreeTile(_ row: WorktreeRow) -> some View {
-        let verdict = model.verdict(for: row)
-        let tone = TileTone.of(verdict)
-        let usage = model.usage[row.path]
-        return HeatTile(
-            title: row.name, badge: badge(row, verdict: verdict, tone: tone),
-            size: usage.map(SizeText.of) ?? "…", caption: caption(row), tone: tone,
-            isSelected: model.selection == .worktree(row.path)
-        ) {
-            toggle(.worktree(row.path))
-        }
-        .help(row.path)
-    }
-
-    private func badge(_ row: WorktreeRow, verdict: WorktreeVerdict, tone: TileTone) -> String {
-        guard case let .kept(reasons) = verdict else { return "Safe" }
-        if model.isInUse(row) { return "In use" }
-        if reasons.contains(.prOpen) { return "PR open" }
-        if reasons.contains(.detached) { return "Detached" }
-        return tone.legend
-    }
-
-    private func caption(_ row: WorktreeRow) -> String {
-        var parts: [String] = []
-        if let pr = row.pr.pullRequest { parts.append("#\(pr.number) \(pr.state.rawValue)") }
-        if let date = row.lastCommitAt { parts.append(ShortAge.format(since: date, now: Date())) }
-        if case let .kept(reasons) = model.verdict(for: row),
-            let first = reasons.first(where: { $0 != .prOpen && $0 != .detached })
-        {
-            parts.append(first.label)
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    private func toggle(_ item: CleanerSelection) {
-        model.selection = model.selection == item ? nil : item
     }
 
     /// Repos with nothing to show still get named, so a missing clone is visible.
@@ -335,30 +306,103 @@ private struct WorktreeHeatmap: View {
     }
 }
 
+private struct WorktreeTile: View {
+    let row: WorktreeRow
+    let model: CleanerModel
+
+    var body: some View {
+        let verdict = model.verdict(for: row)
+        let tone = TileTone.of(verdict)
+        HeatTile(
+            title: row.name, badge: badge(verdict: verdict, tone: tone),
+            size: model.usage[row.path].map(SizeText.of) ?? "…", caption: caption(verdict),
+            tone: tone, isSelected: model.selection == .worktree(row.path)
+        ) {
+            model.toggleSelection(.worktree(row.path))
+        }
+        .help(row.path)
+    }
+
+    private func badge(verdict: WorktreeVerdict, tone: TileTone) -> String {
+        guard case let .kept(reasons) = verdict else { return "Safe" }
+        if model.isInUse(row) { return "In use" }
+        if reasons.contains(.prOpen) { return "PR open" }
+        if reasons.contains(.detached) { return "Detached" }
+        return tone.legend
+    }
+
+    private func caption(_ verdict: WorktreeVerdict) -> String {
+        var parts: [String] = []
+        if let pr = row.pr.pullRequest { parts.append("#\(pr.number) \(pr.state.rawValue)") }
+        if let date = row.lastCommitAt { parts.append(ShortAge.format(since: date, now: Date())) }
+        if case let .kept(reasons) = verdict,
+            let first = reasons.first(where: { $0 != .prOpen && $0 != .detached })
+        {
+            parts.append(first.label)
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
 private struct CacheHeatmap: View {
     let model: CleanerModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             GroupHeader(title: "Caches", detail: "\(model.caches.count) locations")
-            HeatGrid(items: model.caches) { entry in
-                    HeatTile(
-                        title: entry.title, badge: entry.safety.label, size: size(entry),
-                        caption: entry.note, tone: TileTone.of(entry.safety),
-                        isSelected: model.selection == .cache(entry.id)
-                    ) {
-                        let item = CleanerSelection.cache(entry.id)
-                        model.selection = model.selection == item ? nil : item
-                    }
-                    .help(entry.path ?? "")
-            }
+            HeatGrid(items: model.caches) { entry in CacheTile(entry: entry, model: model) }
         }
     }
+}
 
-    private func size(_ entry: CacheEntry) -> String {
+private struct CacheTile: View {
+    let entry: CacheEntry
+    let model: CleanerModel
+
+    var body: some View {
+        HeatTile(
+            title: entry.title, badge: entry.safety.label, size: size, caption: entry.note,
+            tone: TileTone.of(entry.safety), isSelected: model.selection == .cache(entry.id)
+        ) {
+            model.toggleSelection(.cache(entry.id))
+        }
+        .help(entry.path ?? "")
+    }
+
+    private var size: String {
         guard entry.path != nil else { return "—" }
         guard let measured = model.cacheUsage[entry.id] else { return "…" }
         return measured.map { SizeText.format(kilobytes: $0.kilobytes) } ?? "absent"
+    }
+}
+
+/// Everything that is safe right now in one place, for when space is needed fast. Each item is
+/// still checked again, one by one, when the batch runs.
+private struct SafeToDelete: View {
+    let model: CleanerModel
+
+    var body: some View {
+        let rows = model.safeRows
+        let caches = model.safeCaches
+        if !rows.isEmpty || !caches.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
+                    GroupHeader(
+                        title: "Safe to delete",
+                        detail: "\(rows.count + caches.count) items · "
+                            + SizeText.format(kilobytes: model.safeKilobytes))
+                    Spacer(minLength: 8)
+                    Button("Clean all…") { model.askCleanAllSafe() }
+                        .buttonStyle(ActionButtonStyle(fill: Theme.actionDestructive))
+                        .disabled(model.isWorking || model.isScanning)
+                        .help(model.isScanning ? "Wait for the scan to finish" : "")
+                        .padding(.trailing, 8)
+                }
+                HeatGrid(items: rows) { row in WorktreeTile(row: row, model: model) }
+                HeatGrid(items: caches) { entry in CacheTile(entry: entry, model: model) }
+                    .padding(.top, rows.isEmpty ? 0 : 8)
+            }
+        }
     }
 }
 
@@ -405,7 +449,7 @@ private struct HeatTile: View {
                         .font(.system(size: 20, weight: .semibold, design: .monospaced))
                         .monospacedDigit()
                         .lineLimit(1)
-                        .fixedSize()
+                        .minimumScaleFactor(0.7)
                         .layoutPriority(1)
                     Spacer(minLength: 0)
                     Text(badge)

@@ -5,6 +5,7 @@ public enum CleanerError: LocalizedError, Equatable {
     case worktreeGone(String)
     case notDetached(String)
     case reviewOutdated(String)
+    case ignoredFilesChanged(String)
     case nameMismatch(expected: String)
     case protectedPath(path: String, reason: String)
     case forbiddenArgument(String)
@@ -23,6 +24,9 @@ public enum CleanerError: LocalizedError, Equatable {
         case let .reviewOutdated(path):
             return "Commits in \((path as NSString).lastPathComponent) changed since the review; "
                 + "review again"
+        case let .ignoredFilesChanged(path):
+            return "Gitignored files in \((path as NSString).lastPathComponent) changed since "
+                + "the review; review again"
         case let .nameMismatch(expected): return "Type \(expected) exactly to remove it"
         case let .protectedPath(path, reason): return "Never touched: \(path) (\(reason))"
         case let .forbiddenArgument(argument): return "Refused to run with \(argument)"
@@ -39,6 +43,8 @@ public struct DetachedReview: Sendable, Equatable {
     public let row: WorktreeRow
     /// `git log --oneline` lines.
     public let orphanCommits: [String]
+    /// Gitignored paths removal deletes for good, from `IgnoredFiles`.
+    public let ignoredFiles: [String]
 
     public var needsTypedName: Bool { !orphanCommits.isEmpty }
 }
@@ -79,20 +85,34 @@ public struct Cleaner: Sendable {
     }
 
     /// Permanent: `git worktree remove` without `--force`, so git itself refuses a dirty tree.
-    public func removeWorktree(_ row: WorktreeRow, sessionPaths: [String]) async throws {
+    /// Git does delete gitignored files, so the ones the user was shown must still be all of
+    /// them.
+    public func removeWorktree(
+        _ row: WorktreeRow, sessionPaths: [String], shownIgnored: [String] = []
+    ) async throws {
         let fresh = try await reinspect(row)
         let inUse = WorktreeUsage.isInUse(
             fresh.path, sessionPaths: sessionPaths, fileSystem: fileSystem)
         if case let .kept(reasons) = WorktreeSafety.verdict(for: fresh, inUse: inUse) {
             throw CleanerError.notSafe(path: fresh.path, reasons)
         }
+        guard try await ignoredFiles(fresh.path) == shownIgnored else {
+            throw CleanerError.ignoredFilesChanged(fresh.path)
+        }
         try await removeWithGit(fresh)
+    }
+
+    public func ignoredFiles(_ path: String) async throws -> [String] {
+        let data = try await run(gitPath, ["-C", path] + IgnoredFiles.arguments)
+        return IgnoredFiles.parse(String(decoding: data, as: UTF8.self))
     }
 
     public func reviewDetached(_ row: WorktreeRow) async throws -> DetachedReview {
         let fresh = try await reinspect(row)
         guard fresh.entry.branch == nil else { throw CleanerError.notDetached(fresh.path) }
-        return DetachedReview(row: fresh, orphanCommits: try await orphanCommits(fresh.path))
+        return DetachedReview(
+            row: fresh, orphanCommits: try await orphanCommits(fresh.path),
+            ignoredFiles: try await ignoredFiles(fresh.path))
     }
 
     /// Step two. The commit list is read again and must match what the user reviewed; with any
@@ -116,6 +136,9 @@ public struct Cleaner: Sendable {
         }
         if !orphans.isEmpty, typedName != fresh.name {
             throw CleanerError.nameMismatch(expected: fresh.name)
+        }
+        guard try await ignoredFiles(fresh.path) == review.ignoredFiles else {
+            throw CleanerError.ignoredFilesChanged(fresh.path)
         }
         try await removeWithGit(fresh)
     }

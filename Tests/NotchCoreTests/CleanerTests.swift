@@ -92,6 +92,48 @@ private struct Harness {
     }
 }
 
+@Suite struct IgnoredFilesRemovalTests {
+    @Test func shownIgnoredFilesAllowRemoval() async throws {
+        let h = Harness()
+        h.git.update(wt) { $0.ignored = [".env.local"] }
+        let shown = try await h.cleaner.ignoredFiles(wt)
+        #expect(shown == [".env.local"])
+        let row = try await h.row(wt)
+        try await h.cleaner.removeWorktree(row, sessionPaths: [], shownIgnored: shown)
+        #expect(h.removals.count == 1)
+    }
+
+    @Test func unshownIgnoredFileBlocksRemoval() async throws {
+        let h = Harness()
+        let shown = try await h.cleaner.ignoredFiles(wt)
+        h.git.update(wt) { $0.ignored = ["notes/db.sqlite"] }
+        await #expect(throws: CleanerError.ignoredFilesChanged(wt)) {
+            try await h.cleaner.removeWorktree(
+                try await h.row(wt), sessionPaths: [], shownIgnored: shown)
+        }
+        #expect(h.removals.isEmpty)
+    }
+
+    @Test func regenerableIgnoredFilesDoNotCount() async throws {
+        let h = Harness()
+        h.git.update(wt) { $0.ignored = ["node_modules/", "apps/www/.next/", ".DS_Store"] }
+        try await h.cleaner.removeWorktree(try await h.row(wt), sessionPaths: [])
+        #expect(h.removals.count == 1)
+    }
+
+    @Test func detachedReviewListsIgnoredFilesAndRechecksThem() async throws {
+        let h = Harness()
+        h.git.update(loose) { $0.ignored = [".env"] }
+        let review = try await h.cleaner.reviewDetached(try await h.row(loose))
+        #expect(review.ignoredFiles == [".env"])
+        h.git.update(loose) { $0.ignored = [".env", "secrets.json"] }
+        await #expect(throws: CleanerError.ignoredFilesChanged(loose)) {
+            try await h.cleaner.removeDetached(review, typedName: "loose", sessionPaths: [])
+        }
+        #expect(h.removals.isEmpty)
+    }
+}
+
 @Suite struct DetachedRemovalTests {
     @Test func reviewListsCommitsOnlyThisHeadHas() async throws {
         let h = Harness()
