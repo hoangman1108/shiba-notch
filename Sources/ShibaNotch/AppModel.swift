@@ -23,6 +23,7 @@ final class AppModel {
     @ObservationIgnored var usageTimer: Task<Void, Never>?
     @ObservationIgnored var usageRefreshQueued = false
     @ObservationIgnored var usageRefreshedAt: Date?
+    let cleaner = CleanerModel()
 
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?
@@ -77,6 +78,7 @@ final class AppModel {
         self.server = server
         serverApprovalWindow = config.approvalWindowSeconds
         subscribe(to: broker)
+        connectCleaner()
         startPRPolling()
         startPruning()
         startUsagePolling()
