@@ -77,6 +77,11 @@ import Testing
         }
     }
 
+    @Test(arguments: [#"["\ud800"]"#, #"["\ud800\u0041"]"#, #"["\udc00"]"#])
+    func refusesUnpairedSurrogatesInsteadOfRewritingThem(text: String) {
+        #expect(throws: OrderedJSONError.self) { try OrderedJSON.parse(Data(text.utf8)) }
+    }
+
     @Test func stopsAtAbsurdNesting() {
         let deep = String(repeating: "[", count: 150) + String(repeating: "]", count: 150)
         #expect(throws: OrderedJSONError.self) { try OrderedJSON.parse(Data(deep.utf8)) }

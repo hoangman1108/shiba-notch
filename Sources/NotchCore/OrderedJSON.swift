@@ -203,15 +203,21 @@ private struct Parser {
         }
         guard byte == UInt8(ascii: "u") else { throw error("Unknown escape '\\\(byte)'") }
         var scalarValue = try parseHex4()
-        let lowFollows = bytes[index...].starts(with: Array("\\u".utf8))
-        if (0xD800..<0xDC00).contains(scalarValue), lowFollows {
+        // A lone surrogate has no String form; refusing it beats silently rewriting the text.
+        if (0xD800..<0xDC00).contains(scalarValue) {
+            guard bytes[index...].starts(with: Array("\\u".utf8)) else {
+                throw error("Unpaired surrogate escape")
+            }
             index += 2
             let low = try parseHex4()
-            if (0xDC00..<0xE000).contains(low) {
-                scalarValue = 0x10000 + ((scalarValue - 0xD800) << 10) + (low - 0xDC00)
+            guard (0xDC00..<0xE000).contains(low) else {
+                throw error("Unpaired surrogate escape")
             }
+            scalarValue = 0x10000 + ((scalarValue - 0xD800) << 10) + (low - 0xDC00)
         }
-        let scalar = Unicode.Scalar(scalarValue) ?? "\u{FFFD}"
+        guard let scalar = Unicode.Scalar(scalarValue) else {
+            throw error("Unpaired surrogate escape")
+        }
         utf8.append(contentsOf: Array(String(Character(scalar)).utf8))
     }
 

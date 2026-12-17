@@ -358,6 +358,47 @@ import Testing
         #expect(try String(contentsOf: backup, encoding: .utf8) == Self.unrelated)
     }
 
+    @Test func aDanglingSymlinkIsRefusedAndLeftAsALink() throws {
+        let missing = folder.appendingPathComponent("gone/settings.json")
+        try FileManager.default.createSymbolicLink(at: settings, withDestinationURL: missing)
+        #expect(throws: HookInstallerError.self) { try installer().connect() }
+        guard case .unreadable(let detail) = installer().status() else {
+            Issue.record("status should be unreadable")
+            return
+        }
+        #expect(detail.contains("symlink"))
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: settings.path)
+            == missing.path)
+    }
+
+    @Test func aDuplicateHooksKeyIsRefused() throws {
+        let text = #"{"hooks": {}, "hooks": {}}"#
+        try write(text)
+        #expect(throws: HookInstallerError.self) { try installer().connect() }
+        #expect(try contents() == text)
+    }
+
+    @Test func aClockThatStepsBackNeverPrunesTheNewBackup() throws {
+        let tick = Clock()
+        let forward = installer(clock: { tick.next() })
+        try write("{}")
+        for round in 0..<5 {
+            if round.isMultiple(of: 2) {
+                try forward.connect()
+            } else {
+                try forward.disconnect()
+            }
+        }
+        let past = Date(timeIntervalSinceReferenceDate: -100)
+        let result = try installer(clock: { past }).disconnect()
+        guard case .written(let backup?) = result else {
+            Issue.record("expected a backup, got \(result)")
+            return
+        }
+        #expect(FileManager.default.fileExists(atPath: backup.path))
+        #expect(installer().backups().count == 5)
+    }
+
     @Test func scriptPathWithSpacesIsShellQuoted() throws {
         let spaced = "/Users/a b/Applications/ShibaNotch.app/Contents/Resources/notch-hook.sh"
         let installer = installer(script: spaced)

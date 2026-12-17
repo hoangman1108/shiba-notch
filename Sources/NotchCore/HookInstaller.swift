@@ -197,6 +197,12 @@ private struct FoundHook {
 extension HookInstaller {
     private func read() throws(HookInstallerError) -> Snapshot {
         let url = targetURL
+        let isLink = (try? FileManager.default.destinationOfSymbolicLink(
+            atPath: settingsURL.path)) != nil
+        if isLink, !FileManager.default.fileExists(atPath: url.path) {
+            throw .unexpectedShape(
+                path: displayPath, detail: "it is a symlink to a file that does not exist")
+        }
         guard FileManager.default.fileExists(atPath: url.path) else {
             return Snapshot(data: nil, json: .object([]))
         }
@@ -215,8 +221,11 @@ extension HookInstaller {
         } catch {
             throw .invalidJSON(path: displayPath, detail: error.description)
         }
-        guard json.isObject else {
+        guard case .object(let members) = json else {
             throw .unexpectedShape(path: displayPath, detail: "the top level is not an object")
+        }
+        guard members.count(where: { $0.key == "hooks" }) <= 1 else {
+            throw .unexpectedShape(path: displayPath, detail: "\"hooks\" appears more than once")
         }
         return Snapshot(data: data, json: json)
     }
@@ -346,8 +355,9 @@ extension HookInstaller {
             return .unchanged
         }
         do {
-            let backup = try original.data.map { _ in try makeBackup() }
+            let backup = try original.data.map(makeBackup(of:))
             try replaceAtomically(with: data, expecting: original.data)
+            if let backup { try pruneBackups(keeping: backup) }
             return .written(backup: backup)
         } catch let error as HookInstallerError {
             throw error
@@ -356,7 +366,8 @@ extension HookInstaller {
         }
     }
 
-    private func makeBackup() throws -> URL {
+    /// Saves exactly the bytes that were parsed, so the backup is what Connect changed.
+    private func makeBackup(of data: Data) throws -> URL {
         let folder = settingsURL.deletingLastPathComponent()
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -369,27 +380,42 @@ extension HookInstaller {
             url = folder.appendingPathComponent("\(backupPrefix)\(stamp)-\(counter)")
             counter += 1
         }
-        try FileManager.default.copyItem(at: targetURL, to: url)
-        for old in backups().dropLast(maxBackups) {
-            try FileManager.default.removeItem(at: old)
+        let permissions = (try? FileManager.default.attributesOfItem(atPath: targetURL.path))?[
+            .posixPermissions] ?? 0o600
+        guard FileManager.default.createFile(
+            atPath: url.path, contents: data, attributes: [.posixPermissions: permissions])
+        else {
+            throw HookInstallerError.io(path: displayPath, detail: "could not write \(url.path)")
         }
         return url
     }
 
+    /// Runs after the write lands, so failed attempts never push out older backups, and never
+    /// removes `newest` even if a clock change sorted it first.
+    private func pruneBackups(keeping newest: URL) throws {
+        let others = backups().filter { $0.lastPathComponent != newest.lastPathComponent }
+        for old in others.dropLast(maxBackups - 1) {
+            try FileManager.default.removeItem(at: old)
+        }
+    }
+
     /// Writes a temp file beside the real one and renames it over, so a reader never sees half
-    /// a file. Bails out if someone else changed the file since it was read.
+    /// a file. Bails out if the file changed since it was read; a write landing between that
+    /// check and the rename can still be lost, as nothing both programs honor locks the file.
     private func replaceAtomically(with data: Data, expecting original: Data?) throws {
         let target = targetURL
         let folder = target.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let temp = folder.appendingPathComponent(
             ".\(target.lastPathComponent).\(UUID().uuidString)")
-        try data.write(to: temp)
+        let permissions = (try? FileManager.default.attributesOfItem(atPath: target.path))?[
+            .posixPermissions] ?? 0o600
+        guard FileManager.default.createFile(
+            atPath: temp.path, contents: data, attributes: [.posixPermissions: permissions])
+        else {
+            throw HookInstallerError.io(path: displayPath, detail: "could not create a temp file")
+        }
         do {
-            let permissions = (try? FileManager.default.attributesOfItem(atPath: target.path))?[
-                .posixPermissions] ?? 0o644
-            try FileManager.default.setAttributes(
-                [.posixPermissions: permissions], ofItemAtPath: temp.path)
             let current = FileManager.default.contents(atPath: target.path)
             guard current == original else {
                 throw HookInstallerError.changedWhileWriting(path: displayPath)
