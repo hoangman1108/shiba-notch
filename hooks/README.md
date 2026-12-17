@@ -11,8 +11,11 @@
   prompt as usual. If nobody clicks in the notch within `approvalWindowSeconds` (default 30,
   set in `~/.config/shiba-notch/config.json`), the app answers `{}` the same way.
 - Both modes add a `focus` object to the payload with `host_session_id`, `entrypoint`,
-  `term_program` and `tmux_pane`, read from `CLAUDE_CODE_HOST_SESSION_ID`,
-  `CLAUDE_CODE_ENTRYPOINT`, `TERM_PROGRAM` and `TMUX_PANE`; unset ones are left out. Clicking a
+  `term_program`, `tmux_pane`, `messaging_socket` and `messaging_token`, read from
+  `CLAUDE_CODE_HOST_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, `TERM_PROGRAM`, `TMUX_PANE`,
+  `CLAUDE_CODE_MESSAGING_SOCKET` and `CLAUDE_CODE_MESSAGING_TOKEN`; unset ones are left out.
+  The messaging socket is where a reply typed in the notch is sent. The app keeps the token in
+  memory only: it never writes it to logs or the snapshot. Clicking a
   session row uses it to switch the Claude desktop app to that session, or to switch the tmux
   pane, or to bring the terminal forward. The merge uses `jq`, then `python3`; with neither the
   payload is posted unchanged and click-to-focus falls back to activating Claude. On a Mac

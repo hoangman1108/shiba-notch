@@ -78,6 +78,8 @@ private let focusEnv = [
     "CLAUDE_CODE_ENTRYPOINT": "claude-desktop",
     "TERM_PROGRAM": "ghostty",
     "TMUX_PANE": "%7",
+    "CLAUDE_CODE_MESSAGING_SOCKET": "/tmp/cc-socks/4242.sock",
+    "CLAUDE_CODE_MESSAGING_TOKEN": "tok-e2e",
 ]
 
 private let prompt = #"""
@@ -100,7 +102,9 @@ private let prompt = #"""
             hostSessionId: "local_0259fd01-51f9-40d0-9f78-1067df784ff6",
             entrypoint: "claude-desktop",
             termProgram: "ghostty",
-            tmuxPane: "%7"
+            tmuxPane: "%7",
+            messagingSocket: "/tmp/cc-socks/4242.sock",
+            messagingToken: "tok-e2e"
         ))
         #expect(session.lastMessage == "hi")
     }
