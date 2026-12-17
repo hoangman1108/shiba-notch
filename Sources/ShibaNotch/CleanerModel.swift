@@ -17,6 +17,11 @@ enum CleanerConfirmation: Equatable {
     case cleanCache(CacheEntry)
 }
 
+enum CleanerSelection: Hashable {
+    case worktree(String)
+    case cache(String)
+}
+
 /// Measured size per path; a key with a nil value means du ran and could not size it.
 typealias UsageMap = [String: DiskUsage?]
 
@@ -24,6 +29,7 @@ typealias UsageMap = [String: DiskUsage?]
 @Observable
 final class CleanerModel {
     var tab: PanelTab = .now
+    var selection: CleanerSelection?
     private(set) var repos: [RepoScan] = []
     private(set) var usage: UsageMap = [:]
     private(set) var cacheUsage: UsageMap = [:]
@@ -74,6 +80,7 @@ final class CleanerModel {
         isScanning = true
         actionError = nil
         repos = []
+        selection = nil
         usage = [:]
         cacheUsage = [:]
         generation += 1
@@ -91,6 +98,38 @@ final class CleanerModel {
                 guard self?.generation == current else { return }
                 self?.cacheUsage[entry.id] = measured
             }
+        }
+    }
+
+    var selectedRow: WorktreeRow? {
+        guard case let .worktree(path) = selection else { return nil }
+        return allRows.first { $0.path == path }
+    }
+
+    var selectedCache: CacheEntry? {
+        guard case let .cache(id) = selection else { return nil }
+        return caches.first { $0.id == id }
+    }
+
+    /// Biggest first once every size is in; scan order until then so tiles do not jump.
+    func ordered(_ rows: [WorktreeRow]) -> [WorktreeRow] {
+        guard !isScanning else { return rows }
+        return rows.sorted { kilobytes($0) > kilobytes($1) }
+    }
+
+    func kilobytes(_ row: WorktreeRow) -> Int64 {
+        (usage[row.path] ?? nil)?.kilobytes ?? 0
+    }
+
+    /// What Remove would free across every worktree that is safe right now.
+    var safeKilobytes: Int64 {
+        allRows.filter { verdict(for: $0).isSafe }.map(kilobytes).reduce(0, +)
+    }
+
+    private var allRows: [WorktreeRow] {
+        repos.flatMap { scan -> [WorktreeRow] in
+            if case let .scanned(rows) = scan.status { return rows }
+            return []
         }
     }
 
@@ -188,6 +227,7 @@ final class CleanerModel {
             return RepoScan(repo: scan.repo, status: .scanned(rows.filter { $0.id != row.id }))
         }
         usage[row.path] = nil
+        if selection == .worktree(row.path) { selection = nil }
     }
 
     private func loadRepos() -> [RepoEntry] {

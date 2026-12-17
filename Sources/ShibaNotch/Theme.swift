@@ -46,6 +46,15 @@ enum Theme {
     static let actionDestructive = Color(red: 0xB4 / 255, green: 0x23 / 255, blue: 0x18 / 255)
     static let actionLabel = Color.white
 
+    // Cleaner tiles, white text: safe #1B5E3D 7.73:1, review #7A4F10 7.11:1, has-work #8E2B2B
+    // 8.30:1; tileTextSecondary composites to at least 5.23:1 on all three.
+    static let tileSafe = Color(red: 0x1B / 255, green: 0x5E / 255, blue: 0x3D / 255)
+    static let tileReview = Color(red: 0x7A / 255, green: 0x4F / 255, blue: 0x10 / 255)
+    static let tileWork = Color(red: 0x8E / 255, green: 0x2B / 255, blue: 0x2B / 255)
+    static let tileTextSecondary = Color.white.opacity(0.8)
+    static let tileBadge = Color.black.opacity(0.25)
+    static let tileSelectedRing = Color.white.opacity(0.9)
+
     static let fadeMask = LinearGradient(
         colors: [.black, .clear],
         startPoint: .top,

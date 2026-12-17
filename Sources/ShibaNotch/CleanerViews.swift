@@ -41,31 +41,101 @@ struct PanelTabBar: View {
     }
 }
 
+/// What cleaning an item would cost, carried by the tile's color and its legend.
+enum TileTone: CaseIterable {
+    case safe
+    case review
+    case work
+    case busy
+
+    var fill: Color {
+        switch self {
+        case .safe: Theme.tileSafe
+        case .review: Theme.tileReview
+        case .work: Theme.tileWork
+        case .busy: Theme.surfaceCard
+        }
+    }
+
+    var secondaryText: Color { self == .busy ? Theme.textSecondary : Theme.tileTextSecondary }
+
+    var legend: String {
+        switch self {
+        case .safe: "Safe"
+        case .review: "Review"
+        case .work: "Has work"
+        case .busy: "In progress"
+        }
+    }
+
+    var legendDot: Color { self == .busy ? Theme.statusNeutral : fill }
+
+    static func of(_ verdict: WorktreeVerdict) -> TileTone {
+        guard case let .kept(reasons) = verdict else { return .safe }
+        if reasons.contains(where: \.meansUnsavedWork) { return .work }
+        if reasons.contains(where: \.meansInProgress) { return .busy }
+        return .review
+    }
+
+    static func of(_ safety: CacheSafety) -> TileTone {
+        switch safety {
+        case .safe: .safe
+        case .review: .review
+        case .neverTouch: .busy
+        }
+    }
+}
+
+private extension KeepReason {
+    var meansUnsavedWork: Bool {
+        switch self {
+        case .dirty, .statusUnknown, .unpushed, .unpushedUnknown: true
+        default: false
+        }
+    }
+
+    var meansInProgress: Bool {
+        switch self {
+        case .prOpen, .sessionActive, .locked, .prunable: true
+        default: false
+        }
+    }
+}
+
 struct CleanerSection: View {
     let model: CleanerModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             header
             if let error = model.actionError { ErrorBanner(text: error) }
             if let request = model.confirmation {
                 CleanerConfirmationCard(request: request, model: model)
             } else {
-                WorktreesList(model: model)
-                CachesList(model: model)
+                CleanerActionBar(model: model)
+                VStack(alignment: .leading, spacing: 20) {
+                    WorktreeHeatmap(model: model)
+                    CacheHeatmap(model: model)
+                }
+                .padding(.top, 8)
             }
         }
         .onAppear { model.tabOpened() }
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Text("Disk").font(.headline)
-            if model.isScanning {
-                ProgressView().controlSize(.mini)
-                Text("Scanning").font(.caption).foregroundStyle(Theme.textSecondary)
+        HStack(spacing: 10) {
+            Text("Storage").font(.headline)
+            ForEach(TileTone.allCases, id: \.self) { tone in
+                HStack(spacing: 4) {
+                    Circle().fill(tone.legendDot).frame(width: 6, height: 6)
+                    Text(tone.legend)
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(Theme.textSecondary)
             }
-            Spacer()
+            Spacer(minLength: 8)
+            if model.isScanning { ProgressView().controlSize(.mini) }
             Button("Rescan") { model.rescan() }
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
                 .disabled(model.isWorking || model.confirmation != nil)
@@ -74,14 +144,124 @@ struct CleanerSection: View {
     }
 }
 
-private struct WorktreesList: View {
+/// The one place actions live: a summary until a tile is selected, then that tile's actions.
+private struct CleanerActionBar: View {
     let model: CleanerModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) { summary }
+            Spacer(minLength: 8)
+            actions
+        }
+        .padding(8)
+        .padding(.leading, 4)
+        .frame(minHeight: 44)
+        .background(CardBackground())
+        .disabled(model.isWorking)
+    }
+
+    @ViewBuilder private var summary: some View {
+        if let row = model.selectedRow {
+            Text(row.name).font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .lineLimit(1).truncationMode(.middle)
+            Text(verdictText(row)).font(.caption2).foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        } else if let entry = model.selectedCache {
+            Text(entry.title).font(.system(size: 12, weight: .semibold, design: .monospaced))
+            Text(entry.note).font(.caption2).foregroundStyle(Theme.textSecondary)
+        } else {
+            Text("\(SizeText.format(kilobytes: model.safeKilobytes)) safe to reclaim")
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+            Text(model.isScanning ? "Scanning worktrees and caches" : "Select a tile to act on it")
+                .font(.caption2).foregroundStyle(Theme.textTertiary)
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if let row = model.selectedRow {
+            WorktreeActions(row: row, model: model)
+        } else if let entry = model.selectedCache, entry.action != .reportOnly {
+            Button("Clean") { model.ask(.cleanCache(entry)) }
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+        }
+    }
+
+    private func verdictText(_ row: WorktreeRow) -> String {
+        switch model.verdict(for: row) {
+        case .safe: "Safe to remove · \(row.path)"
+        case let .kept(reasons): "Kept: " + reasons.map(\.label).joined(separator: ", ")
+        }
+    }
+}
+
+private struct WorktreeActions: View {
+    let row: WorktreeRow
+    let model: CleanerModel
+
+    var body: some View {
+        let inUse = model.isInUse(row)
+        let nodeModules = (model.usage[row.path] ?? nil)?.nodeModulesKilobytes ?? 0
+        HStack(spacing: 8) {
+            if !inUse, nodeModules > 0 {
+                Button("Drop node_modules · \(SizeText.format(kilobytes: nodeModules))") {
+                    model.ask(.dropNodeModules(row))
+                }
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            }
+            if model.verdict(for: row).isSafe {
+                Button("Remove") { model.ask(.removeWorktree(row)) }
+                    .buttonStyle(ActionButtonStyle(fill: Theme.actionDestructive))
+            } else if row.entry.branch == nil, !inUse, !row.entry.isLocked,
+                !row.entry.isPrunable
+            {
+                Button("Remove…") { model.askRemoveDetached(row) }
+                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            }
+        }
+        .fixedSize()
+    }
+}
+
+/// Three equal columns. Not lazy: a repo has tens of tiles, and every row needs its height.
+private struct HeatGrid<Item: Identifiable, Tile: View>: View {
+    let items: [Item]
+    @ViewBuilder let tile: (Item) -> Tile
+
+    private static var columns: Int { 3 }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(row) { item in
+                        tile(item).frame(maxWidth: .infinity)
+                    }
+                    ForEach(row.count..<Self.columns, id: \.self) { _ in
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                    }
+                }
+            }
+        }
+    }
+
+    private var rows: [[Item]] {
+        stride(from: 0, to: items.count, by: Self.columns).map {
+            Array(items[$0..<min($0 + Self.columns, items.count)])
+        }
+    }
+}
+
+private struct WorktreeHeatmap: View {
+    let model: CleanerModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
             ForEach(model.repos, id: \.repo) { scan in
                 if case let .scanned(rows) = scan.status, !rows.isEmpty {
-                    repoGroup(scan.repo, rows: rows)
+                    repoGroup(scan.repo, rows: model.ordered(rows))
                 }
             }
             if !quietRepos.isEmpty {
@@ -94,22 +274,52 @@ private struct WorktreesList: View {
     }
 
     private func repoGroup(_ repo: RepoEntry, rows: [WorktreeRow]) -> some View {
-        let total = rows.compactMap { model.usage[$0.path] ?? nil }.map(\.kilobytes).reduce(0, +)
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(repo.name).font(.headline)
-                Text("\(rows.count) worktrees · \(SizeText.format(kilobytes: total))")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .padding(.horizontal, 8)
-            .accessibilityAddTraits(.isHeader)
-            ForEach(rows) { row in
-                WorktreeRowView(
-                    row: row, usage: model.usage[row.path], inUse: model.isInUse(row),
-                    verdict: model.verdict(for: row), isBusy: model.isWorking, model: model)
-            }
+        let total = rows.map(model.kilobytes).reduce(0, +)
+        return VStack(alignment: .leading, spacing: 8) {
+            GroupHeader(
+                title: repo.name,
+                detail: "\(rows.count == 1 ? "1 worktree" : "\(rows.count) worktrees") · "
+                    + SizeText.format(kilobytes: total))
+            HeatGrid(items: rows) { row in worktreeTile(row) }
         }
+    }
+
+    private func worktreeTile(_ row: WorktreeRow) -> some View {
+        let verdict = model.verdict(for: row)
+        let tone = TileTone.of(verdict)
+        let usage = model.usage[row.path]
+        return HeatTile(
+            title: row.name, badge: badge(row, verdict: verdict, tone: tone),
+            size: usage.map(SizeText.of) ?? "…", caption: caption(row), tone: tone,
+            isSelected: model.selection == .worktree(row.path)
+        ) {
+            toggle(.worktree(row.path))
+        }
+        .help(row.path)
+    }
+
+    private func badge(_ row: WorktreeRow, verdict: WorktreeVerdict, tone: TileTone) -> String {
+        guard case let .kept(reasons) = verdict else { return "Safe" }
+        if model.isInUse(row) { return "In use" }
+        if reasons.contains(.prOpen) { return "PR open" }
+        if reasons.contains(.detached) { return "Detached" }
+        return tone.legend
+    }
+
+    private func caption(_ row: WorktreeRow) -> String {
+        var parts: [String] = []
+        if let pr = row.pr.pullRequest { parts.append("#\(pr.number) \(pr.state.rawValue)") }
+        if let date = row.lastCommitAt { parts.append(ShortAge.format(since: date, now: Date())) }
+        if case let .kept(reasons) = model.verdict(for: row),
+            let first = reasons.first(where: { $0 != .prOpen && $0 != .detached })
+        {
+            parts.append(first.label)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func toggle(_ item: CleanerSelection) {
+        model.selection = model.selection == item ? nil : item
     }
 
     /// Repos with nothing to show still get named, so a missing clone is visible.
@@ -125,166 +335,123 @@ private struct WorktreesList: View {
     }
 }
 
-private struct WorktreeRowView: View {
-    let row: WorktreeRow
-    /// Outer nil: du has not answered yet.
-    let usage: DiskUsage??
-    let inUse: Bool
-    let verdict: WorktreeVerdict
-    let isBusy: Bool
+private struct CacheHeatmap: View {
     let model: CleanerModel
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                titleLine
-                factsLine
-                verdictLine
-            }
-            Spacer(minLength: 4)
-            actions
-        }
-        .padding(8)
-        .background(CardBackground())
-    }
-
-    private var titleLine: some View {
-        HStack(spacing: 6) {
-            Text(row.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-            Text(sizeText).font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(Theme.textSecondary)
-            if let nodeModules = usage??.nodeModulesKilobytes {
-                Text("node_modules \(SizeText.format(kilobytes: nodeModules))")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(Theme.textTertiary)
-            }
-        }
-        .help(row.path)
-    }
-
-    private var factsLine: some View {
-        HStack(spacing: 6) {
-            Text(row.entry.branch ?? "detached \(row.entry.head?.prefix(7) ?? "")")
-                .font(.caption2.monospaced())
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, 5)
-                .background(Capsule().fill(Theme.surfaceControl))
-            if let date = row.lastCommitAt {
-                Text(ShortAge.format(since: date, now: Date())).monospacedDigit()
-            }
-            Text(prText)
-            if inUse {
-                Text("in use").foregroundStyle(Theme.statusWorkingText)
-            }
-        }
-        .font(.caption2)
-        .foregroundStyle(Theme.textSecondary)
-    }
-
-    @ViewBuilder private var verdictLine: some View {
-        switch verdict {
-        case .safe:
-            Text("Safe to remove").font(.caption2).foregroundStyle(Theme.statusSuccess)
-        case let .kept(reasons):
-            Text("Kept: " + reasons.map(\.label).joined(separator: ", "))
-                .font(.caption2)
-                .foregroundStyle(Theme.textTertiary)
-                .lineLimit(2)
-        }
-    }
-
-    private var actions: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            if verdict.isSafe {
-                Button("Remove") { model.ask(.removeWorktree(row)) }
-                    .buttonStyle(ActionButtonStyle(fill: Theme.actionDestructive))
-            } else if row.entry.branch == nil, !inUse, !row.entry.isLocked,
-                !row.entry.isPrunable
-            {
-                Button("Remove…") { model.askRemoveDetached(row) }
-                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-            }
-            if !inUse, (usage??.nodeModulesKilobytes ?? 0) > 0 {
-                Button("Drop node_modules") { model.ask(.dropNodeModules(row)) }
-                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-            }
-        }
-        .disabled(isBusy)
-    }
-
-    private var sizeText: String {
-        guard let usage else { return "measuring" }
-        return SizeText.of(usage)
-    }
-
-    private var prText: String {
-        switch row.pr {
-        case let .open(pr): "#\(pr.number) open"
-        case let .merged(pr): "#\(pr.number) merged"
-        case let .closed(pr): "#\(pr.number) closed"
-        case .none: "no PR"
-        case .notApplicable: ""
-        case .unknown: "PR ?"
-        }
-    }
-}
-
-private struct CachesList: View {
-    let model: CleanerModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            SectionHeader(title: "Caches", count: model.caches.count)
-            ForEach(model.caches) { entry in
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text(entry.title).font(.system(size: 12, weight: .semibold))
-                            Text(size(entry)).font(.system(size: 11).monospacedDigit())
-                                .foregroundStyle(Theme.textSecondary)
-                            Text(entry.safety.label).font(.caption2)
-                                .foregroundStyle(entry.safety.color)
-                        }
-                        Text(entry.note).font(.caption2).foregroundStyle(Theme.textTertiary)
+        VStack(alignment: .leading, spacing: 8) {
+            GroupHeader(title: "Caches", detail: "\(model.caches.count) locations")
+            HeatGrid(items: model.caches) { entry in
+                    HeatTile(
+                        title: entry.title, badge: entry.safety.label, size: size(entry),
+                        caption: entry.note, tone: TileTone.of(entry.safety),
+                        isSelected: model.selection == .cache(entry.id)
+                    ) {
+                        let item = CleanerSelection.cache(entry.id)
+                        model.selection = model.selection == item ? nil : item
                     }
-                    Spacer(minLength: 4)
-                    if entry.action != .reportOnly {
-                        Button("Clean") { model.ask(.cleanCache(entry)) }
-                            .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                            .disabled(model.isWorking)
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .help(entry.path ?? "")
+                    .help(entry.path ?? "")
             }
         }
     }
 
     private func size(_ entry: CacheEntry) -> String {
-        guard entry.path != nil else { return "" }
-        guard let measured = model.cacheUsage[entry.id] else {
-            return model.hasScanned ? "measuring" : ""
-        }
+        guard entry.path != nil else { return "—" }
+        guard let measured = model.cacheUsage[entry.id] else { return "…" }
         return measured.map { SizeText.format(kilobytes: $0.kilobytes) } ?? "absent"
+    }
+}
+
+private struct GroupHeader: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title).font(.headline)
+            Text(detail)
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .padding(.horizontal, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One heatmap cell: the name, the size large with its badge, one caption line. Selecting it
+/// moves its actions into the action bar.
+private struct HeatTile: View {
+    let title: String
+    let badge: String
+    let size: String
+    let caption: String
+    let tone: TileTone
+    let isSelected: Bool
+    let onSelect: () -> Void
+    @State private var isHovering = false
+
+    private static let radius: CGFloat = 12
+
+    var body: some View {
+        Button(action: onSelect) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                HStack(alignment: .center, spacing: 4) {
+                    Text(size)
+                        .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                        .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    Text(badge)
+                        .font(.system(size: 9, weight: .semibold))
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.tileBadge))
+                }
+                Text(caption)
+                    .font(.system(size: 10))
+                    .foregroundStyle(tone.secondaryText)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Theme.textPrimary)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(shape.fill(tone.fill))
+            .overlay(shape.fill(isHovering ? Theme.surfaceHover : Theme.surfaceNone))
+            .overlay(shape.strokeBorder(ring, lineWidth: isSelected ? 2 : 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(PressScaleStyle())
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: isHovering)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+    }
+
+    private var ring: Color {
+        if isSelected { return Theme.tileSelectedRing }
+        return tone == .busy ? Theme.surfaceCardRing : Theme.surfaceNone
     }
 }
 
 extension CacheSafety {
     var label: String {
         switch self {
-        case .safe: "safe"
-        case .review: "review"
-        case .neverTouch: "never touched"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .safe: Theme.statusSuccess
-        case .review: Theme.statusWarning
-        case .neverTouch: Theme.textTertiary
+        case .safe: "Safe"
+        case .review: "Review"
+        case .neverTouch: "Protected"
         }
     }
 }
