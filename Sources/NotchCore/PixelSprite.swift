@@ -22,6 +22,9 @@ public struct PixelSprite: Sendable, Equatable {
     public let height: Int
     public let fps: Double
     public let frames: [[String]]
+    /// Dot diameter per key, as a share of a pixel, for the halftone dots style. Empty means
+    /// the dots style draws the derived outline instead.
+    public var halftone: [Character: Double] = [:]
 
     public var palette: [Character: PixelColor] { Self.palette }
 
@@ -60,6 +63,23 @@ public enum AvatarStyle: String, Sendable, CaseIterable {
     case dots
 
     public static let defaultsKey = "avatarStyle"
+}
+
+/// The art that marks a finished turn: the dark martini (yang, the default) or the bright lily
+/// (yin). Stored in UserDefaults under `defaultsKey`, so
+/// `defaults write dev.shiba.notch finishedMood bright` switches it too.
+public enum FinishedMood: String, Sendable, CaseIterable {
+    case dark
+    case bright
+
+    public static let defaultsKey = "finishedMood"
+
+    public var sprite: PixelSprite {
+        switch self {
+        case .dark: .martiniOlive
+        case .bright: .lilyBloom
+        }
+    }
 }
 
 extension PixelSprite {

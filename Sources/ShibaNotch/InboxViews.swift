@@ -84,7 +84,7 @@ private struct InboxCompletionCard: View {
 
     var body: some View {
         InboxCard(
-            tile: InboxTile(symbol: "checkmark", color: Theme.statusSuccess),
+            tile: FinishedAvatar(),
             title: "Finished",
             subject: completion.project,
             detail: completion.summary,
@@ -121,8 +121,8 @@ private struct InboxCICard: View {
 }
 
 /// Tile, title line with the subject and age, one detail line, then the card's actions.
-struct InboxCard<Actions: View>: View {
-    let tile: InboxTile
+private struct InboxCard<Tile: View, Actions: View>: View {
+    let tile: Tile
     let title: String
     let subject: String
     let detail: String?
