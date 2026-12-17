@@ -152,3 +152,14 @@ screenshot of the affected screen before and after the change and run
 Use `shiba proof after.png` when there is no Before. Skip it for changes nobody can see.
 Run `shiba --help` for the other commands.
 ```
+
+For a mobile app, the screenshots come from the simulator or emulator. Add the line for
+your platform to the snippet:
+
+```markdown
+Take iOS Simulator screenshots with `xcrun simctl io booted screenshot <file>.png`.
+Take Android emulator screenshots with `adb exec-out screencap -p > <file>.png`.
+```
+
+ShibaNotch's own page capture only sees localhost web pages, so a simulator or emulator
+screen reaches the notch only through `shiba proof`.
