@@ -7,17 +7,31 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let panel: NotchPanelController
     private let settings: SettingsWindowController
     private let toggleItem = NSMenuItem(title: "Hide notch", action: nil, keyEquivalent: "")
+    private var defaultsObserver: NSObjectProtocol?
+    private var shownIcon: MenuBarIcon?
 
     init(model: AppModel, panel: NotchPanelController) {
         self.panel = panel
         settings = SettingsWindowController(model: model)
         super.init()
         model.onOpenSettings = { [weak self] tab in self?.settings.show(tab: tab) }
-        statusItem.button?.image = NSImage(
-            systemSymbolName: "pawprint.fill",
-            accessibilityDescription: "ShibaNotch"
-        )
         statusItem.menu = makeMenu()
+        applyIcon()
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyIcon() }
+        }
+    }
+
+    private func applyIcon() {
+        let stored = UserDefaults.standard.string(forKey: MenuBarIcon.defaultsKey) ?? ""
+        let icon = MenuBarIcon(rawValue: stored) ?? .shiba
+        guard icon != shownIcon else { return }
+        shownIcon = icon
+        statusItem.button?.image = icon.image
     }
 
     private func makeMenu() -> NSMenu {
