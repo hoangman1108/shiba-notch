@@ -12,8 +12,10 @@ import Synchronization
 ///   so a repo with filters (git-lfs included) behaves as if it had none. Pairs, not `-c`:
 ///   a filter name may contain `=`, which `-c` would split at.
 /// - `sandbox-exec` with a profile that lets git start only git itself. It covers what the
-///   overrides cannot name: a filter defined after the names were read, a submodule's own
-///   filters, and settings not listed here.
+///   overrides cannot name: a filter defined after the names were read (a required one then
+///   fails the call instead of running), a submodule's own filters, and settings not listed
+///   here. git may still start git, so transports, which can run git with any arguments, are
+///   turned off too.
 ///
 /// System and global config stay read: they are the user's own, and `--exclude-standard`
 /// needs the global excludes file.
@@ -45,7 +47,7 @@ struct GitCommand: Sendable {
     ) async throws -> Data {
         var overrides = Self.fixedOverrides
         if let worktree { overrides += try await filterBlanks(worktree) }
-        let assignments = Self.assignments(overrides)
+        let assignments = Self.assignments(overrides) + Self.noTransport
             + environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
         let launch = [Self.sandboxExecPath, "-p", try await sandboxProfile(), gitPath]
         let gitArguments = ["-C", directory] + arguments
@@ -68,6 +70,11 @@ struct GitCommand: Sendable {
             return .timedOut(command: command, seconds: seconds)
         }
     }
+
+    /// The sandbox still lets git start git, and a promisor remote makes git fetch a missing
+    /// object, through a transport such as `ext::`, which runs any argv. Nothing here needs
+    /// the network, so no lazy fetch and no transport at all.
+    static let noTransport = ["GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none"]
 
     static func assignments(_ overrides: [(key: String, value: String)]) -> [String] {
         var result = ["GIT_CONFIG_COUNT=\(overrides.count)"]
@@ -100,9 +107,12 @@ struct GitCommand: Sendable {
         var names: [String] = []
         for entry in output.split(separator: 0) {
             let key = String(decoding: entry, as: UTF8.self)
+            // `[filter] x = y` lists as `filter.x`, with no name between the dots.
             guard key.hasPrefix("filter."), let dot = key.lastIndex(of: ".") else { continue }
-            let name = String(key[key.index(key.startIndex, offsetBy: 7)..<dot])
-            if !name.isEmpty, !names.contains(name) { names.append(name) }
+            let nameStart = key.index(key.startIndex, offsetBy: 7)
+            guard dot > nameStart else { continue }
+            let name = String(key[nameStart..<dot])
+            if !names.contains(name) { names.append(name) }
         }
         return names
     }

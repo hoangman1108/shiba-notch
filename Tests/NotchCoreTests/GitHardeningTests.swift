@@ -211,6 +211,30 @@ import Testing
         #expect(diff.files.map(\.path) == ["data.bin"])
     }
 
+    /// git itself may run under the sandbox, and a promisor remote makes it start a transport
+    /// for a missing object: `ext::` runs any argv, here a git that writes the marker.
+    @Test func lazyFetchStartsNoTransport() async throws {
+        defer { cleanUp() }
+        let repo = try await makeRepo()
+        let linked = root + "/wt"
+        try await git(repo, "worktree", "add", "-q", "-b", "feat", linked)
+        for (key, value) in [
+            ("core.repositoryformatversion", "1"), ("extensions.partialClone", "origin"),
+            ("remote.origin.promisor", "true"), ("protocol.ext.allow", "always"),
+            ("remote.origin.url", "ext::/usr/bin/git config --file \(marker) lazy.fetch ran"),
+        ] {
+            try await git(repo, "config", key, value)
+        }
+        let missing = String(repeating: "1", count: 40)
+        try write(repo + "/.git/refs/heads/feat", missing + "\n")
+
+        let scanner = WorktreeScanner(
+            runner: runner, fileSystem: LocalFileSystem(), prLookup: nil)
+        _ = await scanner.scanRepo(RepoEntry(name: "r", cloneURL: "", path: repo))
+
+        #expect(markerText().isEmpty, "git ran: \(markerText())")
+    }
+
     private func headOf(_ dir: String) throws -> String {
         let head = try String(contentsOfFile: try gitDir(dir) + "/HEAD", encoding: .utf8)
         return head.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -242,5 +266,13 @@ import Testing
         try process.run()
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)
+    }
+}
+
+@Suite struct GitFilterNameTests {
+    @Test func namesKeepDotsAndSkipKeysWithoutAName() {
+        let output = Data(
+            "filter.foo\0filter.a.b.clean\0filter.lfs.required\0filter.lfs.clean\0".utf8)
+        #expect(GitCommand.filterNames(output) == ["a.b", "lfs"])
     }
 }
