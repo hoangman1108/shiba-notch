@@ -1,12 +1,13 @@
 import NotchCore
 import SwiftUI
 
-/// Draws a pixel sprite one rect per pixel, at the largest whole number of device pixels per
-/// art pixel that fits, so edges stay hard. Shows frame 0 unless animating, and always under
-/// Reduce Motion.
+/// Draws a pixel sprite one rect per pixel, or one round dot per outline pixel in the dots
+/// style, at the largest whole number of device pixels per art pixel that fits, so edges stay
+/// hard. Shows frame 0 unless animating, and always under Reduce Motion.
 struct PixelSpriteView: View {
     let sprite: PixelSprite
     let isAnimating: Bool
+    var style: AvatarStyle = .pixel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
 
@@ -26,17 +27,26 @@ struct PixelSpriteView: View {
 
     private func frameCanvas(_ index: Int) -> some View {
         Canvas { context, size in
-            draw(sprite.frames[index], in: &context, size: size)
+            switch style {
+            case .pixel: draw(sprite.frames[index], in: &context, size: size, dots: false)
+            case .dots: draw(sprite.outline(of: index), in: &context, size: size, dots: true)
+            }
         }
     }
 
-    private func draw(_ frame: [String], in context: inout GraphicsContext, size: CGSize) {
+    private func draw(
+        _ frame: [String],
+        in context: inout GraphicsContext,
+        size: CGSize,
+        dots: Bool
+    ) {
         let side = min(size.width, size.height)
         let wholeScale = (side * displayScale / CGFloat(sprite.size)).rounded(.down)
         let pixel = max(1, wholeScale) / displayScale
         let artSide = pixel * CGFloat(sprite.size)
         let originX = snapped((size.width - artSide) / 2)
         let originY = snapped((size.height - artSide) / 2)
+        let dotInset = pixel / 6
         var paths: [Character: Path] = [:]
         for (y, row) in frame.enumerated() {
             for (x, key) in row.enumerated() where key != PixelSprite.transparent {
@@ -46,7 +56,12 @@ struct PixelSpriteView: View {
                     width: pixel,
                     height: pixel
                 )
-                paths[key, default: Path()].addRect(rect)
+                if dots {
+                    let dot = rect.insetBy(dx: dotInset, dy: dotInset)
+                    paths[key, default: Path()].addEllipse(in: dot)
+                } else {
+                    paths[key, default: Path()].addRect(rect)
+                }
             }
         }
         for (key, path) in paths {

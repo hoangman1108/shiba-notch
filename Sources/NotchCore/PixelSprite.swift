@@ -42,3 +42,46 @@ extension AgentPhase {
         }
     }
 }
+
+/// How avatars are drawn. Stored in UserDefaults under `defaultsKey`, so
+/// `defaults write dev.shiba.notch avatarStyle dots` switches it too.
+public enum AvatarStyle: String, Sendable, CaseIterable {
+    case pixel
+    case dots
+
+    public static let defaultsKey = "avatarStyle"
+}
+
+extension PixelSprite {
+    /// Keys the art uses as drawn lines. With the silhouette edge they form the dot outline.
+    static let lineKeys: Set<Character> = ["K", "G", "R", "r", "E"]
+    /// Keys that keep their color in the dot style: the z, the ? and the water.
+    static let accentKeys: Set<Character> = ["Z", "V"]
+    static let dotKey: Character = "S"
+
+    /// Frame `index` as a dot outline, derived so both styles animate in step: silhouette edge,
+    /// line and eye pixels become plain dots, accents keep their key, fills drop out.
+    public func outline(of index: Int) -> [String] {
+        let grid = frames[index].map(Array.init)
+        return grid.indices.map { y in
+            String(grid[y].indices.map { x in outlineKey(grid, x: x, y: y) })
+        }
+    }
+
+    private func outlineKey(_ grid: [[Character]], x: Int, y: Int) -> Character {
+        let key = grid[y][x]
+        if key == Self.transparent { return key }
+        if Self.accentKeys.contains(key) { return key }
+        if Self.lineKeys.contains(key) || isEdge(grid, x: x, y: y) { return Self.dotKey }
+        return Self.transparent
+    }
+
+    private func isEdge(_ grid: [[Character]], x: Int, y: Int) -> Bool {
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let nx = x + dx, ny = y + dy
+            guard grid.indices.contains(ny), grid[ny].indices.contains(nx) else { return true }
+            if grid[ny][nx] == Self.transparent { return true }
+        }
+        return false
+    }
+}

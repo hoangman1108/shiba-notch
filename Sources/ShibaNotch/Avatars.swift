@@ -7,11 +7,16 @@ import SwiftUI
 struct SessionAvatar: View {
     let phase: AgentPhase
     let isAnimating: Bool
+    @AppStorage(AvatarStyle.defaultsKey) private var style: AvatarStyle = .pixel
 
     private static let size: CGFloat = 28
 
     var body: some View {
-        PixelSpriteView(sprite: phase.sprite, isAnimating: isAnimating && phase != .ended)
+        PixelSpriteView(
+            sprite: phase.sprite,
+            isAnimating: isAnimating && phase != .ended,
+            style: style
+        )
             .id(phase)
             .transition(.opacity)
             .frame(width: Self.size, height: Self.size)
@@ -25,11 +30,12 @@ struct SessionAvatar: View {
 /// 16pt is exactly 2 device pixels per art pixel on a 2x display; smaller would round to 1.
 struct MiniAvatar: View {
     let phase: AgentPhase
+    @AppStorage(AvatarStyle.defaultsKey) private var style: AvatarStyle = .pixel
 
     private static let size: CGFloat = 16
 
     var body: some View {
-        PixelSpriteView(sprite: phase.sprite, isAnimating: false)
+        PixelSpriteView(sprite: phase.sprite, isAnimating: false, style: style)
             .id(phase)
             .transition(.opacity)
             .frame(width: Self.size, height: Self.size)

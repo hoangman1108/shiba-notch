@@ -7,6 +7,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let model: AppModel
     private let panel: NotchPanelController
     private let toggleItem = NSMenuItem(title: "Hide notch", action: nil, keyEquivalent: "")
+    private let dotsItem = NSMenuItem(title: "Dot avatars", action: nil, keyEquivalent: "")
 
     init(model: AppModel, panel: NotchPanelController) {
         self.model = model
@@ -25,6 +26,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         toggleItem.action = #selector(toggleNotch)
         toggleItem.target = self
         menu.addItem(toggleItem)
+        dotsItem.action = #selector(toggleDots)
+        dotsItem.target = self
+        menu.addItem(dotsItem)
         menu.addItem(item("Reload config", #selector(reloadConfig)))
         menu.addItem(item("Open config folder", #selector(openConfigFolder)))
         menu.addItem(.separator())
@@ -40,6 +44,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         toggleItem.title = panel.isShown ? "Hide notch" : "Show notch"
+        dotsItem.state = avatarStyle == .dots ? .on : .off
+    }
+
+    private var avatarStyle: AvatarStyle {
+        UserDefaults.standard.string(forKey: AvatarStyle.defaultsKey)
+            .flatMap(AvatarStyle.init(rawValue:)) ?? .pixel
+    }
+
+    @objc private func toggleDots() {
+        let next: AvatarStyle = avatarStyle == .dots ? .pixel : .dots
+        UserDefaults.standard.set(next.rawValue, forKey: AvatarStyle.defaultsKey)
     }
 
     @objc private func toggleNotch() {

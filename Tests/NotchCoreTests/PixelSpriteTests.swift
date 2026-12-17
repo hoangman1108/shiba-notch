@@ -46,3 +46,31 @@ struct PixelSpriteTests {
         #expect(still.frameIndex(at: 123.4) == 0)
     }
 }
+
+struct PixelOutlineTests {
+    private func outline(_ rows: [String]) -> [String] {
+        PixelSprite(name: "t", size: rows.count, fps: 1, frames: [rows]).outline(of: 0)
+    }
+
+    @Test func fillsDropOutAndTheSilhouetteEdgeBecomesDots() {
+        #expect(outline(["WWW", "WWW", "WWW"]) == ["SSS", "S.S", "SSS"])
+    }
+
+    @Test func drawnLinesAndEyesStayAsDotsInsideTheFill() {
+        #expect(outline(["WWWWW", "WKWEW", "WWWWW"]) == ["SSSSS", "SS.SS", "SSSSS"])
+    }
+
+    @Test func accentsKeepTheirColorAndTransparencyStays() {
+        #expect(outline([".Z.", "VVV", "..."]) == [".Z.", "VVV", "..."])
+    }
+
+    @Test(arguments: PixelSprite.all)
+    func everyOutlineFrameUsesOnlyDotsAccentsAndTransparency(sprite: PixelSprite) {
+        let allowed: Set<Character> = ["S", "Z", "V", PixelSprite.transparent]
+        for index in sprite.frames.indices {
+            let frame = sprite.outline(of: index)
+            #expect(frame.count == sprite.size)
+            #expect(frame.allSatisfy { Set($0).isSubset(of: allowed) }, "\(sprite.name) \(index)")
+        }
+    }
+}
