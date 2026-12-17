@@ -42,6 +42,18 @@ cat >"$app/Contents/Info.plist" <<'PLIST'
 PLIST
 
 plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign - "$app"
+# A stable identity keeps the designated requirement fixed across rebuilds, so TCC grants and
+# the login item survive. -v is left off: a self-signed cert counts as untrusted but still signs.
+identity="${SIGN_IDENTITY:-ShibaNotch Local}"
+identities="$(security find-identity -p codesigning 2>/dev/null || true)"
+if grep -qF "\"$identity\"" <<<"$identities"; then
+	codesign --force --sign "$identity" "$app"
+	echo "Signed with \"$identity\""
+else
+	codesign --force --sign - "$app"
+	echo "warning: no \"$identity\" signing identity; signed ad hoc." >&2
+	echo "warning: macOS may forget permissions and Open at login after each rebuild." >&2
+	echo "warning: README.md > Stable code signing shows how to create one." >&2
+fi
 codesign --verify --strict "$app"
 echo "Built $app"
