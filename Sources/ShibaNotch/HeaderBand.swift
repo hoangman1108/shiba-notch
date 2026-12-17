@@ -63,12 +63,12 @@ struct HeaderBand: View {
     }
 }
 
-/// A dachshund chasing a bowl of matcha. The header only exists while the panel is expanded,
+/// A dachshund chasing an iced matcha. The header only exists while the panel is expanded,
 /// so the run cycle never plays behind a collapsed notch.
 private struct LogoMark: View {
     var body: some View {
         HStack(spacing: 0) {
-            PixelSpriteView(sprite: .matchaBowl, isAnimating: false)
+            PixelSpriteView(sprite: .matchaCup, isAnimating: false)
                 .frame(width: 16, height: 16)
             PixelSpriteView(sprite: .dachshundRun, isAnimating: true)
                 .frame(width: 16, height: 16)
