@@ -28,6 +28,18 @@ extension AppModel {
         }
     }
 
+    func connectCleaner() {
+        cleaner.sessionPaths = { [weak self] in self?.liveSessionPaths ?? [] }
+        cleaner.prLookup = { [weak self] in self?.prLookup }
+    }
+
+    /// Each live session's cwd and resolved worktree root, for the Cleaner's in-use check.
+    var liveSessionPaths: [String] {
+        sessions.flatMap { session in
+            [session.cwd] + (gitContexts[session.cwd].map { [$0.worktreeRoot] } ?? [])
+        }
+    }
+
     func pruneGitContexts() {
         let live = Set(sessions.map(\.cwd))
         gitContexts = gitContexts.filter { live.contains($0.key) }

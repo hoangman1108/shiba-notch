@@ -45,8 +45,8 @@ struct SessionRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 titleLine
                 SessionMetaLine(link: link, lastEventAt: session.lastEventAt)
-                if let message = session.lastMessage, !message.isEmpty {
-                    Text(message)
+                if let detail = session.activity ?? session.lastMessage, !detail.isEmpty {
+                    Text(detail)
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)

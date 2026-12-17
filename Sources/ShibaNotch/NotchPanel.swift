@@ -54,6 +54,9 @@ struct NotchGeometry: Equatable {
     // 10pt outer inset + 16pt avatar + 12pt clear of the camera housing.
     static let wingWidth: CGFloat = 38
     static let expandedSize = CGSize(width: 560, height: 420)
+    static let bannerMinWidth: CGFloat = 500
+    /// Fixed, not measured: the hit rect must match the banner on the frame it appears.
+    static let bannerContentHeight: CGFloat = 56
     static let fallbackNotch = CGSize(width: 200, height: 32)
 
     let screenTop: CGFloat
@@ -93,6 +96,14 @@ struct NotchGeometry: Equatable {
         max(Self.expandedSize.height, notchSize.height)
     }
 
+    var bannerWidth: CGFloat {
+        min(expandedWidth, max(Self.bannerMinWidth, collapsedWidth(showWings: true)))
+    }
+
+    var bannerHeight: CGFloat {
+        min(maxExpandedHeight, notchSize.height + Self.bannerContentHeight)
+    }
+
     /// Dots go on wings beside the notch: pixels under the camera housing are not visible.
     func collapsedWidth(showWings: Bool) -> CGFloat {
         notchSize.width + (showWings ? 2 * Self.wingWidth : 0)
@@ -108,24 +119,42 @@ struct NotchGeometry: Equatable {
     }
 }
 
+/// The three sizes of the one SwiftUI shape inside the fixed panel, smallest first.
+enum NotchMode: Int, Comparable {
+    case collapsed
+    case banner
+    case expanded
+
+    static func < (lhs: NotchMode, rhs: NotchMode) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
 @MainActor
 @Observable
 final class NotchLayout {
-    var isExpanded = false
+    var mode = NotchMode.collapsed {
+        didSet { isGrowing = mode > oldValue }
+    }
+    /// Growing reveals content after the shape; shrinking hides it before the shape moves.
+    private(set) var isGrowing = false
     var notchSize = NotchGeometry.fallbackNotch
     var expandedWidth = NotchGeometry.expandedSize.width
+    var bannerWidth = NotchGeometry.bannerMinWidth
+    var bannerHeight = NotchGeometry.fallbackNotch.height + NotchGeometry.bannerContentHeight
     var maxExpandedHeight = NotchGeometry.expandedSize.height
     /// Measured by the expanded content so the shape hugs it; the hit rect reads the same value.
     var expandedHeight = NotchGeometry.expandedSize.height
+
+    var isExpanded: Bool { mode == .expanded }
 }
 
 @MainActor
 final class NotchPanelController {
     enum Expansion: Equatable {
         case collapsed
+        /// Pending approvals rest here instead of opening the full panel.
+        case banner
         case hover
         case hotKey
-        case approval
     }
 
     private enum HoverIntent {
@@ -138,7 +167,6 @@ final class NotchPanelController {
     private let model: AppModel
     private var expansion = Expansion.collapsed
     private var geometry: NotchGeometry?
-    private var collapseTask: Task<Void, Never>?
     private var hoverTask: Task<Void, Never>?
     private var hoverIntent: HoverIntent?
     /// Set when a non-hover collapse leaves the pointer on the notch; cleared once it leaves.
@@ -146,7 +174,6 @@ final class NotchPanelController {
     private var screenObserver: (any NSObjectProtocol)?
     private var eventMonitors: [Any] = []
 
-    private static let autoCollapseDelay: Duration = .seconds(4)
     private static let hoverExpandDelay: Duration = .milliseconds(120)
     private static let hoverCollapseDelay: Duration = .milliseconds(300)
 
@@ -155,7 +182,8 @@ final class NotchPanelController {
         let root = NotchRootView(
             model: model,
             layout: layout,
-            onCollapse: { [weak self] in self?.collapse() }
+            onCollapse: { [weak self] in self?.collapse() },
+            onOpenApprovals: { [weak self] in self?.expand(.hover) }
         )
         let hostingView = FirstMouseHostingView(rootView: root)
         hostingView.sizingOptions = []
@@ -163,6 +191,7 @@ final class NotchPanelController {
         model.onNewApproval = { [weak self] in self?.approvalArrived() }
         model.onApprovalsCleared = { [weak self] in self?.approvalsCleared() }
         model.onFocused = { [weak self] in self?.collapse() }
+        model.cleaner.onPin = { [weak self] in self?.pinForConfirmation() }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -220,12 +249,18 @@ final class NotchPanelController {
     /// The rect of the shape the user can currently see, in screen coordinates.
     private func visibleRect() -> NSRect? {
         guard let geometry else { return nil }
-        if layout.isExpanded {
+        switch layout.mode {
+        case .expanded:
             return geometry.visibleRect(width: layout.expandedWidth, height: layout.expandedHeight)
+        case .banner:
+            return geometry.visibleRect(width: geometry.bannerWidth, height: geometry.bannerHeight)
+        case .collapsed:
+            return collapsedRect(geometry)
         }
-        return collapsedRect(geometry)
     }
 
+    /// Also the hover trigger under the banner: hovering the banner body (to reach Allow) must
+    /// not open the full panel.
     private func collapsedRect(_ geometry: NotchGeometry) -> NSRect {
         let width = geometry.collapsedWidth(showWings: model.wingActivity != nil)
         return geometry.visibleRect(width: width, height: geometry.notchSize.height)
@@ -242,7 +277,7 @@ final class NotchPanelController {
         let location = NSEvent.mouseLocation
         updateMouseCapture(at: location)
         switch expansion {
-        case .collapsed:
+        case .collapsed, .banner:
             if Self.contains(collapsedRect(geometry), location) {
                 if !hoverSuppressed { scheduleHover(.expand) }
             } else {
@@ -255,7 +290,7 @@ final class NotchPanelController {
             } else {
                 scheduleHover(.collapse)
             }
-        case .hotKey, .approval:
+        case .hotKey:
             cancelHover()
         }
     }
@@ -295,7 +330,7 @@ final class NotchPanelController {
         let location = NSEvent.mouseLocation
         switch intent {
         case .expand:
-            guard expansion == .collapsed,
+            guard expansion == .collapsed || expansion == .banner,
                   Self.contains(collapsedRect(geometry), location) else { return }
             expand(.hover)
         case .collapse:
@@ -305,62 +340,50 @@ final class NotchPanelController {
         }
     }
 
+    /// A Cleaner confirmation must survive the pointer leaving and take typing, which is what
+    /// the hot-key expansion already does.
+    private func pinForConfirmation() {
+        guard expansion != .hotKey else { return }
+        expand(.hotKey)
+    }
+
+    /// An open panel already lists the new approval, so only a collapsed notch changes. A
+    /// hover-open already pending on the notch strip stays pending and may still open the panel.
     private func approvalArrived() {
-        collapseTask?.cancel()
-        switch expansion {
-        case .collapsed, .hover:
-            expand(.approval)
-        case .hotKey, .approval:
-            break
-        }
+        guard expansion == .collapsed else { return }
+        expansion = .banner
+        layout.mode = .banner
+        updateMouseCapture()
     }
 
     private func approvalsCleared() {
-        guard expansion == .approval else { return }
-        collapseTask?.cancel()
-        collapseTask = Task { [weak self] in
-            do {
-                try await Task.sleep(for: Self.autoCollapseDelay)
-            } catch {
-                return
-            }
-            self?.autoCollapse()
-        }
-    }
-
-    /// A pointer resting on the panel keeps it open; it then closes like a hover expansion.
-    private func autoCollapse() {
-        guard expansion == .approval, model.approvals.isEmpty else { return }
-        if let rect = visibleRect(), Self.contains(rect, NSEvent.mouseLocation) {
-            expansion = .hover
-        } else {
-            collapse()
-        }
+        guard expansion == .banner else { return }
+        collapse()
     }
 
     private func expand(_ reason: Expansion) {
         cancelHover()
         expansion = reason
         panel.allowsKey = reason == .hotKey
-        layout.isExpanded = true
+        layout.mode = .expanded
         if reason == .hotKey {
             panel.makeKeyAndOrderFront(nil)
         }
         updateMouseCapture()
     }
 
+    /// Settles on the banner while approvals wait, so closing the panel never hides them.
     private func collapse() {
         cancelHover()
-        collapseTask?.cancel()
-        collapseTask = nil
-        expansion = .collapsed
+        let resting: Expansion = model.approvals.isEmpty ? .collapsed : .banner
+        expansion = resting
         panel.allowsKey = false
         // Reordering hands key status back to the active app; resignKey() must not be called.
         if panel.isKeyWindow {
             panel.orderOut(nil)
             panel.orderFrontRegardless()
         }
-        layout.isExpanded = false
+        layout.mode = resting == .banner ? .banner : .collapsed
         // A pointer left on the notch must not re-open it until it leaves and comes back.
         hoverSuppressed = geometry.map {
             Self.contains(collapsedRect($0), NSEvent.mouseLocation)
@@ -374,6 +397,8 @@ final class NotchPanelController {
         layout.notchSize = geometry.notchSize
         layout.expandedWidth = geometry.expandedWidth
         layout.maxExpandedHeight = geometry.maxExpandedHeight
+        layout.bannerWidth = geometry.bannerWidth
+        layout.bannerHeight = geometry.bannerHeight
         panel.setFrame(geometry.panelFrame(), display: true)
         updateMouseCapture()
     }

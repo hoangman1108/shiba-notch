@@ -45,12 +45,15 @@ struct NotchRootView: View {
     let model: AppModel
     let layout: NotchLayout
     let onCollapse: () -> Void
+    let onOpenApprovals: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let collapsedRadius: CGFloat = 10
+    private static let bannerRadius: CGFloat = 20
     private static let expandedRadius: CGFloat = 26
 
     private var isExpanded: Bool { layout.isExpanded }
+    private var mode: NotchMode { layout.mode }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -63,18 +66,19 @@ struct NotchRootView: View {
             reduceMotion ? nil : .spring(duration: 0.3, bounce: 0),
             value: layout.expandedHeight
         )
-        .animation(morphAnimation, value: isExpanded)
+        .animation(morphAnimation, value: mode)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         .foregroundStyle(Theme.textPrimary)
         .preferredColorScheme(.dark)
     }
 
-    /// With reduce motion the two sizes crossfade instead of morphing.
+    /// With reduce motion the three sizes crossfade instead of morphing.
     @ViewBuilder private var surface: some View {
         if reduceMotion {
             ZStack(alignment: .top) {
                 collapsedShape.fill(Theme.notchBackground)
+                bannerShape.fill(Theme.notchBackground).opacity(mode == .banner ? 1 : 0)
                 expandedShape.fill(Theme.notchBackground).opacity(isExpanded ? 1 : 0)
             }
         } else {
@@ -93,6 +97,17 @@ struct NotchRootView: View {
             .opacity(isExpanded ? 0 : 1)
             .animation(.easeOut(duration: 0.15), value: isExpanded)
             .accessibilityHidden(isExpanded)
+            if mode == .banner, let first = model.approvals.first {
+                ApprovalBanner(
+                    approval: first,
+                    waitingCount: model.approvals.count,
+                    decide: { model.decide(id: $0, decision: $1) },
+                    onOpen: onOpenApprovals
+                )
+                .padding(.top, layout.notchSize.height)
+                .frame(width: layout.bannerWidth, height: layout.bannerHeight, alignment: .top)
+                .transition(revealTransition)
+            }
             if isExpanded {
                 ExpandedNotchView(
                     model: model,
@@ -106,7 +121,7 @@ struct NotchRootView: View {
                 .transition(revealTransition)
             }
         }
-        .animation(revealAnimation, value: isExpanded)
+        .animation(revealAnimation, value: mode)
         .frame(width: layout.expandedWidth, height: layout.maxExpandedHeight, alignment: .top)
     }
 
@@ -127,12 +142,26 @@ struct NotchRootView: View {
         )
     }
 
-    private var currentShape: NotchShape { isExpanded ? expandedShape : collapsedShape }
+    private var bannerShape: NotchShape {
+        NotchShape(
+            width: layout.bannerWidth,
+            height: layout.bannerHeight,
+            bottomRadius: Self.bannerRadius
+        )
+    }
 
-    /// Collapse waits for the content to fade first, so nothing is clipped mid-shrink.
+    private var currentShape: NotchShape {
+        switch mode {
+        case .collapsed: collapsedShape
+        case .banner: bannerShape
+        case .expanded: expandedShape
+        }
+    }
+
+    /// Shrinking waits for the content to fade first, so nothing is clipped mid-shrink.
     private var morphAnimation: Animation? {
         if reduceMotion { return .easeInOut(duration: 0.15) }
-        return isExpanded
+        return layout.isGrowing
             ? .spring(duration: 0.35, bounce: 0)
             : .spring(duration: 0.28, bounce: 0).delay(0.08)
     }
@@ -140,7 +169,7 @@ struct NotchRootView: View {
     /// Content appears once the shape has mostly grown, and leaves before it shrinks.
     private var revealAnimation: Animation {
         if reduceMotion { return .easeInOut(duration: 0.15) }
-        return isExpanded ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.1)
+        return layout.isGrowing ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.1)
     }
 
     private var revealTransition: AnyTransition {
