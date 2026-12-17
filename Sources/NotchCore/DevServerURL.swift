@@ -50,7 +50,9 @@ public enum DevServerURL {
     /// info (`http://localhost:3000@example.com/`), a port outside 1–65535 or another host is
     /// skipped, as if the text did not name it.
     public static func named(in text: String) -> URL? {
-        let candidates = text.matches(of: #/(?i)https?://[^\s"'`<>]+/#)
+        // A bracketed IPv6 host, then no brackets, so a Markdown link splits into its parts.
+        let candidates = text.matches(
+            of: #/(?i)https?://(?:\[[0-9a-f:]+\])?[^\s"'`<>()\[\]]+/#)
         for match in candidates.reversed() {
             if let url = loopbackURL(trimmed(String(match.output))) { return url }
         }

@@ -52,6 +52,7 @@ import Testing
         ("see http://[::1]:8080", "http://localhost:8080/"),
         ("(http://localhost:3000/a/b?q=1&r=2)", "http://localhost:3000/a/b?q=1&r=2"),
         ("[docs](http://LOCALHOST:3000/docs).", "http://localhost:3000/docs"),
+        ("[http://localhost:3000/x](http://localhost:3000/y)", "http://localhost:3000/y"),
         ("HTTPS://127.0.0.1:8443/x", "https://localhost:8443/x"),
         ("first http://localhost:3000/ then http://localhost/", "http://localhost:3000/"),
     ])

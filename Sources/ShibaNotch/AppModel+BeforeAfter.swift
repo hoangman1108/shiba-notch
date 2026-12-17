@@ -38,8 +38,9 @@ extension AppModel {
     }
 
     /// Holds UserPromptSubmit until its Before is captured, within what is left of
-    /// `beforeHold`, so Claude's first edit cannot land in it. A Before still running after
-    /// that is flagged if a file-writing tool starts before it finishes.
+    /// `beforeHold`, which usually keeps Claude's first edit out of it. A Before still running
+    /// after that (behind another session's capture, say) is flagged if a file-writing tool
+    /// starts before it finishes.
     func holdForBefore(of event: HookEvent, arrivedAt: Date) async {
         guard event.hookEventName == "UserPromptSubmit",
               let job = beforeCaptures.removeValue(forKey: event.sessionId)
