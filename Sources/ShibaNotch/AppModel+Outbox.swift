@@ -32,19 +32,26 @@ extension AppModel {
     }
 
     /// The socket path is read at send time, so a scheduled message uses the latest one.
+    /// One task sends a tick's messages in order, so two due together arrive in send order.
     private func fireDueMessages() {
+        var batch: [(item: OutboxItem, socket: String)] = []
         for item in outbox.takeDue(now: Date()) {
             guard let socket = messagingSocket(for: item.sessionId) else {
                 let reason = SessionMessengerError.noSocket.localizedDescription
                 outbox.markFailed(item.id, reason: reason)
                 continue
             }
+            batch.append((item, socket))
+        }
+        if !batch.isEmpty {
             Task { [weak self, messenger] in
-                do {
-                    try await messenger.send(item.text, to: socket)
-                    self?.outbox.markDelivered(item.id, at: Date())
-                } catch {
-                    self?.outbox.markFailed(item.id, reason: error.localizedDescription)
+                for (item, socket) in batch {
+                    do {
+                        try await messenger.send(item.text, to: socket)
+                        self?.outbox.markDelivered(item.id, at: Date())
+                    } catch {
+                        self?.outbox.markFailed(item.id, reason: error.localizedDescription)
+                    }
                 }
             }
         }
