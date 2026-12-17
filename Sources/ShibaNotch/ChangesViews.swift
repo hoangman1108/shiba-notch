@@ -69,7 +69,7 @@ private struct TurnChangesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            if diff.summary.isEmpty {
+            if diff.summary.isEmpty, diff.summary.largeFilesSkipped == 0 {
                 Text("No file changes in this turn")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textTertiary)
