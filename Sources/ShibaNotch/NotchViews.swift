@@ -137,6 +137,7 @@ struct NotchRootView: View {
             CompletionBanner(
                 completion: completion,
                 othersCount: othersCount,
+                captures: model.latestPair(for: completion.sessionId),
                 onShowChanges: model.canShowChanges(sessionId: completion.sessionId)
                     ? { onShowChanges(completion.sessionId) } : nil
             ) {

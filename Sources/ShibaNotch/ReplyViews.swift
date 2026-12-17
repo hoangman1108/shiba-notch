@@ -5,10 +5,16 @@ import SwiftUI
 struct ReplySection: View {
     let model: AppModel
     let session: AgentSession
-    @State private var draft = ""
     @FocusState private var fieldFocused: Bool
 
     private var canSend: Bool { model.messagingSocket(for: session.id) != nil }
+
+    /// Kept on the model so Before/After's Attach to reply can add to it.
+    private var draft: Binding<String> {
+        Binding(
+            get: { model.replyDrafts[session.id] ?? "" },
+            set: { model.replyDrafts[session.id] = $0.isEmpty ? nil : $0 })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -31,7 +37,7 @@ struct ReplySection: View {
 
     private var field: some View {
         HStack(spacing: 6) {
-            TextField("Message \(session.projectName)", text: $draft)
+            TextField("Message \(session.projectName)", text: draft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .focused($fieldFocused)
@@ -43,7 +49,8 @@ struct ReplySection: View {
                 })
             Button("Send", action: send)
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(
+                    draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(.leading, 10)
         .padding(.trailing, 4)
@@ -54,8 +61,8 @@ struct ReplySection: View {
     }
 
     private func send() {
-        guard model.send(draft, to: session.id) != nil else { return }
-        draft = ""
+        guard model.send(draft.wrappedValue, to: session.id) != nil else { return }
+        draft.wrappedValue = ""
     }
 }
 

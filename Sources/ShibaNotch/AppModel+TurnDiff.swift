@@ -21,6 +21,11 @@ enum TurnChangesState: Equatable {
     case reading(previous: TurnChanges?)
     case failed(String)
     case ready(TurnChanges)
+
+    var isReading: Bool {
+        if case .reading = self { return true }
+        return false
+    }
 }
 
 extension AppModel {
@@ -61,10 +66,10 @@ extension AppModel {
         return latest.map(TurnChangesState.ready) ?? .none
     }
 
-    /// The banner's diff summary opens the agent detail only while the session is live, since
-    /// its diff is discarded at SessionEnd.
+    /// The banner's diff summary and thumbnails open the agent detail only while the session
+    /// is live, since its diff and captures are discarded at SessionEnd.
     func canShowChanges(sessionId: String) -> Bool {
-        turnChanges[sessionId] != nil && isLive(sessionId)
+        (turnChanges[sessionId] != nil || latestPair(for: sessionId) != nil) && isLive(sessionId)
     }
 
     private func isLive(_ sessionId: String) -> Bool {

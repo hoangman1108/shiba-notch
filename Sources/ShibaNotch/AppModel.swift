@@ -32,6 +32,13 @@ final class AppModel {
     var turnDiffErrors: [String: String] = [:]
     var readingTurnDiffs: [String: UUID] = [:]
     @ObservationIgnored var turnPrompts: [String: String] = [:]
+    var turnCaptures = TurnCaptures()
+    var replyDrafts: [String: String] = [:]
+    /// One mode for every session, kept while the app runs, as the last one picked.
+    var beforeAfterMode: BeforeAfterMode = .split
+    @ObservationIgnored var beforeCaptures: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored let snapshotter = WebSnapshotter()
+    @ObservationIgnored let pixelDiff = PixelDiff()
     var endedWorktrees: [EndedWorktree] = []
     var cleanableWorktrees: [String: CleanableWorktree] = [:]
     var freedWorktrees: [String: DiskUsage?] = [:]
@@ -262,6 +269,8 @@ final class AppModel {
         noteCompletion(for: event, before: before, now: now)
         noteOutbox(for: event)
         Task { await refreshGitContext(for: event) }
+        trackCaptures(for: event)
+        if event.hookEventName == "SessionEnd" { replyDrafts[event.sessionId] = nil }
         await trackTurnDiff(for: event)
     }
 
@@ -385,7 +394,10 @@ final class AppModel {
         let before = Set(sessionsByID.keys)
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
         activityLog.retain(sessionIDs: Set(sessionsByID.keys))
-        forgetTurnDiffs(sessionIds: before.subtracting(sessionsByID.keys))
+        let dropped = before.subtracting(sessionsByID.keys)
+        forgetTurnDiffs(sessionIds: dropped)
+        forgetCaptures(sessionIds: dropped)
+        for id in dropped { replyDrafts[id] = nil }
         pruneGitContexts()
     }
 }

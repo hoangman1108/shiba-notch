@@ -83,7 +83,8 @@ public final class PixelDiff: Sendable {
         }
         let top = fitted.extent.maxY - size.height
         return fitted
-            .cropped(to: CGRect(x: fitted.extent.minX, y: top, width: size.width, height: size.height))
+            .cropped(to: CGRect(
+                x: fitted.extent.minX, y: top, width: size.width, height: size.height))
             .transformed(by: CGAffineTransform(translationX: -fitted.extent.minX, y: -top))
     }
 

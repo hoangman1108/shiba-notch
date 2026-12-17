@@ -2,20 +2,24 @@ import AppKit
 import NotchCore
 import SwiftUI
 
-/// The Changes mode of the agent detail's Before/After area: the code the last turn changed.
-/// It is the only mode until screenshot capture lands, so no mode picker is drawn yet.
+/// The code the last turn changed: the whole Before/After area when the turn has no
+/// screenshots, and the code half of its Changes mode when it does.
 struct ChangesSection: View {
     let model: AppModel
     let sessionId: String
+    var showsHeader = true
 
     var body: some View {
         let state = model.turnChangesState(for: sessionId)
         if state != .none {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    CapsSectionHeader(title: "Changes", count: nil)
-                    if case .reading = state {
-                        ProgressView().controlSize(.mini).accessibilityLabel("Reading changes")
+                if showsHeader || state.isReading {
+                    HStack(spacing: 6) {
+                        if showsHeader { CapsSectionHeader(title: "Changes", count: nil) }
+                        if state.isReading {
+                            ProgressView().controlSize(.mini)
+                                .accessibilityLabel("Reading changes")
+                        }
                     }
                 }
                 content(state)

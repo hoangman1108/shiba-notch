@@ -152,7 +152,8 @@ public struct TurnCaptures {
         guard storedTurn(sessionId: sessionId, id: id) != nil else { return }
         switch result {
         case let .success(diff):
-            let file = try write(diff.heatmapPNG, name: "\(id.uuidString)-changes.png", for: sessionId)
+            let file = try write(
+                diff.heatmapPNG, name: "\(id.uuidString)-changes.png", for: sessionId)
             update(sessionId: sessionId, turn: id) {
                 $0.diff = CaptureDiff(changedFraction: diff.changedFraction, heatmap: file)
             }

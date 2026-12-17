@@ -45,7 +45,8 @@ public enum DevServerURL {
 
     /// The last local URL with a port in `text`, rewritten to `localhost`.
     public static func named(in text: String) -> URL? {
-        let pattern = #/https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})([^\s"'`<>)\]]*)/#
+        let pattern =
+            #/https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})([^\s"'`<>)\]]*)/#
         guard let match = text.matches(of: pattern).last,
               let port = Int(match.output.1), (1...65_535).contains(port)
         else { return nil }
