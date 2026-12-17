@@ -6,28 +6,30 @@ extension AppModel {
     nonisolated private static let captureLog = Logger(
         subsystem: "dev.shiba.notch", category: "before-after")
 
-    /// Captures run in tasks: one takes 0.4 to 5 s and the hook server answers a hook only
-    /// after `handle` returns, which would hold Claude's turn.
+    /// How long UserPromptSubmit may wait for its Before, from when the hook arrived. The hook
+    /// script gives up after 1 s; Claude's turn starts once the hook answers.
+    private static let beforeHold: TimeInterval = 0.8
+
+    /// Captures run in `captureQueue`, one session's in hook order: one takes 0.4 to 5 s and the
+    /// hook server answers a hook only after `handle` returns, which would hold Claude's turn.
     func trackCaptures(for event: HookEvent, now: Date) {
         let sessionId = event.sessionId
         switch event.hookEventName {
         case "UserPromptSubmit":
-            guard beforeCaptures[sessionId] == nil,
-                  turnCaptures.openTurn(for: sessionId) == nil
-            else { return }
             let prompt = event.prompt
             let root = projectRoot(for: event.cwd)
-            beforeCaptures[sessionId] = Task {
-                await captureBefore(sessionId: sessionId, prompt: prompt, root: root)
-                beforeCaptures[sessionId] = nil
+            beforeCaptures[sessionId] = captureQueue.enqueue(sessionId: sessionId) { ticket in
+                await self.captureBefore(ticket, prompt: prompt, root: root, promptAt: now)
             }
         case "Stop":
-            let pending = beforeCaptures[sessionId]
             let root = projectRoot(for: event.cwd)
-            Task {
-                await pending?.value
-                await captureAfter(sessionId: sessionId, root: root, stoppedAt: now)
+            // Read now: the next prompt's handler replaces it while this waits in the queue.
+            let prompt = turnPrompts[sessionId]
+            captureQueue.enqueue(sessionId: sessionId) { ticket in
+                await self.captureAfter(ticket, prompt: prompt, root: root, stoppedAt: now)
             }
+        case "PreToolUse":
+            captureQueue.noteToolUse(sessionId: sessionId, toolName: event.toolName)
         case "SessionEnd":
             forgetCaptures(sessionIds: [sessionId])
         default:
@@ -35,9 +37,23 @@ extension AppModel {
         }
     }
 
+    /// Holds UserPromptSubmit until its Before is captured, within what is left of
+    /// `beforeHold`, which usually keeps Claude's first edit out of it. A Before still running
+    /// after that (behind another session's capture, say) is flagged if a file-writing tool
+    /// starts before it finishes.
+    func holdForBefore(of event: HookEvent, arrivedAt: Date) async {
+        guard event.hookEventName == "UserPromptSubmit",
+              let job = beforeCaptures.removeValue(forKey: event.sessionId)
+        else { return }
+        let left = Self.beforeHold - Date().timeIntervalSince(arrivedAt)
+        guard left > 0 else { return }
+        await captureQueue.wait(for: job, upTo: .seconds(left))
+    }
+
     func forgetCaptures(sessionIds: some Sequence<String>) {
         for id in sessionIds {
-            beforeCaptures.removeValue(forKey: id)?.cancel()
+            beforeCaptures[id] = nil
+            captureQueue.sessionEnded(id)
             turnCaptures.sessionEnded(id)
         }
     }
@@ -66,30 +82,47 @@ extension AppModel {
         gitContexts[cwd]?.worktreeRoot ?? cwd
     }
 
-    private func captureBefore(sessionId: String, prompt: String?, root: String) async {
-        guard let url = await resolveURL(sessionId: sessionId, prompt: prompt, root: root),
-              !Task.isCancelled,
+    /// A second prompt before Stop keeps the first Before, as the turn diff does. A prompt
+    /// that arrived while the previous turn's After was still capturing reuses that After: it
+    /// is the page at the time of the prompt, and a new capture would only start later.
+    private func captureBefore(
+        _ ticket: CaptureQueue.Ticket, prompt: String?, root: String, promptAt: Date
+    ) async {
+        let sessionId = ticket.sessionId
+        guard isLive(session: sessionId), turnCaptures.openTurn(for: sessionId) == nil,
+              let url = await resolveURL(sessionId: sessionId, prompt: prompt, root: root),
+              isLive(session: sessionId),
               let turn = turnCaptures.begin(
-                  sessionId: sessionId, url: url, prompt: prompt, at: Date())
+                  sessionId: sessionId, url: url, prompt: prompt, at: promptAt)
         else { return }
-        await capture(url, slot: .before, sessionId: sessionId, turn: turn)
+        do {
+            if try turnCaptures.reusePreviousAfter(
+                sessionId: sessionId, turn: turn, capturedSince: promptAt) {
+                return
+            }
+        } catch {
+            Self.captureLog.error("Reusing the last After failed: \(error.localizedDescription)")
+        }
+        await capture(url, slot: .before, ticket: ticket, turn: turn)
     }
 
     /// A server started during the turn still gets an After, next to a Before that says why
     /// it is missing.
-    private func captureAfter(sessionId: String, root: String, stoppedAt: Date) async {
-        // The session may have ended while this waited on its Before.
+    private func captureAfter(
+        _ ticket: CaptureQueue.Ticket, prompt: String?, root: String, stoppedAt: Date
+    ) async {
+        let sessionId = ticket.sessionId
         guard isLive(session: sessionId) else { return }
         if turnCaptures.openTurn(for: sessionId) == nil {
             guard let url = await resolveURL(sessionId: sessionId, prompt: nil, root: root),
+                  isLive(session: sessionId),
                   turnCaptures.begin(
-                      sessionId: sessionId, url: url, prompt: turnPrompts[sessionId],
-                      at: Date(), before: .failed("No server when the prompt was sent")) != nil,
-                  isLive(session: sessionId)
+                      sessionId: sessionId, url: url, prompt: prompt, at: stoppedAt,
+                      before: .failed("No server when the prompt was sent")) != nil
             else { return }
         }
         guard let turn = turnCaptures.finish(sessionId: sessionId, at: stoppedAt) else { return }
-        await capture(turn.url, slot: .after, sessionId: sessionId, turn: turn.id)
+        await capture(turn.url, slot: .after, ticket: ticket, turn: turn.id)
         await diff(sessionId: sessionId, turn: turn.id)
     }
 
@@ -97,10 +130,14 @@ extension AppModel {
         let listeners = await Task.detached { ListeningPorts().listeners() }.value
         return DevServerURL.choose(
             prompt: prompt, remembered: turnCaptures.lastURL(for: sessionId),
-            listeners: listeners, projectRoot: root)
+            usedPorts: turnCaptures.usedPorts(for: sessionId), listeners: listeners,
+            projectRoot: root)
     }
 
-    private func capture(_ url: URL, slot: CaptureSlot, sessionId: String, turn: UUID) async {
+    private func capture(
+        _ url: URL, slot: CaptureSlot, ticket: CaptureQueue.Ticket, turn: UUID
+    ) async {
+        let sessionId = ticket.sessionId
         let result: Result<PageCapture, CaptureFailure>
         do {
             let page = try await snapshotter.capture(url)
@@ -114,7 +151,8 @@ extension AppModel {
         }
         do {
             try turnCaptures.record(
-                result, slot: slot, sessionId: sessionId, turn: turn, at: Date())
+                result, slot: slot, sessionId: sessionId, turn: turn, at: Date(),
+                editedDuringCapture: captureQueue.editedSince(ticket))
         } catch {
             Self.captureLog.error("Saving a capture failed: \(error.localizedDescription)")
             try? turnCaptures.record(

@@ -160,6 +160,16 @@ private struct CaptureHeader: View {
 
     private var shot: CapturedShot? { turn.after?.shot ?? turn.before.shot }
 
+    private var editedNote: String? {
+        if turn.before.shot?.editedDuringCapture == true {
+            return "Claude changed files while Before was captured, so it may show the change"
+        }
+        if turn.after?.shot?.editedDuringCapture == true {
+            return "Claude changed files after the turn ended, before After was captured"
+        }
+        return nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
@@ -175,6 +185,9 @@ private struct CaptureHeader: View {
                 if let shot, !shot.isComplete {
                     Tag(text: "May be incomplete", color: Theme.textTertiary)
                         .help("The page was still loading or changing after 5 seconds")
+                }
+                if let note = editedNote {
+                    Tag(text: "Edited during capture", color: Theme.statusWarning).help(note)
                 }
                 Text("·").font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
                 AgeText(since: shot?.at ?? turn.startedAt)

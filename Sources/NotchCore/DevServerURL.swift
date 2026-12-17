@@ -19,8 +19,10 @@ public struct Listener: Sendable, Equatable {
 /// Picks the page Before/After captures for a session's turn.
 ///
 /// The rule, in order:
-/// 1. The last local URL (`localhost`, `127.0.0.1`, `0.0.0.0`, `[::1]` with a port) the prompt
-///    names. The user said which page they mean.
+/// 1. The last loopback URL (`localhost`, `127.0.0.1` or `[::1]`, with a port) the prompt
+///    names, when that port is one rule 3 would pick from or one an earlier turn of the session
+///    used. A pasted URL of another project's server is ignored, so the notch never loads a
+///    page the session has nothing to do with.
 /// 2. The URL an earlier turn of the session used, while its port still listens, so a session
 ///    keeps comparing the same page.
 /// 3. The lowest port a process listens on whose cwd is the session's project root or inside
@@ -29,34 +31,76 @@ public struct Listener: Sendable, Equatable {
 /// The host is always `localhost`: vite binds only `[::1]` and refuses `127.0.0.1`.
 public enum DevServerURL {
     public static func choose(
-        prompt: String?, remembered: URL?, listeners: [Listener], projectRoot: String
+        prompt: String?, remembered: URL?, usedPorts: Set<Int> = [], listeners: [Listener],
+        projectRoot: String
     ) -> URL? {
-        let ports = Set(listeners.map(\.port))
-        if let prompt, let named = named(in: prompt) { return named }
-        if let remembered, let port = remembered.port, ports.contains(port) { return remembered }
+        let owned = ownedPorts(listeners, projectRoot: projectRoot)
+        if let prompt, let named = named(in: prompt), let port = named.port,
+           owned.contains(port) || usedPorts.contains(port) {
+            return named
+        }
+        let listening = Set(listeners.map(\.port))
+        if let remembered, let port = remembered.port, listening.contains(port) {
+            return remembered
+        }
+        return owned.min().flatMap(localURL(port:))
+    }
+
+    /// The last loopback URL with a port in `text`, rewritten to `localhost`. A URL with user
+    /// info (`http://localhost:3000@example.com/`), a port outside 1–65535 or another host is
+    /// skipped, as if the text did not name it.
+    public static func named(in text: String) -> URL? {
+        // A bracketed IPv6 host, then no brackets, so a Markdown link splits into its parts.
+        let candidates = text.matches(
+            of: #/(?i)https?://(?:\[[0-9a-f:]+\])?[^\s"'`<>()\[\]]+/#)
+        for match in candidates.reversed() {
+            if let url = loopbackURL(trimmed(String(match.output))) { return url }
+        }
+        return nil
+    }
+
+    /// Whether a page load may go to `url`: loopback hosts only.
+    public static func isLoopback(_ url: URL) -> Bool {
+        guard let host = url.host(percentEncoded: false)?.lowercased() else { return false }
+        return loopbackHosts.contains(host)
+    }
+
+    private static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1", "[::1]"]
+    private static let ignoredProcesses: Set<String> = ["claude"]
+
+    /// Prose wraps URLs in brackets and ends sentences after them.
+    private static func trimmed(_ candidate: String) -> String {
+        var text = candidate
+        while let last = text.last, ".,;:!?)]}".contains(last) { text.removeLast() }
+        return text
+    }
+
+    private static func loopbackURL(_ text: String) -> URL? {
+        guard let parts = URLComponents(string: text),
+              let scheme = parts.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              parts.user == nil, parts.password == nil,
+              let host = parts.host?.lowercased(), loopbackHosts.contains(host),
+              let port = parts.port, (1...65_535).contains(port)
+        else { return nil }
+        var local = URLComponents()
+        local.scheme = scheme
+        local.host = "localhost"
+        local.port = port
+        local.percentEncodedPath = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
+        local.percentEncodedQuery = parts.percentEncodedQuery
+        local.percentEncodedFragment = parts.percentEncodedFragment
+        return local.url
+    }
+
+    private static func ownedPorts(_ listeners: [Listener], projectRoot: String) -> Set<Int> {
         let root = normalized(projectRoot)
-        guard root != "/" else { return nil }
+        guard root != "/" else { return [] }
         let owned = listeners.filter { listener in
             !ignoredProcesses.contains(listener.processName)
                 && isInside(normalized(listener.cwd), root: root)
         }
-        return owned.map(\.port).min().flatMap(localURL(port:))
+        return Set(owned.map(\.port))
     }
-
-    /// The last local URL with a port in `text`, rewritten to `localhost`.
-    public static func named(in text: String) -> URL? {
-        let pattern =
-            #/https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d{2,5})([^\s"'`<>)\]]*)/#
-        guard let match = text.matches(of: pattern).last,
-              let port = Int(match.output.1), (1...65_535).contains(port)
-        else { return nil }
-        var path = String(match.output.2)
-        while let last = path.last, ".,;:!?".contains(last) { path.removeLast() }
-        let scheme = text[match.range].hasPrefix("https") ? "https" : "http"
-        return URL(string: "\(scheme)://localhost:\(port)\(path.isEmpty ? "/" : path)")
-    }
-
-    private static let ignoredProcesses: Set<String> = ["claude"]
 
     private static func localURL(port: Int) -> URL? {
         URL(string: "http://localhost:\(port)/")

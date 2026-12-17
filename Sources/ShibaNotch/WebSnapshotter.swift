@@ -1,4 +1,5 @@
 import AppKit
+import NotchCore
 import os
 import WebKit
 
@@ -41,12 +42,15 @@ final class WebSnapshotter {
         let webView = Self.makeWebView()
         window.contentView = webView
         window.orderFrontRegardless()
+        let loader = PageLoader(webView: webView)
+        // The loader stays the delegate until the snapshot, so a script redirect after load
+        // is still kept on loopback. The delegate property is weak; this defer holds it.
         defer {
             webView.stopLoading()
+            loader.detach()
             window.contentView = nil
             window.orderOut(nil)
         }
-        let loader = PageLoader(webView: webView)
         let load = try await loader.load(
             URLRequest(url: url, timeoutInterval: Self.requestTimeout), cap: Self.pageCap)
         let settled = await waitForQuiet(webView, deadline: started + Self.pageCap)
@@ -61,7 +65,7 @@ final class WebSnapshotter {
             "Captured port \(url.port ?? 0) in \(started.duration(to: .now))")
         return WebCapture(
             png: png, finalURL: load.finalURL ?? url, statusCode: load.statusCode,
-            isComplete: load.didFinish && settled)
+            isComplete: load.didFinish && settled && !loader.blockedRedirect)
     }
 
     private func captureWindow() -> NSWindow {
@@ -227,13 +231,19 @@ private final class PageLoader: NSObject, WKNavigationDelegate {
     private var continuation: CheckedContinuation<Void, Never>?
     private var failure: WebCaptureError?
 
+    /// The page tried to leave loopback after it had drawn; the shot shows it before that.
+    private(set) var blockedRedirect = false
+
     init(webView: WKWebView) {
         self.webView = webView
     }
 
+    func detach() {
+        webView.navigationDelegate = nil
+    }
+
     func load(_ request: URLRequest, cap: Duration) async throws(WebCaptureError) -> Result {
         webView.navigationDelegate = self
-        defer { webView.navigationDelegate = nil }
         await withCheckedContinuation { continuation in
             self.continuation = continuation
             webView.load(request)
@@ -251,6 +261,25 @@ private final class PageLoader: NSObject, WKNavigationDelegate {
     private func resume() {
         continuation?.resume()
         continuation = nil
+    }
+
+    /// The page stays on loopback: a redirect to another host (a hosted login, say) fails the
+    /// capture with that reason instead of loading a remote site. Subresources still load.
+    func webView(
+        _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
+    ) async -> WKNavigationActionPolicy {
+        guard navigationAction.targetFrame?.isMainFrame ?? true,
+              let url = navigationAction.request.url,
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              !DevServerURL.isLoopback(url)
+        else { return .allow }
+        if didCommit {
+            blockedRedirect = true
+        } else {
+            failure = .failed("Redirected to a page that is not on localhost")
+            resume()
+        }
+        return .cancel
     }
 
     func webView(
@@ -286,7 +315,7 @@ private final class PageLoader: NSObject, WKNavigationDelegate {
 
     /// After a commit the page has drawn something, which is still worth capturing.
     private func fail(_ error: any Error) {
-        guard !didCommit else { return resume() }
+        guard !didCommit, failure == nil else { return resume() }
         let code = (error as NSError).code
         switch code {
         case NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost:
