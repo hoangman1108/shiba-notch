@@ -85,6 +85,21 @@ import Testing
         #expect(sessions["s1"]?.lastMessage == "Done.")
     }
 
+    @Test func onlyPromptMessagesAreMarkedAsPrompt() {
+        var sessions: [String: AgentSession] = [:]
+        SessionReducer.apply(event("UserPromptSubmit", prompt: "hello"), to: &sessions, now: start)
+        #expect(sessions["s1"]?.lastMessageIsPrompt == true)
+        SessionReducer.apply(event("PreToolUse"), to: &sessions, now: start)
+        #expect(sessions["s1"]?.lastMessageIsPrompt == true)
+        let stop = event("Stop", lastAssistantMessage: "Done.")
+        SessionReducer.apply(stop, to: &sessions, now: start)
+        #expect(sessions["s1"]?.lastMessageIsPrompt == false)
+        SessionReducer.apply(event("UserPromptSubmit", prompt: "again"), to: &sessions, now: start)
+        let note = event("Notification", message: "Claude needs you")
+        SessionReducer.apply(note, to: &sessions, now: start)
+        #expect(sessions["s1"]?.lastMessageIsPrompt == false)
+    }
+
     @Test func eventsWithoutMessageKeepPreviousMessage() {
         var sessions: [String: AgentSession] = [:]
         SessionReducer.apply(event("UserPromptSubmit", prompt: "hello"), to: &sessions, now: start)

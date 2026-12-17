@@ -144,8 +144,8 @@ extension PRTab {
 
     var emptySubtitle: String {
         switch self {
-        case .mine: "Yours and watched repos land here."
-        case .review: "Pull requests that request your review land here."
+        case .mine: "Pull requests you opened land here."
+        case .review: "Review requests and ready pull requests in watched repos land here."
         }
     }
 }

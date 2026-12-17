@@ -81,7 +81,7 @@ struct SessionRow: View {
                 if let detail = session.activity ?? session.lastMessage, !detail.isEmpty {
                     Text(detail)
                         .font(.system(size: 11))
-                        .foregroundStyle(Theme.textSecondary)
+                        .foregroundStyle(detailColor)
                         .lineLimit(1)
                 }
             }
@@ -90,6 +90,12 @@ struct SessionRow: View {
         .padding(.vertical, 5)
         .onScrollVisibilityChange(threshold: 0.2) { isOnScreen = $0 }
         .accessibilityElement(children: .combine)
+    }
+
+    // A tool label replaces the message, so only a shown prompt gets shiba's color.
+    private var detailColor: Color {
+        session.activity == nil && session.lastMessageIsPrompt
+            ? Theme.textUserPrompt : Theme.textSecondary
     }
 
     private var titleLine: some View {

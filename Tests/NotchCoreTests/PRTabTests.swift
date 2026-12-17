@@ -11,14 +11,14 @@ struct PRTabTests {
         )
     }
 
-    @Test func mineHoldsAuthoredAndWatched() {
+    @Test func mineHoldsOnlyAuthored() {
         let prs = [pr(1, .authored), pr(2, .reviewRequested), pr(3, .watchedRepo)]
-        #expect(PRTab.mine.filter(prs).map(\.number) == [1, 3])
+        #expect(PRTab.mine.filter(prs).map(\.number) == [1])
     }
 
-    @Test func reviewHoldsOnlyReviewRequests() {
+    @Test func reviewHoldsReviewRequestsAndWatched() {
         let prs = [pr(1, .authored), pr(2, .reviewRequested), pr(3, .watchedRepo)]
-        #expect(PRTab.review.filter(prs).map(\.number) == [2])
+        #expect(PRTab.review.filter(prs).map(\.number) == [2, 3])
     }
 
     @Test func everyPRLandsInExactlyOneTab() {

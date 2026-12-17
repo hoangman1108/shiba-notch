@@ -23,6 +23,7 @@ enum Theme {
     // #808080 5.28:1 on black, 5.30:1 on the card, 5.22:1 on hover.
     static let textTertiary = Color.white.opacity(0.50)
     static let textCode = Color.white.opacity(0.85)
+    static let textUserPrompt = Color(nsColor: .systemBlue)
 
     static let statusWorking = Color(nsColor: .systemBlue)
     static let statusAttention = Color(nsColor: .systemOrange)

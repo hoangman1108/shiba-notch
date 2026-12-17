@@ -14,6 +14,8 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     public var phase: AgentPhase
     public var lastEventAt: Date
     public var lastMessage: String?
+    /// True when `lastMessage` is shiba's own prompt rather than Claude's reply or a notification.
+    public var lastMessageIsPrompt: Bool
     /// The latest PreToolUse label, such as "Editing Navigation.swift"; cleared on Stop.
     public var activity: String?
     public var activityAt: Date?
@@ -31,6 +33,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         phase: AgentPhase,
         lastEventAt: Date,
         lastMessage: String? = nil,
+        lastMessageIsPrompt: Bool = false,
         activity: String? = nil,
         activityAt: Date? = nil,
         turnStartedAt: Date? = nil,
@@ -41,6 +44,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         self.phase = phase
         self.lastEventAt = lastEventAt
         self.lastMessage = lastMessage
+        self.lastMessageIsPrompt = lastMessageIsPrompt
         self.activity = activity
         self.activityAt = activityAt
         self.turnStartedAt = turnStartedAt

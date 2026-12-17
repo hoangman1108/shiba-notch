@@ -1,13 +1,13 @@
-/// The two pull request lists: what shiba owns (authored, plus watched repos) and what waits
-/// on shiba's review.
+/// The two pull request lists: what shiba authored, and what shiba should look at (review
+/// requests, plus other people's ready PRs in watched repos).
 public enum PRTab: String, CaseIterable, Sendable {
     case mine
     case review
 
     public func includes(_ pr: PullRequest) -> Bool {
-        switch self {
-        case .mine: pr.role != .reviewRequested
-        case .review: pr.role == .reviewRequested
+        switch pr.role {
+        case .authored: self == .mine
+        case .reviewRequested, .watchedRepo: self == .review
         }
     }
 
