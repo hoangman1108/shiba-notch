@@ -62,11 +62,12 @@ struct PixelOutlineTests {
 
     @Test func accentsKeepTheirColorAndTransparencyStays() {
         #expect(outline([".Z.", "VVV", "..."]) == [".Z.", "VVV", "..."])
+        #expect(outline(["WWW", "WPW", "WWW"]) == ["SSS", "SPS", "SSS"])
     }
 
     @Test(arguments: PixelSprite.all)
     func everyOutlineFrameUsesOnlyDotsAccentsAndTransparency(sprite: PixelSprite) {
-        let allowed: Set<Character> = ["S", "Z", "V", PixelSprite.transparent]
+        let allowed: Set<Character> = ["S", "Z", "V", "P", PixelSprite.transparent]
         for index in sprite.frames.indices {
             let frame = sprite.outline(of: index)
             #expect(frame.count == sprite.size)

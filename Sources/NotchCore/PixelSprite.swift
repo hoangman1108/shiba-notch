@@ -55,8 +55,8 @@ public enum AvatarStyle: String, Sendable, CaseIterable {
 extension PixelSprite {
     /// Keys the art uses as drawn lines. With the silhouette edge they form the dot outline.
     static let lineKeys: Set<Character> = ["K", "G", "r", "E"]
-    /// Keys that keep their color in the dot style: the z, the ? and the water.
-    static let accentKeys: Set<Character> = ["Z", "V"]
+    /// Keys that keep their color in the dot style: the z, the ?, the water and the pink blush.
+    static let accentKeys: Set<Character> = ["Z", "V", "P"]
     static let dotKey: Character = "S"
 
     /// Frame `index` as a dot outline, derived so both styles animate in step: silhouette edge,
