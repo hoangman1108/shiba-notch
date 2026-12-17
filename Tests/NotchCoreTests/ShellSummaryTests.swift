@@ -10,30 +10,43 @@ import Testing
         AgentSession(id: id, cwd: "/tmp/\(id)", phase: phase, lastEventAt: now)
     }
 
+    func approval(_ sessionId: String) -> PendingApproval {
+        PendingApproval(
+            id: UUID(), sessionId: sessionId, cwd: "/tmp/\(sessionId)", toolName: "Bash",
+            summary: "ls", createdAt: now, deadline: now.addingTimeInterval(60)
+        )
+    }
+
     @Test func noSessionsHasNoParts() {
-        #expect(HeaderSummary.parts(sessions: [], waitingCount: 0).isEmpty)
+        #expect(HeaderSummary.parts(sessions: [], approvals: []).isEmpty)
     }
 
     @Test func idleSessionsHaveNoParts() {
-        let sessions = [session("a", .idle)]
-        #expect(HeaderSummary.parts(sessions: sessions, waitingCount: 0).isEmpty)
+        #expect(HeaderSummary.parts(sessions: [session("a", .idle)], approvals: []).isEmpty)
     }
 
     @Test func needsYouLeadsWorking() {
         let sessions = [session("a", .waitingForApproval), session("b", .working),
                         session("c", .working)]
-        #expect(HeaderSummary.parts(sessions: sessions, waitingCount: 1)
+        #expect(HeaderSummary.parts(sessions: sessions, approvals: [approval("a")])
             == ["1 needs you", "2 working"])
     }
 
     @Test func twoApprovalsFromOneSessionCountBoth() {
         let sessions = [session("a", .waitingForApproval)]
-        #expect(HeaderSummary.parts(sessions: sessions, waitingCount: 2) == ["2 need you"])
+        let approvals = [approval("a"), approval("a")]
+        #expect(HeaderSummary.parts(sessions: sessions, approvals: approvals) == ["2 need you"])
     }
 
     @Test func questionPhaseCountsWithoutABrokerEntry() {
         let sessions = [session("a", .needsInput)]
-        #expect(HeaderSummary.parts(sessions: sessions, waitingCount: 0) == ["1 needs you"])
+        #expect(HeaderSummary.parts(sessions: sessions, approvals: []) == ["1 needs you"])
+    }
+
+    @Test func heldQuestionAndTimedOutApprovalInOtherSessionsCountBoth() {
+        let sessions = [session("a", .working), session("b", .waitingForApproval)]
+        #expect(HeaderSummary.parts(sessions: sessions, approvals: [approval("a")])
+            == ["2 need you"])
     }
 }
 

@@ -9,7 +9,7 @@ extension AppModel {
     }
 
     var headerSummaryParts: [String] {
-        HeaderSummary.parts(sessions: sessions, waitingCount: approvals.count)
+        HeaderSummary.parts(sessions: sessions, approvals: approvals)
     }
 
     var isAnyoneWaiting: Bool {
