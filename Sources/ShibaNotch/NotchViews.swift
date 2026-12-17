@@ -157,7 +157,7 @@ struct CollapsedNotchView: View {
     let sessions: [AgentSession]
     let notchWidth: CGFloat
 
-    private static let outerInset: CGFloat = 8
+    private static let outerInset: CGFloat = 10
 
     var body: some View {
         HStack(spacing: 0) {
