@@ -87,8 +87,8 @@ def render(sprites, palette):
         ]
         for frame in sprite["frames"]:
             lines += render_frame(frame, sprite["width"])
-        lines.append("        ]" + ("," if "halftone" in sprite else ""))
-        if "halftone" in sprite:
+        lines.append("        ]" + ("," if sprite.get("halftone") else ""))
+        if sprite.get("halftone"):
             lines.append("        halftone: [")
             lines += [f'            "{key}": {weight},' for key, weight in sprite["halftone"].items()]
             lines.append("        ]")
