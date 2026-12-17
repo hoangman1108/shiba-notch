@@ -22,9 +22,16 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     /// Set by UserPromptSubmit and cleared by Stop, so a turn's length is known when it ends.
     public var turnStartedAt: Date?
     public var focus: FocusTarget
+    public var transcriptPath: String?
+    public var title: SessionTitle?
 
     public var projectName: String {
         URL(fileURLWithPath: cwd).lastPathComponent
+    }
+
+    /// The sidebar's title for the session, or the cwd's folder name until one is written.
+    public var displayName: String {
+        title?.text ?? projectName
     }
 
     public init(
@@ -37,7 +44,9 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         activity: String? = nil,
         activityAt: Date? = nil,
         turnStartedAt: Date? = nil,
-        focus: FocusTarget = FocusTarget()
+        focus: FocusTarget = FocusTarget(),
+        transcriptPath: String? = nil,
+        title: SessionTitle? = nil
     ) {
         self.id = id
         self.cwd = cwd
@@ -49,6 +58,8 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         self.activityAt = activityAt
         self.turnStartedAt = turnStartedAt
         self.focus = focus
+        self.transcriptPath = transcriptPath
+        self.title = title
     }
 }
 

@@ -23,6 +23,7 @@ public enum SessionReducer {
             lastEventAt: now
         )
         session.cwd = event.cwd
+        session.transcriptPath = event.transcriptPath ?? session.transcriptPath
         session.lastEventAt = now
         if let nextPhase {
             session.phase = nextPhase

@@ -64,7 +64,7 @@ private struct AgentDetailHeader: View {
             SessionAvatar(phase: session.phase, isAnimating: true)
                 .frame(width: glyphColumnWidth, height: glyphColumnWidth)
             VStack(alignment: .leading, spacing: 1) {
-                Text(session.projectName)
+                Text(session.displayName)
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                 HStack(spacing: 4) {
