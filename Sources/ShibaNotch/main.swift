@@ -63,8 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 #if DEBUG
 // Before AppDelegate: the shot run must not quit the installed copy or take its socket.
-if let index = CommandLine.arguments.firstIndex(of: ReadmeShots.flag),
-    CommandLine.arguments.indices.contains(index + 1) {
+if let index = CommandLine.arguments.firstIndex(of: ReadmeShots.flag) {
+    guard CommandLine.arguments.indices.contains(index + 1) else {
+        FileHandle.standardError.write(Data("usage: ShibaNotch \(ReadmeShots.flag) <dir>\n".utf8))
+        exit(2)
+    }
     app.setActivationPolicy(.accessory)
     ReadmeShots.run(outputDirectory: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
     exit(0)
