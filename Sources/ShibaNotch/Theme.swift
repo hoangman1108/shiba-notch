@@ -6,6 +6,10 @@ import SwiftUI
 enum Theme {
     // Pure black so the panel blends into the hardware notch.
     static let notchBackground = Color.black
+    // A drawn pill has no hardware around it: the hairline separates it from a dark menu bar,
+    // the shadow from a light one.
+    static let pillEdge = Color.white.opacity(0.14)
+    static let pillShadow = Color.black.opacity(0.28)
     static let surfaceCard = Color.white.opacity(0.08)
     static let surfaceCardRing = Color.white.opacity(0.08)
     static let surfaceHover = Color.white.opacity(0.10)
