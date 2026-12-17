@@ -23,6 +23,9 @@ struct CompletionBanner: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let diff = completion.turnDiff, !diff.isEmpty {
+                TurnDiffLabel(summary: diff)
+            }
             Text(duration)
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(Theme.textTertiary)
@@ -66,5 +69,24 @@ struct CompletionBanner: View {
                     .accessibilityLabel("\(othersCount) more finished")
             }
         }
+    }
+}
+
+/// "4 files +38 −12", with the line counts in add and delete colours.
+struct TurnDiffLabel: View {
+    let summary: TurnDiffSummary
+
+    var body: some View {
+        let files = summary.filesChanged == 1 ? "1 file" : "\(summary.filesChanged) files"
+        HStack(spacing: 4) {
+            Text(verbatim: files).foregroundStyle(Theme.textTertiary)
+            Text(verbatim: "+\(summary.insertions)").foregroundStyle(Theme.statusSuccess)
+            Text(verbatim: "\u{2212}\(summary.deletions)").foregroundStyle(Theme.statusDangerText)
+        }
+        .font(.system(size: 11).monospacedDigit())
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "\(files) changed, \(summary.insertions) added, \(summary.deletions) removed lines")
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: scripts/mock-hooks.sh single|queue|short|approval|all
+# Usage: scripts/mock-hooks.sh single|queue|short|approval|diff|all
 # Sends fake hook events to the running ShibaNotch so the "Finished" banner can be checked by eye.
 set -euo pipefail
 
@@ -8,7 +8,7 @@ socket="$HOME/Library/Application Support/ShibaNotch/notch.sock"
 turn_seconds=21
 
 usage() {
-	echo "usage: scripts/mock-hooks.sh single|queue|short|approval|all" >&2
+	echo "usage: scripts/mock-hooks.sh single|queue|short|approval|diff|all" >&2
 	exit 1
 }
 
@@ -89,16 +89,43 @@ approval() {
 	end mock-approval
 }
 
+# A real git repo in a temp folder: the prompt snapshots it, the "turn" edits three files.
+diff() {
+	local repo
+	repo="$(mktemp -d)/mock-diff"
+	mkdir -p "$repo"
+	git -C "$repo" init -q -b main
+	printf 'one\ntwo\nthree\n' >"$repo/a.txt"
+	printf 'old\n' >"$repo/gone.txt"
+	git -C "$repo" add -A
+	git -C "$repo" -c user.email=mock@notch -c user.name=mock -c commit.gpgsign=false \
+		commit -q -m root
+	post event "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"mock-diff\",
+\"cwd\":\"$repo\",\"prompt\":\"mock prompt\"}"
+	printf 'one\nTWO\nthree\nfour\n' >"$repo/a.txt"
+	printf 'let x = 1\nlet y = 2\n' >"$repo/new.swift"
+	rm "$repo/gone.txt"
+	wait_turn "$turn_seconds"
+	echo "expect: Finished · mock-diff with '3 files +4 −2' before the duration"
+	post event "{\"hook_event_name\":\"Stop\",\"session_id\":\"mock-diff\",
+\"cwd\":\"$repo\",\"last_assistant_message\":\"Edited three files.\"}"
+	sleep 8
+	end mock-diff
+	trash "$(dirname "$repo")" 2>/dev/null || rm -r "$(dirname "$repo")"
+}
+
 case "$1" in
 single) single ;;
 queue) queue ;;
 short) short ;;
 approval) approval ;;
+diff) diff ;;
 all)
 	single
 	queue
 	short
 	approval
+	diff
 	;;
 *) usage ;;
 esac

@@ -1,0 +1,413 @@
+import Foundation
+import Testing
+@testable import NotchCore
+
+/// Real git against throwaway repos, so the temp-index snapshot is checked against git itself.
+@Suite(.serialized) struct TurnDiffTrackerTests {
+    private let root: URL
+    private let repo: String
+    private let runner = ProcessRunner()
+    private let tracker: TurnDiffTracker
+
+    init() throws {
+        // realpath, not resolvingSymlinksInPath: Foundation maps /private/var back to /var,
+        // while git reports the real path.
+        let temp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("turn-diff-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+        let real = try #require(realpath(temp.path, nil))
+        defer { free(real) }
+        root = URL(fileURLWithPath: String(cString: real))
+        repo = root.appendingPathComponent("repo").path
+        try FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
+        tracker = TurnDiffTracker(temporaryDirectory: root)
+    }
+
+    @discardableResult
+    private func git(_ args: String..., in dir: String? = nil) async throws -> String {
+        let data = try await runner.run("/usr/bin/git", ["-C", dir ?? repo] + args)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func write(_ name: String, _ text: String, in dir: String? = nil) throws {
+        let url = URL(fileURLWithPath: dir ?? repo).appendingPathComponent(name)
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+    }
+
+    private func initRepo(commit: Bool = true) async throws {
+        try await git("init", "-q", "-b", "main")
+        try await git("config", "user.email", "t@e.st")
+        try await git("config", "user.name", "t")
+        try await git("config", "commit.gpgsign", "false")
+        guard commit else { return }
+        try write("a.txt", "one\ntwo\nthree\n")
+        try write("gone.txt", "x\ny\n")
+        try write(".gitignore", "build/\n")
+        try await git("add", "-A")
+        try await git("commit", "-q", "-m", "root")
+    }
+
+    private func turn(
+        cwd: String? = nil, _ edit: () async throws -> Void
+    ) async throws -> TurnDiff? {
+        await tracker.promptSubmitted(sessionId: "s", cwd: cwd ?? repo)
+        try await edit()
+        return try await tracker.stopped(sessionId: "s")
+    }
+
+    private func cleanUp() { try? FileManager.default.removeItem(at: root) }
+
+    @Test func cleanTreeGivesAnEmptyDiff() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try #require(try await turn {})
+        #expect(diff.summary == TurnDiffSummary(filesChanged: 0, insertions: 0, deletions: 0))
+        #expect(diff.files.isEmpty)
+        #expect(diff.baseTree == diff.headTree)
+        let headTree = try await git("rev-parse", "HEAD^{tree}")
+        #expect(diff.baseTree == headTree.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    @Test func modifiedAddedAndDeletedFilesAreCounted() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try #require(try await turn {
+            try write("a.txt", "one\nTWO\nthree\nfour\n")
+            try write("src/new.swift", "let x = 1\nlet y = 2\n")
+            try FileManager.default.removeItem(atPath: repo + "/gone.txt")
+            try write("build/out.o", "ignored\n")
+        })
+        #expect(diff.files == [
+            TurnFileChange(path: "a.txt", status: .modified, insertions: 2, deletions: 1),
+            TurnFileChange(path: "gone.txt", status: .deleted, insertions: 0, deletions: 2),
+            TurnFileChange(path: "src/new.swift", status: .added, insertions: 2, deletions: 0),
+        ])
+        #expect(diff.summary.label == "3 files +4 \u{2212}3")
+        #expect(diff.worktreeRoot == repo)
+    }
+
+    @Test func untrackedFileFromBeforeThePromptIsNotPartOfTheTurn() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        try write("notes.md", "mine\n")
+        try write("a.txt", "staged\n")
+        try await git("add", "a.txt")
+        let diff = try #require(try await turn { try write("b.txt", "turn\n") })
+        #expect(diff.files.map(\.path) == ["b.txt"])
+    }
+
+    @Test func secondPromptBeforeStopKeepsTheFirstSnapshot() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        await tracker.promptSubmitted(sessionId: "s", cwd: repo)
+        try write("first.txt", "1\n")
+        await tracker.promptSubmitted(sessionId: "s", cwd: repo)
+        try write("second.txt", "2\n")
+        let diff = try #require(try await tracker.stopped(sessionId: "s"))
+        #expect(diff.files.map(\.path) == ["first.txt", "second.txt"])
+        #expect(try await tracker.stopped(sessionId: "s") == nil)
+    }
+
+    @Test func nonGitDirectoryRecordsNothing() async throws {
+        defer { cleanUp() }
+        let diff = try await turn { try write("x.txt", "x\n") }
+        #expect(diff == nil)
+        #expect(await tracker.latestDiff(for: "s") == nil)
+    }
+
+    @Test func stopWithoutAPromptGivesNil() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        #expect(try await tracker.stopped(sessionId: "s") == nil)
+    }
+
+    @Test func subdirectoryCwdDiffsTheWholeWorktree() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        try write("pkg/keep.txt", "k\n")
+        let diff = try #require(try await turn(cwd: repo + "/pkg") { try write("a.txt", "z\n") })
+        #expect(diff.files.map(\.path) == ["a.txt"])
+        #expect(diff.worktreeRoot == repo)
+    }
+
+    @Test func unbornBranchSnapshotsToo() async throws {
+        defer { cleanUp() }
+        try await initRepo(commit: false)
+        let diff = try #require(try await turn { try write("first.txt", "a\nb\n") })
+        #expect(diff.files == [
+            TurnFileChange(path: "first.txt", status: .added, insertions: 2, deletions: 0),
+        ])
+    }
+
+    @Test func linkedWorktreeUsesItsOwnIndex() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let linked = root.appendingPathComponent("wt").path
+        try await git("worktree", "add", "-q", "-b", "feat", linked)
+        let diff = try #require(try await turn(cwd: linked) {
+            try write("l.txt", "l\n", in: linked)
+        })
+        #expect(diff.files.map(\.path) == ["l.txt"])
+        #expect(diff.worktreeRoot == linked)
+    }
+
+    @Test func binaryFileHasNoLineCounts() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try #require(try await turn {
+            try Data([0, 1, 2, 0, 255]).write(to: URL(fileURLWithPath: repo + "/img.bin"))
+        })
+        let file = try #require(diff.files.first)
+        #expect(file.isBinary)
+        #expect(file.status == .added)
+        #expect(diff.summary.insertions == 0)
+    }
+
+    @Test func patchIsReadOnDemandFromTheTwoTrees() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try #require(try await turn { try write("a.txt", "one\nTWO\nthree\n") })
+        try write("a.txt", "changed again after Stop\n")
+        let patch = try await tracker.patch(for: "a.txt", in: diff)
+        #expect(!patch.isTruncated)
+        #expect(patch.text.contains("-two\n+TWO\n"))
+        #expect(!patch.text.contains("after Stop"))
+    }
+
+    @Test func tooManyUntrackedFilesSkipsTheSnapshot() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let dir = repo + "/node_modules"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        for index in 0...TurnDiffLimits.maxUntrackedFiles {
+            FileManager.default.createFile(atPath: "\(dir)/\(index)", contents: nil)
+        }
+        await tracker.promptSubmitted(sessionId: "s", cwd: repo)
+        let expected = TurnDiffError.tooManyUntracked(
+            count: TurnDiffLimits.maxUntrackedFiles + 1, root: repo)
+        await #expect(throws: expected) { try await tracker.stopped(sessionId: "s") }
+    }
+
+    /// A nested repo with no commit makes plain `add -A` fail; one with commits becomes a
+    /// gitlink that changes whenever something commits there. Neither is the turn's edit.
+    @Test func nestedReposNeitherFailNorShowUp() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let nested = repo + "/vendor/lib"
+        try await git("init", "-q", nested, in: repo)
+        try await git("-c", "user.email=t@e.st", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+                      "commit", "-q", "--allow-empty", "-m", "one", in: nested)
+        try await git("init", "-q", repo + "/empty", in: repo)
+        try write("empty/z.txt", "z\n")
+        let diff = try #require(try await turn {
+            try await git("-c", "user.email=t@e.st", "-c", "user.name=t",
+                          "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty",
+                          "-m", "two", in: nested)
+            try write("a.txt", "changed\n")
+        })
+        #expect(diff.files.map(\.path) == ["a.txt"])
+    }
+
+    @Test func sessionEndDuringStopDropsTheDiff() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let gate = Gate()
+        let gated = TurnDiffTracker(
+            runner: GatedRunner(inner: runner, gate: gate), temporaryDirectory: root)
+        await gated.promptSubmitted(sessionId: "s", cwd: repo)
+        try write("b.txt", "b\n")
+        await gate.arm()
+        let stop = Task { try await gated.stopped(sessionId: "s") }
+        await gate.waitUntilBlocked()
+        await gated.sessionEnded(sessionId: "s")
+        await gate.release()
+        #expect(try await stop.value?.files.map(\.path) == ["b.txt"])
+        #expect(await gated.latestDiff(for: "s") == nil)
+    }
+
+    @Test func sessionEndForgetsTheDiff() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        _ = try await turn { try write("b.txt", "b\n") }
+        #expect(await tracker.latestDiff(for: "s") != nil)
+        await tracker.sessionEnded(sessionId: "s")
+        #expect(await tracker.latestDiff(for: "s") == nil)
+    }
+
+    /// The point of the temp index: a full prompt-to-Stop cycle leaves the real index bytes,
+    /// the stash list, HEAD, the working tree and the status exactly as they were.
+    @Test func snapshotNeverTouchesIndexStashObjectsOrWorkingTree() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        try write("a.txt", "staged\n")
+        try await git("add", "a.txt")
+        try write("a.txt", "staged then edited\n")
+        try write("untracked.txt", "u\n")
+        let index = URL(fileURLWithPath: repo + "/.git/index")
+        // Read before any status, which may rewrite the index's stat cache.
+        let indexBefore = try Data(contentsOf: index)
+        let headBefore = try await git("rev-parse", "HEAD")
+        let stashBefore = try await git("stash", "list")
+        let fileBefore = try Data(contentsOf: URL(fileURLWithPath: repo + "/a.txt"))
+        let objectsBefore = try await git("count-objects", "-v")
+
+        await tracker.promptSubmitted(sessionId: "s", cwd: repo)
+        let diff = try #require(try await tracker.stopped(sessionId: "s"))
+        #expect(diff.files.map(\.path) == [])
+
+        #expect(try Data(contentsOf: index) == indexBefore)
+        #expect(try await git("rev-parse", "HEAD") == headBefore)
+        #expect(try await git("stash", "list") == stashBefore)
+        #expect(stashBefore.isEmpty)
+        #expect(try Data(contentsOf: URL(fileURLWithPath: repo + "/a.txt")) == fileBefore)
+        let status = try await git("status", "--porcelain=v2", "--untracked-files=all")
+        #expect(status.split(whereSeparator: \.isNewline).map { String($0.prefix(4)) }
+            == ["1 MM", "? un"])
+        #expect(try await git("count-objects", "-v") == objectsBefore)
+        let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).count == 1)
+        await tracker.sessionEnded(sessionId: "s")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).isEmpty)
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        #expect(leftovers.sorted() == ["repo", "shiba-notch-turn-objects"])
+    }
+
+    @Test func patchFailsOnceANewerTurnReplacesTheDiff() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let first = try #require(try await turn { try write("a.txt", "first\n") })
+        _ = try await turn { try write("b.txt", "second\n") }
+        await #expect(throws: (any Error).self) {
+            try await tracker.patch(for: "a.txt", in: first)
+        }
+    }
+}
+
+@Suite struct TurnDiffParserTests {
+    private func nul(_ fields: [String]) -> Data {
+        Data(fields.joined(separator: "\0").utf8 + [0])
+    }
+
+    @Test func statusesPairLetterAndPath() {
+        let data = nul(["M", "a.txt", "A", "dir/b c.txt", "D", "gone", "T", "link"])
+        let parsed = TurnDiffParser.statuses(data).map { "\($0.status) \($0.path)" }
+        #expect(parsed == [
+            "modified a.txt", "added dir/b c.txt", "deleted gone", "typeChanged link",
+        ])
+    }
+
+    @Test func countsReadBinaryAsNil() {
+        let counts = TurnDiffParser.counts(nul(["3\t1\ta.txt", "-\t-\timg.png", "0\t0\ttab\tname"]))
+        #expect(counts["a.txt"]?.insertions == 3)
+        #expect(counts["a.txt"]?.deletions == 1)
+        #expect(counts["img.png"]?.insertions == nil)
+        #expect(counts["tab\tname"]?.deletions == 0)
+    }
+
+    @Test func patchIsCutAtALineBreak() {
+        let patch = TurnDiffParser.patch(Data("abc\ndef\nghi".utf8), limit: 9)
+        #expect(patch == FilePatch(text: "abc\ndef\n", isTruncated: true))
+        let whole = TurnDiffParser.patch(Data("abc\n".utf8), limit: 9)
+        #expect(whole == FilePatch(text: "abc\n", isTruncated: false))
+    }
+
+    @Test func summaryLabel() {
+        #expect(TurnDiffSummary(filesChanged: 4, insertions: 38, deletions: 12).label
+            == "4 files +38 \u{2212}12")
+        #expect(TurnDiffSummary(filesChanged: 1, insertions: 0, deletions: 2).label
+            == "1 file +0 \u{2212}2")
+    }
+}
+
+@Suite struct TurnDiffCompletionTests {
+    private func completion(_ id: String) -> Completion {
+        Completion(
+            sessionId: id, project: "p", summary: nil, duration: 30,
+            finishedAt: Date(timeIntervalSince1970: 0), focus: FocusTarget())
+    }
+
+    @Test func attachFillsTheQueuedCompletion() {
+        var queue = CompletionQueue()
+        let now = Date(timeIntervalSince1970: 0)
+        queue.add(completion("a"), now: now, approvalPending: false, panelExpanded: false)
+        queue.add(completion("b"), now: now, approvalPending: false, panelExpanded: false)
+        let summary = TurnDiffSummary(filesChanged: 2, insertions: 5, deletions: 1)
+        let attached = queue.attach(summary, sessionId: "a")
+        #expect(attached)
+        #expect(queue.entries.first?.turnDiff == summary)
+        #expect(queue.latest?.turnDiff == nil)
+        let attachedToGone = queue.attach(summary, sessionId: "gone")
+        #expect(!attachedToGone)
+    }
+}
+
+@Suite struct CleanWorktreeTests {
+    private let merged = PRLinkState.linked(FakePRs.pr(1, .merged))
+
+    @Test func endedMergedCleanWorktreeIsEligible() {
+        #expect(CleanWorktree.isEligible(
+            sessionEnded: true, pr: merged, row: safeRow(), inUse: false))
+    }
+
+    @Test(arguments: [
+        PRLinkState.linked(FakePRs.pr(1, .closed)), .linked(FakePRs.pr(1, .open)), .none,
+        .pending, .failed("offline"),
+    ])
+    func onlyAMergedPRCounts(_ pr: PRLinkState) {
+        #expect(!CleanWorktree.isEligible(
+            sessionEnded: true, pr: pr, row: safeRow(), inUse: false))
+    }
+
+    @Test func liveDirtyOrMainCheckoutIsNotEligible() {
+        #expect(!CleanWorktree.isEligible(
+            sessionEnded: false, pr: merged, row: safeRow(), inUse: false))
+        #expect(!CleanWorktree.isEligible(
+            sessionEnded: true, pr: merged, row: safeRow(dirty: 2), inUse: false))
+        #expect(!CleanWorktree.isEligible(
+            sessionEnded: true, pr: merged, row: safeRow(), inUse: true))
+        #expect(!CleanWorktree.isEligible(sessionEnded: true, pr: merged, row: nil, inUse: false))
+        #expect(!CleanWorktree.isEligible(
+            sessionEnded: true, pr: nil, row: safeRow(), inUse: false))
+    }
+}
+
+/// Holds the next command once armed, so a test can act while git is mid-run.
+private actor Gate {
+    private var armed = false
+    private var held: CheckedContinuation<Void, Never>?
+    private var watcher: CheckedContinuation<Void, Never>?
+
+    func arm() { armed = true }
+
+    func pass() async {
+        guard armed else { return }
+        armed = false
+        await withCheckedContinuation { continuation in
+            held = continuation
+            watcher?.resume()
+            watcher = nil
+        }
+    }
+
+    func waitUntilBlocked() async {
+        guard held == nil else { return }
+        await withCheckedContinuation { watcher = $0 }
+    }
+
+    func release() {
+        held?.resume()
+        held = nil
+    }
+}
+
+private struct GatedRunner: CommandRunner {
+    let inner: any CommandRunner
+    let gate: Gate
+
+    func run(_ executable: String, _ arguments: [String]) async throws -> Data {
+        await gate.pass()
+        return try await inner.run(executable, arguments)
+    }
+}
