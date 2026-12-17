@@ -223,6 +223,32 @@ private func mode(_ path: String) throws -> Int {
         #expect(folder.lastPathComponent != ".." && folder.lastPathComponent != ".")
     }
 
+    @Test func staleSessionFoldersAreRemovedAndRecentOnesKept() throws {
+        let folder = try TempFolder()
+        defer { folder.remove() }
+        let store = ReplyAttachmentStore(root: folder.url)
+        let png = try ImageFixtures.image(.png)
+        let image = [ReplyAttachment(content: .imageData(png, .png), name: "p")]
+        let old = try store.save(image, sessionId: "old")
+        let recent = try store.save(image, sessionId: "recent")
+        let now = Date()
+        let oldFolder = store.folderURL(for: "old")
+        try FileManager.default.setAttributes(
+            [.modificationDate: now.addingTimeInterval(-8 * 86_400)], ofItemAtPath: old[0].path)
+        try FileManager.default.setAttributes(
+            [.modificationDate: now.addingTimeInterval(-8 * 86_400)], ofItemAtPath: oldFolder.path)
+
+        store.removeStale(olderThan: now.addingTimeInterval(-7 * 86_400))
+
+        #expect(!FileManager.default.fileExists(atPath: oldFolder.path))
+        #expect(FileManager.default.fileExists(atPath: recent[0].path))
+    }
+
+    @Test func staleCleanupOfAMissingRootIsANoOp() {
+        let store = ReplyAttachmentStore(root: URL(fileURLWithPath: "/tmp/no-such-\(UUID())"))
+        store.removeStale(olderThan: Date())
+    }
+
     @Test func removeFilesDeletesOnlyThatSession() throws {
         let folder = try TempFolder()
         defer { folder.remove() }

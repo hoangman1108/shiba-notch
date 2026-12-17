@@ -7,6 +7,10 @@ struct ApprovalRow: View {
     let decide: (UUID, ApprovalDecision) -> Void
 
     @State private var writingNote = false
+    @FocusedValue(\.noteFieldFocused) private var typingNote
+
+    /// Shortcuts belong to the first card, and to no card while any note field has focus.
+    private var hasShortcuts: Bool { isFirst && typingNote != true }
 
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
 
@@ -90,7 +94,7 @@ struct ApprovalRow: View {
         let button = Button("Allow") { decide(approval.id, .allow) }
             .buttonStyle(ActionButtonStyle(fill: fill))
             .accessibilityLabel("Allow \(approval.toolName) in \(project)")
-        if isFirst {
+        if hasShortcuts {
             button.keyboardShortcut(.return, modifiers: .command).help("Allow (Command-Return)")
         } else {
             button
@@ -101,7 +105,7 @@ struct ApprovalRow: View {
         let button = Button("Deny") { decide(approval.id, .deny) }
             .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             .accessibilityLabel("Deny \(approval.toolName) in \(project)")
-        if isFirst {
+        if hasShortcuts {
             button.keyboardShortcut(.delete, modifiers: .command).help("Deny (Command-Delete)")
         } else {
             button

@@ -40,7 +40,11 @@ struct ApprovalBanner: View {
         }
         .padding(.horizontal, 14)
         .frame(height: NotchGeometry.bannerContentHeight(isQuestion: approval.question != nil))
-        .onChange(of: approval.id) { setWritingNote(false) }
+        .onChange(of: approval.id) {
+            // Also when the old banner was a question whose typed-answer field went with it.
+            writingNote = false
+            onTyping(false)
+        }
     }
 
     private var permissionContent: some View {

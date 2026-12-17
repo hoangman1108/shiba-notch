@@ -239,6 +239,24 @@ public struct ReplyAttachmentStore: Sendable {
         try? FileManager.default.removeItem(at: folderURL(for: sessionId))
     }
 
+    /// Clears folders whose newest entry is older than `cutoff`: copies left by sessions that
+    /// ended while the app was not running. Recent ones stay, since an idle session can resume.
+    public func removeStale(olderThan cutoff: Date) {
+        let manager = FileManager.default
+        let keys: [URLResourceKey] = [.contentModificationDateKey]
+        guard let folders = try? manager.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: keys)
+        else { return }
+        for folder in folders {
+            let entries = (try? manager.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: keys)) ?? []
+            let newest = ([folder] + entries)
+                .compactMap { try? $0.resourceValues(forKeys: Set(keys)).contentModificationDate }
+                .max()
+            if let newest, newest < cutoff { try? manager.removeItem(at: folder) }
+        }
+    }
+
     func folderURL(for sessionId: String) -> URL {
         // Percent-encoding keeps distinct ids distinct and leaves no "/" or "..".
         var allowed = CharacterSet.alphanumerics

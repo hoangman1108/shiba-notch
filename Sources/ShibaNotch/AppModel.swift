@@ -73,6 +73,8 @@ final class AppModel {
 
     private static let pruneInterval: Duration = .seconds(60)
     private static let maxIdle: TimeInterval = 30 * 60
+    /// Reply images left by sessions that ended while the app was not running.
+    private static let attachmentLifetime: TimeInterval = 7 * 24 * 60 * 60
     private static let minimumPRRefreshSeconds = 30
     static let alertsDisabledKey = "completionAlertsDisabled"
     static let hotKeyUsesKey = "hotKeyUses"
@@ -126,6 +128,9 @@ final class AppModel {
             snapshot: { [weak self] in await self?.snapshot() ?? Data() }
         )
         try server.start()
+        let store = attachmentStore
+        let cutoff = Date().addingTimeInterval(-Self.attachmentLifetime)
+        Task.detached(priority: .utility) { store.removeStale(olderThan: cutoff) }
         self.broker = broker
         self.server = server
         serverApprovalWindow = config.approvalWindowSeconds

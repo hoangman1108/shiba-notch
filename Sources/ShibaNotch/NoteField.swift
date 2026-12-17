@@ -1,6 +1,12 @@
 import NotchCore
 import SwiftUI
 
+extension FocusedValues {
+    /// Set while a note field has focus, so window-wide shortcuts (the Inbox's Command-Return
+    /// and Command-Delete) stand down instead of answering another card.
+    @Entry var noteFieldFocused: Bool?
+}
+
 /// The one-line field behind "Deny…" and "Something else…": Return sends, Escape cancels.
 struct InlineNoteField: View {
     let placeholder: String
@@ -21,6 +27,7 @@ struct InlineNoteField: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .focused($focused)
+                .focusedValue(\.noteFieldFocused, true)
                 .onSubmit { if canSend { send(text) } }
                 .onKeyPress(.escape) {
                     cancel()

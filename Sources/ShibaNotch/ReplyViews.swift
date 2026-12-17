@@ -101,6 +101,8 @@ struct ReplySection: View {
     }
 
     private func add(_ results: [Result<ReplyAttachment, AttachmentRejection>]) {
+        // A drop can finish loading after the session ended and its drafts were cleared.
+        guard model.sessions.contains(where: { $0.id == session.id }) else { return }
         let merged = AttachmentIntake.merge(results, into: attachments)
         model.replyAttachments[session.id] = merged.attachments.isEmpty ? nil : merged.attachments
         problem = merged.rejections.first?.localizedDescription
