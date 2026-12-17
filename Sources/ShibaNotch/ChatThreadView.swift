@@ -26,6 +26,7 @@ struct ChatThreadView: View {
                     case .user:
                         UserBubble(
                             text: message.text, attachments: message.attachments ?? [],
+                            store: model.chat.attachmentStore,
                             onOpen: model.openChatAttachment)
                     case .assistant: AnswerView(message: message)
                     }
@@ -142,14 +143,25 @@ private struct IconButton: View {
 private struct UserBubble: View {
     let text: String
     let attachments: [ChatAttachment]
+    let store: ChatAttachmentStore
     let onOpen: (ChatAttachment) -> Void
+
+    private var images: [ChatAttachment] { attachments.filter { $0.kind == .image } }
+    private var files: [ChatAttachment] { attachments.filter { $0.kind != .image } }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if !attachments.isEmpty {
+            if !images.isEmpty {
                 HStack {
                     Spacer(minLength: 48)
-                    AttachmentChips(attachments: attachments, onOpen: onOpen)
+                    AttachmentImageTiles(images: images, store: store, onOpen: onOpen)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            if !files.isEmpty {
+                HStack {
+                    Spacer(minLength: 48)
+                    AttachmentChips(attachments: files, store: store, onOpen: onOpen)
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }

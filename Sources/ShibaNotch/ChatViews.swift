@@ -124,7 +124,7 @@ struct ChatField: View {
         VStack(alignment: .leading, spacing: 6) {
             if !attachments.isEmpty {
                 AttachmentChips(
-                    attachments: attachments,
+                    attachments: attachments, store: model.chat.attachmentStore,
                     onOpen: model.openChatAttachment,
                     onRemove: { model.removeChatAttachment($0, from: chatID) })
                 .padding(.top, 4)

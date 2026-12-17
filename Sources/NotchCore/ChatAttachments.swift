@@ -194,6 +194,21 @@ public struct ChatAttachmentStore: Sendable {
         return (.image, "png", png)
     }
 
+    /// A downscaled, upright copy of an image attachment for previews; nil for other kinds, or
+    /// when the file is gone. Reads the file, so call it off the main actor.
+    public func thumbnail(for attachment: ChatAttachment, maxPixelSize: Int) -> CGImage? {
+        guard attachment.kind == .image,
+            let source = CGImageSourceCreateWithURL(url(for: attachment) as CFURL, nil)
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
     /// Full size, with the EXIF orientation baked in: PNG keeps no orientation, so a portrait
     /// phone photo would otherwise reach the model sideways.
     private static func uprightPNG(from source: CGImageSource, name: String) throws -> Data {

@@ -72,7 +72,14 @@
                 model.chatDrafts[id] = ""
             }
             if self == .attached, let id = chats.first?.id {
-                model.chatDraftAttachments[id] = [fixtures.file(.text, "Package.swift", 1_204)]
+                let draft = [
+                    fixtures.file(.image, "test-run.png", 52_000),
+                    fixtures.file(.text, "Package.swift", 1_204),
+                ]
+                try ShotImages.write(
+                    for: draft + (chats.first?.messages.flatMap { $0.attachments ?? [] } ?? []),
+                    into: model.chat.attachmentStore)
+                model.chatDraftAttachments[id] = draft
                 model.chatDrafts[id] = "And this one?"
             }
             let layout = NotchLayout()
@@ -84,6 +91,50 @@
                 )
                 .frame(width: layout.expandedWidth, height: layout.detailMaxHeight)
             }
+        }
+    }
+
+    /// Made-up pictures for the image attachments of a scene: a terminal-like panel with a few
+    /// lines, so a thumbnail reads as a screenshot. Text files get placeholder text.
+    @MainActor private enum ShotImages {
+        static func write(
+            for attachments: [ChatAttachment], into store: ChatAttachmentStore
+        ) throws {
+            try FileManager.default.createDirectory(
+                at: store.directory, withIntermediateDirectories: true)
+            for (index, attachment) in attachments.enumerated() {
+                let url = store.url(for: attachment)
+                guard attachment.kind == .image else {
+                    try Data("placeholder\n".utf8).write(to: url)
+                    continue
+                }
+                try png(accent: index.isMultiple(of: 2) ? .systemRed : .systemGreen)
+                    .write(to: url)
+                ChatThumbnails.warm(attachment, from: store)
+            }
+        }
+
+        private static func png(accent: NSColor) throws -> Data {
+            let size = NSSize(width: 480, height: 300)
+            let image = NSImage(size: size, flipped: true) { rect in
+                NSColor(white: 0.1, alpha: 1).setFill()
+                rect.fill()
+                for (row, width) in [0.72, 0.55, 0.81, 0.4, 0.66, 0.3].enumerated() {
+                    let color = row == 3 ? accent : NSColor(white: 0.75, alpha: 1)
+                    color.setFill()
+                    NSBezierPath(
+                        roundedRect: NSRect(
+                            x: 28, y: 36 + Double(row) * 38, width: (size.width - 56) * width,
+                            height: 14),
+                        xRadius: 4, yRadius: 4
+                    ).fill()
+                }
+                return true
+            }
+            guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+                let data = bitmap.representation(using: .png, properties: [:])
+            else { throw CocoaError(.fileWriteUnknown) }
+            return data
         }
     }
 

@@ -122,6 +122,32 @@ import UniformTypeIdentifiers
         #expect(image.height == 8)
     }
 
+    @Test func aThumbnailIsUprightAndNoLargerThanAsked() throws {
+        let files = try AttachmentFixtures()
+        defer { files.remove() }
+        let store = ChatAttachmentStore(directory: files.folder.appendingPathComponent("store"))
+        // Stored as JPEG keeps the EXIF orientation, unlike the PNG a TIFF is converted to.
+        let photo = try store.importFile(
+            try files.image(.jpeg, named: "p.jpg", width: 400, height: 200, orientation: 6))
+
+        let thumbnail = try #require(store.thumbnail(for: photo, maxPixelSize: 100))
+
+        #expect(thumbnail.width == 50)
+        #expect(thumbnail.height == 100)
+    }
+
+    @Test func onlyAnImageThatStillExistsHasAThumbnail() throws {
+        let files = try AttachmentFixtures()
+        defer { files.remove() }
+        let store = ChatAttachmentStore(directory: files.folder.appendingPathComponent("store"))
+        let note = try store.importFile(try files.write(Data("x".utf8), named: "n.txt"))
+        let photo = try store.importFile(try files.image(.png, named: "p.png"))
+        store.discard([photo])
+
+        #expect(store.thumbnail(for: note, maxPixelSize: 100) == nil)
+        #expect(store.thumbnail(for: photo, maxPixelSize: 100) == nil)
+    }
+
     @Test func aFileOverEveryLimitIsRefusedBeforeItIsRead() throws {
         let files = try AttachmentFixtures()
         defer { files.remove() }
