@@ -395,16 +395,16 @@ final class NotchPanelController {
     /// Waits while another of its windows is up (the picker itself, or Settings); the picker's
     /// close calls this again.
     private func returnActivation(pickerClosing: Bool = false) {
-        guard let app = model.appBeforePicker else { return }
+        guard let app = model.appBeforeActivation else { return }
         guard NSApp.isActive else {
-            model.appBeforePicker = nil
+            model.appBeforeActivation = nil
             return
         }
         let otherWindowUp = NSApp.windows.contains {
             $0 !== panel && $0.isVisible && !(pickerClosing && $0 is NSOpenPanel)
         }
         guard !otherWindowUp else { return }
-        model.appBeforePicker = nil
+        model.appBeforeActivation = nil
         app.activate()
     }
 

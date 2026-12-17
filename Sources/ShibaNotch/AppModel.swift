@@ -77,10 +77,11 @@ final class AppModel {
     @ObservationIgnored var outboxTask: Task<Void, Never>?
     @ObservationIgnored var onPinForTyping: (() -> Void)?
     /// Makes a notch that is still pinned key again after a file picker, without re-opening one
-    /// the user collapsed meanwhile; gives activation back to `appBeforePicker` if it closed.
+    /// the user collapsed meanwhile; gives activation back to `appBeforeActivation` if it closed.
     @ObservationIgnored var onPickerClosed: (() -> Void)?
-    /// The app in front before the picker activated ShibaNotch, re-activated on collapse.
-    @ObservationIgnored var appBeforePicker: NSRunningApplication?
+    /// The app in front before the file picker or Quick Look activated ShibaNotch, re-activated
+    /// on collapse.
+    @ObservationIgnored var appBeforeActivation: NSRunningApplication?
     /// Bumped when the field should take typing again, such as after the picker closes.
     var chatFieldFocusRequest = 0
     /// Drafts (`nil` is the new-chat card) whose picked files are still being copied in; Send

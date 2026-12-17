@@ -27,7 +27,7 @@ struct ChatThreadView: View {
                         UserBubble(
                             text: message.text, attachments: message.attachments ?? [],
                             store: model.chat.attachmentStore,
-                            onOpen: model.openChatAttachment)
+                            onOpen: { model.previewChatAttachment($0, among: $1) })
                     case .assistant: AnswerView(message: message)
                     }
                 }
@@ -144,25 +144,29 @@ private struct UserBubble: View {
     let text: String
     let attachments: [ChatAttachment]
     let store: ChatAttachmentStore
-    let onOpen: (ChatAttachment) -> Void
+    /// The file clicked, and every file of the message for Quick Look to page through.
+    let onOpen: (ChatAttachment, [ChatAttachment]) -> Void
 
     private var images: [ChatAttachment] { attachments.filter { $0.kind == .image } }
     private var files: [ChatAttachment] { attachments.filter { $0.kind != .image } }
+    /// The order they appear in: tiles first, then chips.
+    private var ordered: [ChatAttachment] { images + files }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             if !images.isEmpty {
                 HStack {
                     Spacer(minLength: 48)
-                    AttachmentImageTiles(images: images, store: store, onOpen: onOpen)
-                        .fixedSize(horizontal: true, vertical: false)
+                    AttachmentImageTiles(
+                        images: images, store: store, onOpen: { onOpen($0, ordered) })
                 }
             }
             if !files.isEmpty {
                 HStack {
                     Spacer(minLength: 48)
-                    AttachmentChips(attachments: files, store: store, onOpen: onOpen)
-                        .fixedSize(horizontal: true, vertical: false)
+                    AttachmentChips(
+                        attachments: files, store: store, alignment: .trailing,
+                        onOpen: { onOpen($0, ordered) })
                 }
             }
             if !text.isEmpty {

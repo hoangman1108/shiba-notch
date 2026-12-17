@@ -97,9 +97,27 @@ extension AppModel {
         chat.attachmentStore.discard([attachment])
     }
 
-    func openChatAttachment(_ attachment: ChatAttachment) {
-        if !NSWorkspace.shared.open(chat.attachmentStore.url(for: attachment)) {
-            chatNotice = "macOS couldn't open \(attachment.name)."
+    /// Quick Look over the files of one message or draft, starting at `attachment`; the arrow
+    /// keys move between them. The notch stays pinned while the preview is up, and hands
+    /// activation back once it collapses.
+    func previewChatAttachment(_ attachment: ChatAttachment, among attachments: [ChatAttachment]) {
+        let store = chat.attachmentStore
+        let present = attachments.filter {
+            FileManager.default.fileExists(atPath: store.url(for: $0).path)
+        }
+        guard let index = present.firstIndex(of: attachment) else {
+            chatNotice = "\(attachment.name) is no longer on this Mac."
+            return
+        }
+        onPinForTyping?()
+        rememberFrontApp()
+        QuickLookPreview.shared.show(present.map(store.url(for:)), at: index)
+    }
+
+    private func rememberFrontApp() {
+        let front = NSWorkspace.shared.frontmostApplication
+        if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            appBeforeActivation = front
         }
     }
 
@@ -108,10 +126,7 @@ extension AppModel {
     /// activates first or the picker opens behind the frontmost app.
     func pickChatAttachments(for id: UUID?) {
         onPinForTyping?()
-        let front = NSWorkspace.shared.frontmostApplication
-        if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
-            appBeforePicker = front
-        }
+        rememberFrontApp()
         NSApp.activate()
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true

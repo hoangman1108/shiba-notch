@@ -122,7 +122,7 @@ import UniformTypeIdentifiers
         #expect(image.height == 8)
     }
 
-    @Test func aThumbnailIsUprightAndNoLargerThanAsked() throws {
+    @Test func aThumbnailIsUprightAndJustCoversItsFrame() throws {
         let files = try AttachmentFixtures()
         defer { files.remove() }
         let store = ChatAttachmentStore(directory: files.folder.appendingPathComponent("store"))
@@ -130,10 +130,25 @@ import UniformTypeIdentifiers
         let photo = try store.importFile(
             try files.image(.jpeg, named: "p.jpg", width: 400, height: 200, orientation: 6))
 
-        let thumbnail = try #require(store.thumbnail(for: photo, maxPixelSize: 100))
+        #expect(store.pixelSize(of: photo) == CGSize(width: 200, height: 400))
+        // A 36x36 crop of a 1:2 portrait needs the short side, 36, so the long side is 72.
+        let thumbnail = try #require(
+            store.thumbnail(for: photo, filling: CGSize(width: 36, height: 36)))
+        #expect(thumbnail.width == 36)
+        #expect(thumbnail.height == 72)
+    }
 
-        #expect(thumbnail.width == 50)
-        #expect(thumbnail.height == 100)
+    @Test func aThumbnailOfAPanoramaStaysWithinTheCap() throws {
+        let files = try AttachmentFixtures()
+        defer { files.remove() }
+        let store = ChatAttachmentStore(directory: files.folder.appendingPathComponent("store"))
+        let wide = try store.importFile(
+            try files.image(.png, named: "w.png", width: 4000, height: 100))
+
+        let thumbnail = try #require(
+            store.thumbnail(for: wide, filling: CGSize(width: 384, height: 192)))
+
+        #expect(thumbnail.width == ChatAttachmentStore.thumbnailPixelCap)
     }
 
     @Test func onlyAnImageThatStillExistsHasAThumbnail() throws {
@@ -143,9 +158,11 @@ import UniformTypeIdentifiers
         let note = try store.importFile(try files.write(Data("x".utf8), named: "n.txt"))
         let photo = try store.importFile(try files.image(.png, named: "p.png"))
         store.discard([photo])
+        let frame = CGSize(width: 36, height: 36)
 
-        #expect(store.thumbnail(for: note, maxPixelSize: 100) == nil)
-        #expect(store.thumbnail(for: photo, maxPixelSize: 100) == nil)
+        #expect(store.thumbnail(for: note, filling: frame) == nil)
+        #expect(store.thumbnail(for: photo, filling: frame) == nil)
+        #expect(store.pixelSize(of: photo) == nil)
     }
 
     @Test func aFileOverEveryLimitIsRefusedBeforeItIsRead() throws {

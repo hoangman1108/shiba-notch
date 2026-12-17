@@ -125,7 +125,7 @@ struct ChatField: View {
             if !attachments.isEmpty {
                 AttachmentChips(
                     attachments: attachments, store: model.chat.attachmentStore,
-                    onOpen: model.openChatAttachment,
+                    onOpen: { model.previewChatAttachment($0, among: attachments) },
                     onRemove: { model.removeChatAttachment($0, from: chatID) })
                 .padding(.top, 4)
             }

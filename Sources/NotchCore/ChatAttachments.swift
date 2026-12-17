@@ -194,17 +194,41 @@ public struct ChatAttachmentStore: Sendable {
         return (.image, "png", png)
     }
 
-    /// A downscaled, upright copy of an image attachment for previews; nil for other kinds, or
-    /// when the file is gone. Reads the file, so call it off the main actor.
-    public func thumbnail(for attachment: ChatAttachment, maxPixelSize: Int) -> CGImage? {
+    /// An image attachment's size as shown (EXIF orientation applied), read from the file's
+    /// header without decoding it; nil for other kinds, or when the file is gone.
+    public func pixelSize(of attachment: ChatAttachment) -> CGSize? {
         guard attachment.kind == .image,
+            let source = CGImageSourceCreateWithURL(url(for: attachment) as CFURL, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int,
+            width > 0, height > 0
+        else { return nil }
+        // Orientations 5 to 8 turn the picture a quarter, so its sides swap.
+        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+        return orientation >= 5 ? CGSize(width: height, height: width)
+            : CGSize(width: width, height: height)
+    }
+
+    /// The most pixels a preview decodes on its longest side, so a long panorama can't make a
+    /// huge thumbnail.
+    static let thumbnailPixelCap = 1024
+
+    /// An upright copy of an image attachment big enough to fill `frame` (in pixels) once
+    /// cropped, so the short side is never stretched; nil for other kinds, or when the file is
+    /// gone. Reads the file, so call it off the main actor.
+    public func thumbnail(for attachment: ChatAttachment, filling frame: CGSize) -> CGImage? {
+        guard let size = pixelSize(of: attachment),
             let source = CGImageSourceCreateWithURL(url(for: attachment) as CFURL, nil)
         else { return nil }
+        let scale = max(frame.width / size.width, frame.height / size.height)
+        let longest = (scale * max(size.width, size.height)).rounded(.up)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceThumbnailMaxPixelSize: min(max(Int(longest), 1), Self.thumbnailPixelCap),
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
