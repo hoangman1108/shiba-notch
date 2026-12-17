@@ -200,6 +200,7 @@ struct SettingsView: View {
                 set: { loginItem.setOn($0) }
             ))
             LabeledContent("Status", value: loginItem.statusText)
+                .background(ThinScroller())
             if let error = loginItem.lastError {
                 Text(error).foregroundStyle(Theme.statusDanger)
             }
@@ -260,6 +261,32 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Put behind a row, gives the scroll view around it the thin overlay scroller even when System
+/// Settings always shows scroll bars, which are wide.
+struct ThinScroller: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ScrollerStyler() }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class ScrollerStyler: NSView {
+        private var styleObservation: NSKeyValueObservation?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // AppKit puts the system's style back when that setting changes.
+            styleObservation = enclosingScrollView?.observe(
+                \.scrollerStyle, options: .initial
+            ) { scrollView, _ in
+                MainActor.assumeIsolated {
+                    guard scrollView.scrollerStyle != .overlay else { return }
+                    scrollView.scrollerStyle = .overlay
+                }
+            }
+            enclosingScrollView?.verticalScroller?.controlSize = .small
+        }
     }
 }
 

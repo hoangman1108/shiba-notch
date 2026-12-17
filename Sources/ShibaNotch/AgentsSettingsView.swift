@@ -9,6 +9,7 @@ struct AgentsSettingsView: View {
         Form {
             Section("Claude Code") {
                 LabeledContent("Status") { StatusLabel(status: hooks.status) }
+                    .background(ThinScroller())
                 if let detail = statusDetail {
                     Text(detail)
                         .font(.caption)
