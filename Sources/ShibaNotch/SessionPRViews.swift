@@ -16,8 +16,10 @@ struct SessionPRStatus: View {
             SessionPRButton(pr: pr)
         case .none?:
             Text("no PR").foregroundStyle(Theme.textSecondary).fixedSize()
+                .padding(.horizontal, SessionPRButton.inset)
         case let .failed(message)?:
             Text("PR ?").foregroundStyle(Theme.textSecondary).fixedSize().help(message)
+                .padding(.horizontal, SessionPRButton.inset)
         case .pending?, nil:
             EmptyView()
         }
@@ -43,6 +45,8 @@ struct SessionBranchLine: View {
 }
 
 private struct SessionPRButton: View {
+    /// Room for the hover capsule; the plain labels take the same inset so their text lines up.
+    static let inset: CGFloat = 4
     let pr: SessionPR
     @State private var isHovering = false
 
@@ -62,7 +66,7 @@ private struct SessionPRButton: View {
                 }
             }
             .fixedSize()
-            .padding(.horizontal, 4)
+            .padding(.horizontal, Self.inset)
             .background(
                 Capsule().fill(isHovering ? Theme.surfaceHover : Theme.surfaceNone)
             )
