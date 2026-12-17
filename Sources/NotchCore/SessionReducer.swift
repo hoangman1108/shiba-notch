@@ -30,7 +30,7 @@ public enum SessionReducer {
         if let message = displayMessage(for: event) {
             session.lastMessage = message
         }
-        updateActivity(&session, for: event, now: now)
+        updateActivity(&session, for: event, phase: nextPhase, now: now)
         if let focus = event.focus {
             session.focus = session.focus.merged(with: focus)
         }
@@ -71,19 +71,23 @@ public enum SessionReducer {
     private static func updateActivity(
         _ session: inout AgentSession,
         for event: HookEvent,
+        phase: AgentPhase?,
         now: Date
     ) {
-        switch event.hookEventName {
-        case "PreToolUse":
+        if event.hookEventName == "PreToolUse" {
             guard let toolName = event.toolName, !toolName.isEmpty else { return }
             let input = event.toolInput
             session.activity = ActivityFormatter.label(toolName: toolName, toolInput: input)
             session.activityAt = now
-        case "Stop":
+            return
+        }
+        // An interrupted turn sends no Stop, so a new prompt or a wait for the user also ends
+        // the old tool call; otherwise its label would hide the newer message.
+        let endsToolCall = event.hookEventName == "UserPromptSubmit"
+            || phase == .idle || phase == .needsInput
+        if endsToolCall {
             session.activity = nil
             session.activityAt = nil
-        default:
-            break
         }
     }
 

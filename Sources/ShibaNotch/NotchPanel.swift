@@ -338,10 +338,13 @@ final class NotchPanelController {
         }
     }
 
-    /// An open panel already lists the new approval, so only a collapsed notch changes.
+    /// An open panel already lists the new approval, so only a collapsed notch changes. A
+    /// hover-open already pending on the notch strip stays pending and may still open the panel.
     private func approvalArrived() {
         guard expansion == .collapsed else { return }
-        collapse()
+        expansion = .banner
+        layout.mode = .banner
+        updateMouseCapture()
     }
 
     private func approvalsCleared() {

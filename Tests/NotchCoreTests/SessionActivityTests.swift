@@ -40,14 +40,44 @@ import Testing
         #expect(session.activityAt == later)
     }
 
-    @Test func otherEventsKeepActivity() throws {
+    func notification(_ type: String) -> HookEvent {
+        HookEvent(
+            hookEventName: "Notification",
+            sessionId: "s1",
+            cwd: "/tmp/app",
+            notificationType: type,
+            message: "Claude needs you"
+        )
+    }
+
+    @Test func approvalWaitKeepsActivity() throws {
         var sessions: [String: AgentSession] = [:]
         SessionReducer.apply(toolUse("Bash", ["command": .string("ls")]), to: &sessions, now: start)
-        for name in ["PermissionRequest", "Notification", "UserPromptSubmit"] {
-            SessionReducer.apply(plain(name), to: &sessions, now: start.addingTimeInterval(1))
-        }
+        let later = start.addingTimeInterval(1)
+        SessionReducer.apply(plain("PermissionRequest"), to: &sessions, now: later)
+        SessionReducer.apply(notification("permission_prompt"), to: &sessions, now: later)
         #expect(sessions["s1"]?.activity == "Running ls")
         #expect(sessions["s1"]?.activityAt == start)
+    }
+
+    @Test(arguments: ["agent_needs_input", "elicitation_dialog", "idle_prompt"])
+    func waitingForUserClearsActivity(type: String) {
+        var sessions: [String: AgentSession] = [:]
+        SessionReducer.apply(toolUse("Bash", ["command": .string("ls")]), to: &sessions, now: start)
+        SessionReducer.apply(notification(type), to: &sessions, now: start.addingTimeInterval(1))
+        #expect(sessions["s1"]?.activity == nil)
+        #expect(sessions["s1"]?.lastMessage == "Claude needs you")
+    }
+
+    @Test func newPromptClearsActivityLeftByInterruptedTurn() {
+        var sessions: [String: AgentSession] = [:]
+        SessionReducer.apply(toolUse("Bash", ["command": .string("ls")]), to: &sessions, now: start)
+        let prompt = HookEvent(
+            hookEventName: "UserPromptSubmit", sessionId: "s1", cwd: "/tmp/app", prompt: "next"
+        )
+        SessionReducer.apply(prompt, to: &sessions, now: start.addingTimeInterval(1))
+        #expect(sessions["s1"]?.activity == nil)
+        #expect(sessions["s1"]?.activityAt == nil)
     }
 
     @Test func stopClearsActivity() throws {

@@ -2,7 +2,9 @@ import NotchCore
 import SwiftUI
 
 /// The slim strip under the notch for the oldest pending approval. Answering here never opens
-/// the full panel; "…" does, with this approval as its first card.
+/// the full panel; "…" does, with this approval as its first card. No keyboard shortcuts: the
+/// banner never takes key status from the user's app, so they could not fire. The hot-key panel
+/// keeps Command-Return and Command-Delete.
 struct ApprovalBanner: View {
     let approval: PendingApproval
     let waitingCount: Int
@@ -75,16 +77,12 @@ struct ApprovalBanner: View {
     private var allowButton: some View {
         Button("Allow") { decide(approval.id, .allow) }
             .buttonStyle(ActionButtonStyle(fill: Theme.actionApprove))
-            .keyboardShortcut(.return, modifiers: .command)
-            .help("Allow (Command-Return)")
             .accessibilityLabel("Allow \(approval.toolName) in \(project)")
     }
 
     private var denyButton: some View {
         Button("Deny") { decide(approval.id, .deny) }
             .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-            .keyboardShortcut(.delete, modifiers: .command)
-            .help("Deny (Command-Delete)")
             .accessibilityLabel("Deny \(approval.toolName) in \(project)")
     }
 }
