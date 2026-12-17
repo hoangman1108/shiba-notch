@@ -159,12 +159,6 @@ struct ChatField: View {
                 .focused($focused)
                 .onSubmit { if canSend { onSend() } }
                 .padding(.vertical, 3)
-                // A hover-opened panel cannot take typing; pin it like the hot key does.
-                .simultaneousGesture(
-                    TapGesture().onEnded {
-                        model.onPinForTyping?()
-                        focused = true
-                    })
             Button(sendTitle, action: onSend)
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
                 .disabled(!canSend)
