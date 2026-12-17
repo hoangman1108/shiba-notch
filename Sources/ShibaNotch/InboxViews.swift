@@ -18,7 +18,7 @@ struct InboxSection: View {
         let items = model.inboxItems
         VStack(alignment: .leading, spacing: 8) {
             if items.isEmpty {
-                EmptyStateRow(
+                HorseEmptyState(
                     title: "Nothing needs you",
                     subtitle: "Approvals, questions, finished turns and failing CI land here."
                 )

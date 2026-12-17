@@ -16,7 +16,13 @@ struct SessionsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if sessions.isEmpty { SessionsEmptyState() }
+            if sessions.isEmpty {
+                HorseEmptyState(
+                    title: "No sessions",
+                    subtitle: "Claude Code sessions show up here once the ShibaNotch hooks are "
+                        + "installed."
+                )
+            }
             ForEach(sessions) { session in
                 SessionRow(session: session, link: links[session.id], tool: toolTags[session.id])
                     .opensSession { onOpen(session.id) }
@@ -29,7 +35,9 @@ struct SessionsSection: View {
 
 /// White dot-matrix horses gallop round an oval above the hint. They play only while the
 /// expanded panel shows them; under Reduce Motion they hold frame 0.
-struct SessionsEmptyState: View {
+struct HorseEmptyState: View {
+    let title: String
+    let subtitle: String
     // True until told otherwise, so a missed first callback never freezes the horses.
     @State private var isOnScreen = true
 
@@ -49,10 +57,10 @@ struct SessionsEmptyState: View {
                 )
                 .accessibilityHidden(true)
             VStack(spacing: 2) {
-                Text("No sessions")
+                Text(title)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.textPrimary)
-                Text("Claude Code sessions show up here once the ShibaNotch hooks are installed.")
+                Text(subtitle)
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
