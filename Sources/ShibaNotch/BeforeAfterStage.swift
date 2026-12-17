@@ -11,6 +11,14 @@ enum CaptureImages {
         return cache
     }()
 
+    /// Width over height in pixels, for an agent's screenshot of any shape.
+    static func aspect(at url: URL) -> CGFloat? {
+        guard let rep = image(at: url)?.representations.first,
+              rep.pixelsWide > 0, rep.pixelsHigh > 0
+        else { return nil }
+        return CGFloat(rep.pixelsWide) / CGFloat(rep.pixelsHigh)
+    }
+
     static func image(at url: URL) -> NSImage? {
         if let image = cache.object(forKey: url as NSURL) { return image }
         guard let image = NSImage(contentsOf: url) else { return nil }
@@ -19,11 +27,29 @@ enum CaptureImages {
     }
 }
 
+extension EnvironmentValues {
+    /// The viewport's 1280×800 for page captures; an agent proof's own shape otherwise.
+    @Entry var captureAspect: CGFloat = 1280.0 / 800.0
+}
+
+extension TurnCapture {
+    /// Page captures share the viewport's shape; an agent's screenshots keep their own, taken
+    /// from the After.
+    @MainActor var stageAspect: CGFloat {
+        guard source.isAgent, let file = after?.shot?.file ?? before.shot?.file,
+              let aspect = CaptureImages.aspect(at: file)
+        else { return CompareStage.aspect }
+        return aspect
+    }
+}
+
 /// A capture at the page's own aspect ratio with a 1pt white 10% outline, as every
-/// screenshot and thumbnail gets.
+/// screenshot and thumbnail gets. A portrait shot (a phone screen) is held to 300pt wide so it
+/// does not run several screens tall.
 struct CaptureImage: View {
     let file: URL
     var cornerRadius: CGFloat = 6
+    @Environment(\.captureAspect) private var aspect
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -36,9 +62,10 @@ struct CaptureImage: View {
                         .foregroundStyle(Theme.textTertiary))
             }
         }
-        .aspectRatio(CompareStage.aspect, contentMode: .fit)
+        .aspectRatio(aspect, contentMode: .fit)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+        .frame(maxWidth: aspect < 1 ? 300 : nil)
     }
 }
 
@@ -51,12 +78,15 @@ struct CompareStage: View {
 
     var body: some View {
         if let before = turn.before.shot?.file, let after = turn.after?.shot?.file {
-            switch mode {
-            case .split: SplitCompare(before: before, after: after)
-            case .sideBySide: sideBySide(before: before, after: after)
-            case .blink: BlinkCompare(before: before, after: after)
-            case .changes: changes(after: after)
+            Group {
+                switch mode {
+                case .split: SplitCompare(before: before, after: after)
+                case .sideBySide: sideBySide(before: before, after: after)
+                case .blink: BlinkCompare(before: before, after: after)
+                case .changes: changes(after: after)
+                }
             }
+            .environment(\.captureAspect, turn.stageAspect)
         }
     }
 
@@ -189,6 +219,7 @@ struct PartialStage: View {
         VStack(alignment: .leading, spacing: 6) {
             if let file = turn.after?.shot?.file ?? turn.before.shot?.file {
                 CaptureImage(file: file)
+                    .environment(\.captureAspect, turn.stageAspect)
                     .overlay(alignment: .topLeading) {
                         StageLabel(turn.after?.shot != nil ? "After" : "Before")
                     }
@@ -200,6 +231,12 @@ struct PartialStage: View {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.statusWarning)
+                    .padding(.horizontal, 6)
+            }
+            if turn.before == .notSent {
+                Text("The agent sent an After only")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
                     .padding(.horizontal, 6)
             }
             if turn.isOpen, turn.before.shot != nil {

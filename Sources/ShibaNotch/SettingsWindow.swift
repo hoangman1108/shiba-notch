@@ -113,6 +113,17 @@ struct SettingsView: View {
                     set: { model.setAlertsEnabled($0) }
                 ))
             }
+            Section("Agent files") {
+                Toggle("Keep agent screenshots", isOn: Binding(
+                    get: { model.keepAgentFiles },
+                    set: { model.keepAgentFiles = $0 }
+                ))
+                Text("Off: screenshots and files sent with the shiba command are deleted when "
+                    + "their session ends or their card is closed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Open folder") { ConfigFolder.open(model.agentFiles.root) }
+            }
             Section("Config file") {
                 LabeledContent("Path") {
                     Text(NotchConfig.fileURL.path)
@@ -207,10 +218,11 @@ struct SettingsView: View {
 
 @MainActor
 enum ConfigFolder {
-    static func open() {
-        let folder = NotchConfig.fileURL.deletingLastPathComponent()
+    static func open(_ folder: URL = NotchConfig.fileURL.deletingLastPathComponent()) {
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: folder, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
         } catch {
             showError("Could not create \(folder.path)", error)
             return

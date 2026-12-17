@@ -54,12 +54,14 @@ extension AppModel {
         for id in sessionIds {
             beforeCaptures[id] = nil
             captureQueue.sessionEnded(id)
+            for proof in turnCaptures.proofs(for: id) { discardAgentImages(of: proof) }
             turnCaptures.sessionEnded(id)
         }
     }
 
+    /// Page turns and agent proofs, oldest first.
     func captures(for sessionId: String) -> [TurnCapture] {
-        turnCaptures.turns(for: sessionId)
+        turnCaptures.timeline(for: sessionId)
     }
 
     /// The Finished banner's thumbnails: only the pair of the turn that banner is about.
@@ -71,11 +73,17 @@ extension AppModel {
         sessions.contains { $0.id == sessionId }
     }
 
-    /// Adds the PNG's path to the session's message draft; Claude reads the file from there.
-    func attachToReply(_ file: URL, sessionId: String) {
-        let draft = replyDrafts[sessionId] ?? ""
-        let separator = draft.isEmpty || draft.hasSuffix(" ") ? "" : " "
-        replyDrafts[sessionId] = draft + separator + "Screenshot: \(file.path)"
+    /// Adds the files to the session's message field as attachments, the same as a drop:
+    /// images are read now and saved with the reply, so deleting the original later is safe.
+    func attachToReply(_ files: [URL], sessionId: String) {
+        let incoming = files.map(AttachmentIntake.attachment(forFile:))
+        let merged = AttachmentIntake.merge(
+            incoming, into: replyAttachments[sessionId] ?? [])
+        replyAttachments[sessionId] = merged.attachments.isEmpty ? nil : merged.attachments
+        for rejection in merged.rejections {
+            let reason = rejection.localizedDescription
+            Self.captureLog.error("Attach to reply refused a file: \(reason, privacy: .public)")
+        }
     }
 
     private func projectRoot(for cwd: String) -> String {
@@ -122,7 +130,8 @@ extension AppModel {
             else { return }
         }
         guard let turn = turnCaptures.finish(sessionId: sessionId, at: stoppedAt) else { return }
-        await capture(turn.url, slot: .after, ticket: ticket, turn: turn.id)
+        guard let url = turn.url else { return }
+        await capture(url, slot: .after, ticket: ticket, turn: turn.id)
         await diff(sessionId: sessionId, turn: turn.id)
     }
 
@@ -161,8 +170,8 @@ extension AppModel {
         }
     }
 
-    private func diff(sessionId: String, turn id: UUID) async {
-        guard let turn = turnCaptures.turns(for: sessionId).first(where: { $0.id == id }),
+    func diff(sessionId: String, turn id: UUID) async {
+        guard let turn = turnCaptures.timeline(for: sessionId).first(where: { $0.id == id }),
               let before = turn.before.shot?.file, let after = turn.after?.shot?.file
         else { return }
         let differ = pixelDiff
