@@ -4,7 +4,8 @@ import Foundation
 /// settings, so a quick question can never edit files or run commands (docs/spike-chat.md).
 /// The prompt goes on stdin, so a prompt that starts with "-" is never read as a flag.
 public enum ChatCommand {
-    static let claudeSystemPrompt = "You are answering a quick question in a chat window. "
+    static let claudeSystemPrompt =
+        "You are answering a quick question in a chat window. "
         + "You have no tools: no shell, no file access, no web. Answer directly from what you know."
 
     public static func claudeArguments(
@@ -40,10 +41,11 @@ public enum ChatCommand {
     /// the chat folder, because both CLIs file sessions by working directory.
     public static func terminalCommand(for chat: Chat, workspace: URL) -> String? {
         guard let sessionID = chat.sessionID, chat.sessionStarted else { return nil }
-        let resume = switch chat.agent {
-        case .claude: "claude --resume \(shellQuote(sessionID))"
-        case .codex: "codex resume \(shellQuote(sessionID))"
-        }
+        let resume =
+            switch chat.agent {
+            case .claude: "claude --resume \(shellQuote(sessionID))"
+            case .codex: "codex resume \(shellQuote(sessionID))"
+            }
         return "cd \(shellQuote(workspace.path)) && \(resume)"
     }
 
@@ -66,7 +68,7 @@ public enum ChatModelCatalog {
         -> [ChatModelOption]
     {
         guard let data = try? Data(contentsOf: cacheFile),
-              let cache = try? JSONDecoder().decode(CodexModelCache.self, from: data)
+            let cache = try? JSONDecoder().decode(CodexModelCache.self, from: data)
         else { return [] }
         return cache.models.compactMap { entry in
             guard entry.visibility == "list" else { return nil }

@@ -24,13 +24,15 @@ public struct ChatStore: Sendable {
 
     /// Newest first. A file that does not decode is skipped and reported, never deleted.
     public func loadAll() -> (chats: [Chat], unreadable: [URL]) {
-        let names = (try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: nil)) ?? []
+        let names =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil)) ?? []
         var chats: [Chat] = []
         var unreadable: [URL] = []
         for url in names where url.pathExtension == "json" {
             if let data = try? Data(contentsOf: url),
-               let chat = try? Self.decoder.decode(Chat.self, from: data) {
+                let chat = try? Self.decoder.decode(Chat.self, from: data)
+            {
                 chats.append(chat)
             } else {
                 unreadable.append(url)

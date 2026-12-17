@@ -100,19 +100,19 @@ public enum ChatFailure: Error, Equatable, Sendable {
 
     public var message: String {
         switch self {
-        case let .notLoggedIn(agent):
+        case .notLoggedIn(let agent):
             "\(agent.displayName) isn't signed in on this Mac. Run `\(agent.loginCommand)` in a "
                 + "terminal, then send again."
-        case let .rateLimited(agent):
+        case .rateLimited(let agent):
             "\(agent.displayName) hit its usage limit. Try again after it resets."
-        case let .modelUnavailable(model):
+        case .modelUnavailable(let model):
             "This account can't use \(model). Pick another model for a new chat."
-        case let .binaryMissing(agent):
+        case .binaryMissing(let agent):
             "Couldn't find the `\(agent.executableName)` command. Install \(agent.displayName)'s "
                 + "CLI, then send again."
         case .sessionMissing:
             "The CLI lost this conversation. Start a new chat."
-        case let .other(text):
+        case .other(let text):
             text
         }
     }

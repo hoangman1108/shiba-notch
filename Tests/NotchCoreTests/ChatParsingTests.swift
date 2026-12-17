@@ -20,7 +20,8 @@ import Testing
     }
 
     @Test func claudeTextDeltasStream() {
-        let line = #"{"type":"stream_event","event":{"type":"content_block_delta","index":1,"#
+        let line =
+            #"{"type":"stream_event","event":{"type":"content_block_delta","index":1,"#
             + #""delta":{"type":"text_delta","text":"ello there"}},"session_id":"25dc0e9a"}"#
         #expect(claude(line) == [.textDelta("ello there")])
     }
@@ -42,59 +43,72 @@ import Testing
     }
 
     @Test func claudeTextBlockStartIsMarked() {
-        let line = #"{"type":"stream_event","event":{"type":"content_block_start","index":1,"#
+        let line =
+            #"{"type":"stream_event","event":{"type":"content_block_start","index":1,"#
             + #""content_block":{"type":"text","text":""}}}"#
         #expect(claude(line) == [.blockStart])
     }
 
     @Test func claudeNotLoggedIn() {
-        let line = #"{"type":"assistant","error":"authentication_failed","message":{"content":"#
+        let line =
+            #"{"type":"assistant","error":"authentication_failed","message":{"content":"#
             + #"[{"type":"text","text":"Not logged in · Please run /login"}]}}"#
         #expect(claude(line) == [.failure(.notLoggedIn(.claude))])
     }
 
     @Test func claudeUnknownModelNamesTheModel() {
-        let line = #"{"type":"assistant","error":"model_not_found","message":{"content":"#
+        let line =
+            #"{"type":"assistant","error":"model_not_found","message":{"content":"#
             + #"[{"type":"text","text":"There's an issue with the selected model"}]}}"#
         #expect(claude(line, model: "opus") == [.failure(.modelUnavailable("opus"))])
     }
 
     @Test func claudeRateLimitAndUnknownCodes() {
-        #expect(ChatStreamParser.claudeFailure(code: "rate_limit", text: "", model: nil)
-            == .rateLimited(.claude))
-        #expect(ChatStreamParser.claudeFailure(code: "billing_error", text: "Pay up", model: nil)
-            == .other("Pay up"))
+        #expect(
+            ChatStreamParser.claudeFailure(code: "rate_limit", text: "", model: nil)
+                == .rateLimited(.claude))
+        #expect(
+            ChatStreamParser.claudeFailure(code: "billing_error", text: "Pay up", model: nil)
+                == .other("Pay up"))
     }
 
     @Test func claudeResultErrorEvenWhenSubtypeSaysSuccess() {
-        let line = #"{"type":"result","subtype":"success","is_error":true,"#
+        let line =
+            #"{"type":"result","subtype":"success","is_error":true,"#
             + #""result":"Not logged in · Please run /login"}"#
         #expect(claude(line) == [.failure(.other("Not logged in · Please run /login"))])
     }
 
     @Test func codexThreadAndMessages() {
-        #expect(codex(#"{"type":"thread.started","thread_id":"01a28554"}"#) == [.session("01a28554")])
-        let message = #"{"type":"item.completed","item":{"id":"item_3","type":"agent_message","#
+        #expect(
+            codex(#"{"type":"thread.started","thread_id":"01a28554"}"#) == [.session("01a28554")])
+        let message =
+            #"{"type":"item.completed","item":{"id":"item_3","type":"agent_message","#
             + #""text":"Repo contains docs."}}"#
         #expect(codex(message) == [.message("Repo contains docs.")])
-        let notice = #"{"type":"item.completed","item":{"id":"item_0","type":"error","#
+        let notice =
+            #"{"type":"item.completed","item":{"id":"item_0","type":"error","#
             + #""message":"Skill descriptions were shortened"}}"#
         #expect(codex(notice).isEmpty)
     }
 
     @Test func codexSignedOut() {
-        let line = #"{"type":"turn.failed","error":{"message":"Your access token could not be "#
+        let line =
+            #"{"type":"turn.failed","error":{"message":"Your access token could not be "#
             + #"refreshed. Please log out and sign in again."}}"#
         #expect(codex(line) == [.failure(.notLoggedIn(.codex))])
     }
 
     @Test func codexRateLimitModelAndOther() {
-        #expect(ChatStreamParser.codexFailure(text: "You've hit your usage limit.", model: nil)
-            == .rateLimited(.codex))
-        #expect(ChatStreamParser.codexFailure(text: "model gpt-x does not exist", model: "gpt-x")
-            == .modelUnavailable("gpt-x"))
-        #expect(ChatStreamParser.codexFailure(text: "stream disconnected", model: nil)
-            == .other("stream disconnected"))
+        #expect(
+            ChatStreamParser.codexFailure(text: "You've hit your usage limit.", model: nil)
+                == .rateLimited(.codex))
+        #expect(
+            ChatStreamParser.codexFailure(text: "model gpt-x does not exist", model: "gpt-x")
+                == .modelUnavailable("gpt-x"))
+        #expect(
+            ChatStreamParser.codexFailure(text: "stream disconnected", model: nil)
+                == .other("stream disconnected"))
     }
 
     @Test func garbageLinesYieldNothing() {
@@ -111,7 +125,9 @@ import Testing
         #expect(arguments.contains("--session-id"))
         #expect(!arguments.contains("--resume"))
         #expect(!arguments.contains("--model"))
-        for pair in [["--tools", ""], ["--setting-sources", ""], ["--permission-prompts", "none"]] {
+        for pair in [
+            ["--tools", ""], ["--setting-sources", ""], ["--permission-prompts", "none"],
+        ] {
             let index = arguments.firstIndex(of: pair[0])
             #expect(index.map { arguments[$0 + 1] } == pair[1])
         }
@@ -135,19 +151,22 @@ import Testing
         #expect(first.joined(separator: " ").contains("-s read-only"))
         #expect(first.joined(separator: " ").contains("--disable shell_tool"))
 
-        let next = ChatCommand.codexArguments(threadID: "t1", model: "gpt-5.5", workspace: workspace)
+        let next = ChatCommand.codexArguments(
+            threadID: "t1", model: "gpt-5.5", workspace: workspace)
         #expect(next.suffix(5) == ["-m", "gpt-5.5", "resume", "t1", "-"])
     }
 
     @Test func terminalCommandQuotesTheFolderAndNeedsAStartedSession() {
         var chat = Chat(agent: .claude, model: nil, createdAt: .now)
-        let workspace = URL(fileURLWithPath: "/Users/me/Library/Application Support/X/chat-workspace")
+        let workspace = URL(
+            fileURLWithPath: "/Users/me/Library/Application Support/X/chat-workspace")
         #expect(ChatCommand.terminalCommand(for: chat, workspace: workspace) == nil)
         chat.sessionStarted = true
         let sessionID = chat.sessionID ?? ""
-        #expect(ChatCommand.terminalCommand(for: chat, workspace: workspace)
-            == "cd '/Users/me/Library/Application Support/X/chat-workspace' && "
-            + "claude --resume '\(sessionID)'")
+        #expect(
+            ChatCommand.terminalCommand(for: chat, workspace: workspace)
+                == "cd '/Users/me/Library/Application Support/X/chat-workspace' && "
+                + "claude --resume '\(sessionID)'")
     }
 
     @Test func shellQuoteEscapesSingleQuotes() {
@@ -174,14 +193,19 @@ import Testing
     }
 
     @Test func codexModelsAreTheListedOnes() throws {
-        let cache = try write(#"""
-        {"models":[{"slug":"gpt-a","display_name":"GPT-A","visibility":"list"},
-        {"slug":"hidden","display_name":"Hidden","visibility":"hide"},
-        {"slug":"gpt-b","visibility":"list"}]}
-        """#)
+        let cache = try write(
+            #"""
+            {"models":[{"slug":"gpt-a","display_name":"GPT-A","visibility":"list"},
+            {"slug":"hidden","display_name":"Hidden","visibility":"hide"},
+            {"slug":"gpt-b","visibility":"list"}]}
+            """#)
         defer { try? FileManager.default.removeItem(at: cache) }
-        #expect(ChatModelCatalog.codex(cacheFile: cache)
-            == [ChatModelOption(id: "gpt-a", label: "GPT-A"), ChatModelOption(id: "gpt-b", label: "gpt-b")])
+        #expect(
+            ChatModelCatalog.codex(cacheFile: cache)
+                == [
+                    ChatModelOption(id: "gpt-a", label: "GPT-A"),
+                    ChatModelOption(id: "gpt-b", label: "gpt-b"),
+                ])
         #expect(ChatModelCatalog.codex(cacheFile: URL(fileURLWithPath: "/nonexistent")).isEmpty)
     }
 }
@@ -215,7 +239,9 @@ import Testing
         #expect(chat.title == "New chat")
         chat.messages = [ChatMessage(role: .user, text: "  Why is the sky blue?\nmore", at: .now)]
         #expect(chat.title == "Why is the sky blue?")
-        chat.messages = [ChatMessage(role: .user, text: String(repeating: "a", count: 80), at: .now)]
+        chat.messages = [
+            ChatMessage(role: .user, text: String(repeating: "a", count: 80), at: .now)
+        ]
         #expect(chat.title.count == 60)
         #expect(chat.title.hasSuffix("…"))
     }

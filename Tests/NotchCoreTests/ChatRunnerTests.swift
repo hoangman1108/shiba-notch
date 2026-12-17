@@ -122,8 +122,9 @@ import Testing
         let id = try #require(runner.startChat(agent: .codex, model: nil, text: "hi"))
         try await waitUntilIdle(runner, id)
 
-        #expect(runner.chat(id)?.messages.last?.errorMessage
-            == ChatFailure.binaryMissing(.codex).message)
+        #expect(
+            runner.chat(id)?.messages.last?.errorMessage
+                == ChatFailure.binaryMissing(.codex).message)
         #expect(fake.argumentLog.isEmpty)
     }
 
@@ -179,8 +180,9 @@ import Testing
         let (runner, _) = fake.runner()
         let id = try #require(runner.startChat(agent: .codex, model: nil, text: "codexfail"))
         try await waitUntilIdle(runner, id)
-        #expect(runner.chat(id)?.messages.last?.errorMessage
-            == ChatFailure.notLoggedIn(.codex).message)
+        #expect(
+            runner.chat(id)?.messages.last?.errorMessage
+                == ChatFailure.notLoggedIn(.codex).message)
     }
 
     @Test func deleteStopsTheRunAndRemovesTheFile() async throws {

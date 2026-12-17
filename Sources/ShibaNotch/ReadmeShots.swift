@@ -30,7 +30,7 @@ enum ReadmeShots {
 
     /// Hosts the view in an invisible window on the main screen, so it lays out at the
     /// screen's 2x scale and its measured heights and springs settle before the capture.
-    private static func capture(_ view: some View, size: CGSize) throws -> Data {
+    static func capture(_ view: some View, size: CGSize) throws -> Data {
         let host = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(
@@ -113,7 +113,7 @@ enum ShotScene: String, CaseIterable {
 /// A made-up desktop: a soft gradient wallpaper and a menu bar, with the notch centered on
 /// top. The outer corners are rounded and transparent, so the image sits well on GitHub's
 /// light and dark themes alike.
-private struct ShotBackdrop<Notch: View>: View {
+struct ShotBackdrop<Notch: View>: View {
     let size: CGSize
     @ViewBuilder let notch: Notch
 

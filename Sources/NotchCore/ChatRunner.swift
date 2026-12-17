@@ -9,6 +9,11 @@ public struct ChatActivity: Equatable, Sendable {
     fileprivate var needsBreak = false
     fileprivate var failure: ChatFailure?
     fileprivate var stopRequested = false
+
+    public init(text: String = "", queued: String? = nil) {
+        self.text = text
+        self.queued = queued
+    }
 }
 
 /// Runs chats against the agents' own CLIs: one process per message, in a neutral folder,
@@ -60,7 +65,8 @@ public final class ChatRunner {
 
     /// Starts a chat with its first message. Returns `nil` for blank text.
     @discardableResult
-    public func startChat(agent: ChatAgent, model: String?, text: String, now: Date = .now) -> UUID? {
+    public func startChat(agent: ChatAgent, model: String?, text: String, now: Date = .now) -> UUID?
+    {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let chat = Chat(agent: agent, model: model, createdAt: now)
         chats.insert(chat, at: 0)
@@ -77,7 +83,9 @@ public final class ChatRunner {
             activities[id] = activity
             return
         }
-        update(id, now: now) { $0.messages.append(ChatMessage(role: .user, text: trimmed, at: now)) }
+        update(id, now: now) {
+            $0.messages.append(ChatMessage(role: .user, text: trimmed, at: now))
+        }
         activities[id] = ChatActivity()
         Task { await run(id, prompt: trimmed, allowRestart: true) }
     }
@@ -145,14 +153,16 @@ public final class ChatRunner {
         let exit = await process.exit()
         processes[id] = nil
         if allowRestart, chat.agent == .claude, activities[id]?.stopRequested == false,
-           exit.stderr.contains("No conversation found") {
+            exit.stderr.contains("No conversation found")
+        {
             // The CLI lost the session file; start it again under the same id.
             update(id) { $0.sessionStarted = false }
             activities[id]?.failure = nil
             await run(id, prompt: prompt, allowRestart: false)
             return
         }
-        if activities[id]?.failure == nil, activities[id]?.stopRequested == false, exit.status != 0 {
+        if activities[id]?.failure == nil, activities[id]?.stopRequested == false, exit.status != 0
+        {
             activities[id]?.failure = .other(
                 "\(chat.agent.displayName) stopped with exit code \(exit.status).")
         }
@@ -191,7 +201,7 @@ public final class ChatRunner {
     private func apply(_ event: ChatStreamEvent, to id: UUID) {
         guard var activity = activities[id] else { return }
         switch event {
-        case let .session(sessionID):
+        case .session(let sessionID):
             if chat(id)?.agent == .codex {
                 update(id) {
                     $0.sessionID = sessionID
@@ -200,13 +210,13 @@ public final class ChatRunner {
             }
         case .blockStart:
             activity.needsBreak = !activity.text.isEmpty
-        case let .textDelta(text):
+        case .textDelta(let text):
             if activity.needsBreak { activity.text += "\n\n" }
             activity.needsBreak = false
             activity.text += text
-        case let .message(text):
+        case .message(let text):
             activity.text += activity.text.isEmpty ? text : "\n\n" + text
-        case let .failure(failure):
+        case .failure(let failure):
             if activity.failure == nil { activity.failure = failure }
         }
         activities[id] = activity

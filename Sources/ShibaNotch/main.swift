@@ -72,6 +72,15 @@ if let index = CommandLine.arguments.firstIndex(of: ReadmeShots.flag) {
     ReadmeShots.run(outputDirectory: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
     exit(0)
 }
+if let index = CommandLine.arguments.firstIndex(of: ChatShots.flag) {
+    guard CommandLine.arguments.indices.contains(index + 1) else {
+        FileHandle.standardError.write(Data("usage: ShibaNotch \(ChatShots.flag) <dir>\n".utf8))
+        exit(2)
+    }
+    app.setActivationPolicy(.accessory)
+    ChatShots.run(outputDirectory: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+    exit(0)
+}
 #endif
 let delegate = AppDelegate()
 app.delegate = delegate

@@ -14,9 +14,10 @@ public enum ChatStreamEvent: Equatable, Sendable {
 /// Turns one stdout line into events. Lines that do not parse, and event types the tab does
 /// not show (thinking, tool attempts, hooks, rate-limit status), yield nothing.
 public enum ChatStreamParser {
-    public static func parse(_ line: String, agent: ChatAgent, model: String?) -> [ChatStreamEvent] {
+    public static func parse(_ line: String, agent: ChatAgent, model: String?) -> [ChatStreamEvent]
+    {
         guard let data = line.data(using: .utf8),
-              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return [] }
         switch agent {
         case .claude: return claude(object, model: model)
@@ -30,7 +31,8 @@ public enum ChatStreamParser {
         switch object["type"] as? String {
         case "system":
             guard object["subtype"] as? String == "init",
-                  let id = object["session_id"] as? String else { return [] }
+                let id = object["session_id"] as? String
+            else { return [] }
             return [.session(id)]
         case "stream_event":
             return claudeStreamEvent(object["event"] as? [String: Any] ?? [:])
@@ -56,7 +58,8 @@ public enum ChatStreamParser {
         case "content_block_delta":
             let delta = event["delta"] as? [String: Any]
             guard delta?["type"] as? String == "text_delta",
-                  let text = delta?["text"] as? String else { return [] }
+                let text = delta?["text"] as? String
+            else { return [] }
             return [.textDelta(text)]
         default:
             return []
@@ -85,7 +88,8 @@ public enum ChatStreamParser {
         case "item.completed":
             let item = object["item"] as? [String: Any]
             guard item?["type"] as? String == "agent_message",
-                  let text = item?["text"] as? String else { return [] }
+                let text = item?["text"] as? String
+            else { return [] }
             return [.message(text)]
         case "turn.failed":
             let error = object["error"] as? [String: Any]
@@ -104,14 +108,17 @@ public enum ChatStreamParser {
     static func codexFailure(text: String, model: String?) -> ChatFailure {
         let lower = text.lowercased()
         if lower.contains("sign in") || lower.contains("log in") || lower.contains("logged in")
-            || lower.contains("401") || lower.contains("unauthorized") {
+            || lower.contains("401") || lower.contains("unauthorized")
+        {
             return .notLoggedIn(.codex)
         }
         if lower.contains("rate limit") || lower.contains("usage limit") || lower.contains("429") {
             return .rateLimited(.codex)
         }
-        if lower.contains("model"), lower.contains("not found") || lower.contains("does not exist")
-            || lower.contains("not supported") {
+        if lower.contains("model"),
+            lower.contains("not found") || lower.contains("does not exist")
+                || lower.contains("not supported")
+        {
             return .modelUnavailable(model ?? "this model")
         }
         return .other(text)

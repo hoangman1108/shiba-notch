@@ -103,8 +103,9 @@ struct ChatFakeCLI {
       codex*)
         printf '{"type":"thread.started","thread_id":"thread-1"}\n'
         printf '{"type":"turn.started"}\n'
-        printf '{"type":"item.completed","item":{"id":"i0","type":"agent_message","text":"hi"}}\n'
-        printf '{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"again"}}\n'
+        item='{"type":"item.completed","item":{"id":"%s","type":"agent_message","text":"%s"}}\n'
+        printf "$item" i0 hi
+        printf "$item" i1 again
         printf '{"type":"turn.completed","usage":{"input_tokens":1}}\n' ;;
       *)
         init; block; delta "ok"; result ;;

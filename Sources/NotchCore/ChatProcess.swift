@@ -8,9 +8,9 @@ public enum ChatProcessError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case let .spawnFailed(executable, code):
+        case .spawnFailed(let executable, let code):
             "Could not start \(executable): \(String(cString: strerror(code)))"
-        case let .pipeFailed(code):
+        case .pipeFailed(let code):
             "Could not open a pipe for the chat: \(String(cString: strerror(code)))"
         }
     }
@@ -51,8 +51,9 @@ public final class ChatProcess: Sendable {
             throw error
         }
         [stdin.read, stdout.write, stderr.write].forEach { close($0) }
-        return ChatProcess(pid: pid, stdin: stdin.write, stdout: stdout.read, stderr: stderr.read,
-                           input: input)
+        return ChatProcess(
+            pid: pid, stdin: stdin.write, stdout: stdout.read, stderr: stderr.read,
+            input: input)
     }
 
     private init(pid: pid_t, stdin: Int32, stdout: Int32, stderr: Int32, input: Data) {
@@ -78,7 +79,8 @@ public final class ChatProcess: Sendable {
                     stderrDone.wait()
                     let status = Self.shellStatus(raw)
                     continuation.resume(
-                        returning: ChatProcessExit(status: status, stderr: stderrText.withLock { $0 }))
+                        returning: ChatProcessExit(
+                            status: status, stderr: stderrText.withLock { $0 }))
                 }
             }
         }
@@ -117,7 +119,8 @@ public final class ChatProcess: Sendable {
         close(fd)
     }
 
-    private static func readLines(_ fd: Int32, into continuation: AsyncStream<String>.Continuation) {
+    private static func readLines(_ fd: Int32, into continuation: AsyncStream<String>.Continuation)
+    {
         var pending = Data()
         var chunk = [UInt8](repeating: 0, count: 64 * 1024)
         while true {
@@ -126,7 +129,8 @@ public final class ChatProcess: Sendable {
             if count <= 0 { break }
             pending.append(contentsOf: chunk[0..<count])
             while let newline = pending.firstIndex(of: 0x0A) {
-                continuation.yield(String(decoding: pending[pending.startIndex..<newline], as: UTF8.self))
+                continuation.yield(
+                    String(decoding: pending[pending.startIndex..<newline], as: UTF8.self))
                 pending.removeSubrange(pending.startIndex...newline)
             }
         }
@@ -182,7 +186,8 @@ extension ChatProcess {
         defer { posix_spawnattr_destroy(&attributes) }
         // Own process group for Stop; close every other fd; default signal handling, since the
         // app may ignore SIGPIPE and a child would inherit that.
-        let flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF
+        let flags =
+            POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF
             | POSIX_SPAWN_SETSIGMASK
         posix_spawnattr_setflags(&attributes, Int16(flags))
         posix_spawnattr_setpgroup(&attributes, 0)
@@ -201,7 +206,9 @@ extension ChatProcess {
         }
         var pid: pid_t = 0
         let code = posix_spawn(&pid, executable, &actions, &attributes, argv, envp)
-        guard code == 0 else { throw ChatProcessError.spawnFailed(executable: executable, code: code) }
+        guard code == 0 else {
+            throw ChatProcessError.spawnFailed(executable: executable, code: code)
+        }
         return pid
     }
 }
