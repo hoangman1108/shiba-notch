@@ -80,6 +80,11 @@ enum ShotScene: String, CaseIterable {
     }
 
     var view: some View {
+        ShotBackdrop(size: canvasSize) { notchView }
+    }
+
+    /// The staged notch alone, without the made-up desktop behind it.
+    var notchView: some View {
         let model = AppModel()
         let now = Date()
         model.stage(StagedFixtures.state(for: self, now: now), now: now)
@@ -93,12 +98,10 @@ enum ShotScene: String, CaseIterable {
         layout.mode = mode
         layout.bannerHeight = NotchGeometry.fallbackNotch.height
             + NotchGeometry.bannerContentHeight
-        return ShotBackdrop(size: canvasSize) {
-            NotchRootView(
-                model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
-                onShowChanges: { _ in })
-                .frame(width: layout.expandedWidth, height: layout.detailMaxHeight)
-        }
+        return NotchRootView(
+            model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
+            onShowChanges: { _ in })
+            .frame(width: layout.expandedWidth, height: layout.detailMaxHeight)
     }
 
     private var mode: NotchMode {
