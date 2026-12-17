@@ -1,0 +1,234 @@
+#if DEBUG
+import AppKit
+import NotchCore
+import SwiftUI
+
+/// Renders the README images from the real panel views fed made-up `acme/*` sessions, so no
+/// screenshot ever shows a real session. Run through `scripts/readme-shots.sh`; it never opens
+/// the hook socket and never quits a running ShibaNotch.
+@MainActor
+enum ReadmeShots {
+    static let flag = "--readme-shots"
+
+    static func run(outputDirectory: URL) {
+        let fileManager = FileManager.default
+        do {
+            try fileManager.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+            for scene in ShotScene.allCases {
+                let url = outputDirectory.appendingPathComponent("\(scene.rawValue).png")
+                try capture(scene.view, size: scene.canvasSize).write(to: url)
+                print("wrote \(url.path)")
+            }
+            let frames = outputDirectory.appendingPathComponent("sprite-frames")
+            try SpriteFrames.write(to: frames)
+            print("wrote sprite frames to \(frames.path)")
+        } catch {
+            FileHandle.standardError.write(Data("readme-shots failed: \(error)\n".utf8))
+            exit(1)
+        }
+    }
+
+    /// Hosts the view in an invisible window on the main screen, so it lays out at the
+    /// screen's 2x scale and its measured heights and springs settle before the capture.
+    private static func capture(_ view: some View, size: CGSize) throws -> Data {
+        let host = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
+        host.frame = CGRect(origin: .zero, size: size)
+        let window = NSWindow(
+            contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.contentView = host
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            throw ShotError.noBitmap(size)
+        }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else {
+            throw ShotError.noPNG(size)
+        }
+        return png
+    }
+}
+
+enum ShotError: Error {
+    case noBitmap(CGSize)
+    case noPNG(CGSize)
+}
+
+@MainActor
+enum ShotScene: String, CaseIterable {
+    case agents = "panel-agents"
+    case inbox = "panel-inbox"
+    case prs = "panel-prs"
+    case approval = "banner-approval"
+    case finished = "banner-finished"
+    case wings = "notch-wings"
+
+    /// Each height leaves a 32pt strip of wallpaper under the notch's measured bottom edge.
+    var canvasSize: CGSize {
+        switch self {
+        case .agents: CGSize(width: 960, height: 422)
+        case .inbox: CGSize(width: 960, height: 404)
+        case .prs: CGSize(width: 960, height: 285)
+        case .approval, .finished: CGSize(width: 760, height: 120)
+        case .wings: CGSize(width: 760, height: 72)
+        }
+    }
+
+    var view: some View {
+        let model = AppModel()
+        let now = Date()
+        model.stage(StagedFixtures.state(for: self, now: now), now: now)
+        let layout = NotchLayout()
+        switch self {
+        case .agents: model.panelTab = .agents
+        case .inbox: model.panelTab = .inbox
+        case .prs: model.panelTab = .prs
+        case .approval, .finished, .wings: break
+        }
+        layout.mode = mode
+        layout.bannerHeight = NotchGeometry.fallbackNotch.height
+            + NotchGeometry.bannerContentHeight
+        return ShotBackdrop(size: canvasSize) {
+            NotchRootView(model: model, layout: layout, onCollapse: {}, onOpenApprovals: {})
+                .frame(width: layout.expandedWidth, height: layout.detailMaxHeight)
+        }
+    }
+
+    private var mode: NotchMode {
+        switch self {
+        case .agents, .inbox, .prs: .expanded
+        case .approval, .finished: .banner
+        case .wings: .collapsed
+        }
+    }
+}
+
+/// A made-up desktop: a soft gradient wallpaper and a menu bar, with the notch centered on
+/// top. The outer corners are rounded and transparent, so the image sits well on GitHub's
+/// light and dark themes alike.
+private struct ShotBackdrop<Notch: View>: View {
+    let size: CGSize
+    @ViewBuilder let notch: Notch
+
+    private var menuBarHeight: CGFloat { NotchGeometry.fallbackNotch.height }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            wallpaper
+            menuBar
+            notch
+                .frame(width: size.width, alignment: .top)
+                .shadow(color: .black.opacity(0.28), radius: 24, y: 10)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var wallpaper: some View {
+        MeshGradient(
+            width: 3,
+            height: 3,
+            points: [
+                [0, 0], [0.5, 0], [1, 0],
+                [0, 0.5], [0.62, 0.42], [1, 0.5],
+                [0, 1], [0.5, 1], [1, 1],
+            ],
+            colors: [
+                Color(red: 0.98, green: 0.62, blue: 0.36),
+                Color(red: 0.95, green: 0.45, blue: 0.42),
+                Color(red: 0.55, green: 0.36, blue: 0.78),
+                Color(red: 0.99, green: 0.78, blue: 0.52),
+                Color(red: 0.90, green: 0.50, blue: 0.55),
+                Color(red: 0.40, green: 0.38, blue: 0.82),
+                Color(red: 0.99, green: 0.88, blue: 0.70),
+                Color(red: 0.72, green: 0.60, blue: 0.86),
+                Color(red: 0.30, green: 0.42, blue: 0.86),
+            ]
+        )
+    }
+
+    private var menuBar: some View {
+        HStack(spacing: 18) {
+            Image(systemName: "apple.logo").font(.system(size: 14, weight: .medium))
+            Text("Claude").font(.system(size: 13, weight: .bold))
+            ForEach(["File", "Edit", "View", "Window"], id: \.self) { item in
+                Text(item).font(.system(size: 13, weight: .medium))
+            }
+            Spacer()
+            ForEach(["pawprint.fill", "wifi", "battery.75percent"], id: \.self) { symbol in
+                Image(systemName: symbol).font(.system(size: 13, weight: .medium))
+            }
+            Text("Fri 18 Dec  9:41")
+                .font(.system(size: 13, weight: .medium).monospacedDigit())
+                .fixedSize()
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .frame(height: menuBarHeight)
+        .background(Color.black.opacity(0.18))
+        .shadow(color: .black.opacity(0.15), radius: 6)
+    }
+}
+
+/// Every frame of every sprite as its own PNG at 8 device pixels per art pixel on a clear
+/// background; `scripts/readme-shots.sh` stitches them into GIFs.
+enum SpriteFrames {
+    private static let scale = 8
+
+    static func write(to directory: URL) throws {
+        for sprite in PixelSprite.all {
+            let folder = directory.appendingPathComponent(sprite.name)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for index in sprite.frames.indices {
+                let name = String(format: "%03d.png", index)
+                try png(sprite, frame: index).write(to: folder.appendingPathComponent(name))
+            }
+            let fps = String(format: "%g", sprite.fps)
+            try Data(fps.utf8).write(to: folder.appendingPathComponent("fps"))
+        }
+    }
+
+    private static func png(_ sprite: PixelSprite, frame index: Int) throws -> Data {
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: sprite.width * scale,
+                pixelsHigh: sprite.height * scale,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            )
+        else { throw ShotError.noBitmap(CGSize(width: sprite.width, height: sprite.height)) }
+        for (y, row) in sprite.frames[index].enumerated() {
+            for (x, key) in row.enumerated() {
+                guard key != PixelSprite.transparent, let color = sprite.palette[key] else {
+                    continue
+                }
+                fill(bitmap, x: x, y: y, with: color)
+            }
+        }
+        guard let data = bitmap.representation(using: .png, properties: [:]) else {
+            throw ShotError.noPNG(CGSize(width: sprite.width, height: sprite.height))
+        }
+        return data
+    }
+
+    private static func fill(_ bitmap: NSBitmapImageRep, x: Int, y: Int, with color: PixelColor) {
+        var pixel = [Int(color.red), Int(color.green), Int(color.blue), 255]
+        for dy in 0..<scale {
+            for dx in 0..<scale {
+                bitmap.setPixel(&pixel, atX: x * scale + dx, y: y * scale + dy)
+            }
+        }
+    }
+}
+#endif

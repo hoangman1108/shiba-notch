@@ -381,6 +381,39 @@ final class AppModel {
     }
 }
 
+#if DEBUG
+/// Made-up state for `scripts/readme-shots.sh`. It lives in this file because the setters it
+/// fills are private.
+struct StagedState {
+    var events: [(event: HookEvent, at: Date)] = []
+    var approvals: [PendingApproval] = []
+    var prs: [PullRequest] = []
+    var completions: [Completion] = []
+    var inboxCompletions: [Completion] = []
+    var gitContexts: [String: GitContext] = [:]
+    var prLookups: [String: PRLinkState] = [:]
+}
+
+extension AppModel {
+    /// Folds events through the same reducers as `handle(_:)`, minus git, turn diffs and alerts.
+    func stage(_ state: StagedState, now: Date) {
+        for (event, at) in state.events {
+            SessionReducer.apply(event, to: &sessionsByID, now: at)
+            activityLog.apply(event, now: at)
+        }
+        approvals = state.approvals
+        prs = state.prs
+        for completion in state.completions {
+            _ = completions.add(
+                completion, now: now, approvalPending: false, panelExpanded: false)
+        }
+        for completion in state.inboxCompletions { inboxCompletions.add(completion) }
+        gitContexts = state.gitContexts
+        prLookups = state.prLookups
+    }
+}
+#endif
+
 private struct Snapshot: Encodable {
     let sessions: [AgentSession]
     let approvals: [PendingApproval]
