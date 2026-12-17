@@ -15,13 +15,7 @@ struct SessionsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             SectionHeader(title: "Sessions", count: sessions.count)
-            if sessions.isEmpty {
-                EmptyStateRow(
-                    kind: .sleeping,
-                    title: "No sessions",
-                    subtitle: "Start Claude Code in a terminal and it shows up here."
-                )
-            }
+            if sessions.isEmpty { SessionsEmptyState() }
             ForEach(sessions) { session in
                 SessionRow(session: session, link: links[session.id])
                     .opensSession { onOpen(session.id) }
@@ -29,6 +23,45 @@ struct SessionsSection: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: sessions.map(\.id))
+    }
+}
+
+/// White dot-matrix horses gallop round an oval above the hint. They play only while the
+/// expanded panel shows them; under Reduce Motion they hold frame 0.
+struct SessionsEmptyState: View {
+    // True until told otherwise, so a missed first callback never freezes the horses.
+    @State private var isOnScreen = true
+
+    private static let horses = PixelSprite.horseCarousel
+    // 1.5pt is 3 device pixels per art pixel on a 2x display; PixelSpriteView only draws
+    // whole device pixels, so any other size would round the dots down.
+    private static let pointsPerPixel: CGFloat = 1.5
+
+    var body: some View {
+        VStack(spacing: 6) {
+            // Always dots, whatever the avatar style: the horses are dot-matrix art, and the
+            // pixel style would draw them as solid grey blocks.
+            PixelSpriteView(sprite: Self.horses, isAnimating: isOnScreen, style: .dots)
+                .frame(
+                    width: CGFloat(Self.horses.width) * Self.pointsPerPixel,
+                    height: CGFloat(Self.horses.height) * Self.pointsPerPixel
+                )
+                .accessibilityHidden(true)
+            VStack(spacing: 2) {
+                Text("No sessions")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                Text("Claude Code sessions show up here once the ShibaNotch hooks are installed.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .onScrollVisibilityChange(threshold: 0.2) { isOnScreen = $0 }
+        .accessibilityElement(children: .combine)
     }
 }
 

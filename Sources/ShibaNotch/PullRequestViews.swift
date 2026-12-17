@@ -59,7 +59,7 @@ struct PullRequestsSection: View {
                 PRTabBar(selection: $tab, prs: prs)
             }
             if groups.isEmpty {
-                EmptyStateRow(kind: .caughtUp, title: tab.emptyTitle, subtitle: tab.emptySubtitle)
+                EmptyStateRow(title: tab.emptyTitle, subtitle: tab.emptySubtitle)
             }
             // 12 between groups, half the 24 between sections, so Open and Draft read as
             // parts of one pull request block.
