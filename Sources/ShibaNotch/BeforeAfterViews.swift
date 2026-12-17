@@ -32,7 +32,11 @@ struct BeforeAfterSection: View {
 
     private func viewer(turns: [TurnCapture], index: Int) -> some View {
         let turn = turns[index]
-        let isLatest = index == 0
+        // The code diff belongs to the newest turn. When that turn is a hidden empty
+        // comparison, the diff goes under the first card shown, on its own.
+        let newest = model.turnCaptures.timeline(for: sessionId).last
+        let isLatest = turn.id == newest?.id
+        let newestHidden = index == 0 && newest?.isEmptyComparison == true
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 CapsSectionHeader(title: "Before / After", count: nil)
@@ -48,7 +52,7 @@ struct BeforeAfterSection: View {
                     get: { model.beforeAfterMode }, set: { model.beforeAfterMode = $0 }))
             }
             TurnCaptureCard(model: model, sessionId: sessionId, turn: turn, mode: activeMode(turn))
-            if isLatest, activeMode(turn) == .changes || !turn.hasPair {
+            if newestHidden || isLatest && (activeMode(turn) == .changes || !turn.hasPair) {
                 ChangesSection(model: model, sessionId: sessionId, showsHeader: false)
             }
         }
