@@ -1,18 +1,19 @@
 # Round 3 spec: Mote parity and beyond
 
-Status: in progress, updated 2026-12-18. Phases 0, 1, 2 and 4 shipped; 3 and 5 are deferred;
-6, 7 and 8 are not started. See [Status by phase](#status-by-phase).
+Status: in progress, updated 2026-12-18. Phases 0, 2 and 4 shipped, 1 partly;
+3 and 5 are deferred; 6, 7 and 8 are not started. See [Status by phase](#status-by-phase).
 
 ## Status by phase
 
-PRs #1–#10 are on this repository. Work merged before the repository's public history began
-has no PR here, so it is listed by merge commit.
+`#n` means a PR on this repository. Earlier work came from a previous repository whose PR
+numbers overlap, so it is listed by merge commit only. This repository's PRs merged as:
+#6 `e0fd6f9`, #7 `ba8e377`, #9 `f24bec2`, #10 `9a999ce`.
 
 | Phase | Status | Where |
 |---|---|---|
 | Spikes (3, 4, 8) | Done | `a2ab403`: `docs/spike-servers.md`, `docs/spike-web-snapshot.md`, `docs/spike-simulator.md` |
 | 0 Shell | Shipped | `3d30ce6` |
-| 1 Reply socket | Partly shipped | `3100fc6`, `0ad0e4d`: message field, Sent from the notch with Delivered → Picked up. Not built: schedule picker (the outbox takes a send time, no UI sets one), attach, Reply on the completion banner, "Ask it to fix" |
+| 1 Reply socket | Partly shipped | `3100fc6`, `0ad0e4d`: message field, Sent from the notch with Delivered → Picked up. Not built: schedule picker (the outbox takes a send time, no UI sets one), paperclip attach, Reply on the completion banner, "Ask it to fix" |
 | 2 Turn diff | Shipped | `366fb63`; Changes view and Clean worktree in #6 |
 | 3 Servers | Deferred | The port scanner (`ListeningPorts`) shipped in #10 for Before/After; no Servers tab |
 | 4 Before/After | Shipped | #10, with three open points: when the Before shot is taken, a prompt sent while Before is still capturing, and the localhost URL in the prompt |
@@ -76,14 +77,14 @@ Phase numbers refer to the plan below.
 |---|---|---|
 | Session card shows branch, PR, CI, unresolved threads | Already built (round 2) | done |
 | "Ask it to fix" on red CI or open review threads, sent to the session on that branch | Session↔PR + reply socket | 1 |
-| Code diff per turn ("4 files +38 −12"), Changes mode shows the diff | `git stash create` snapshot at prompt time | 2 |
+| Code diff per turn ("4 files +38 −12"), Changes mode shows the diff | Snapshot of the worktree at prompt time, through a copy of the index | 2 |
 | Merged PR + ended session → "Clean worktree" on the card | Cleaner + Session↔PR | 2 |
 | Before/After for the iOS simulator, not only localhost | Simulator capture | 8 |
 | Cleaner tab (disk) | Already built | done |
 
 ## Data sources and proof
 
-Proof levels follow AGENTS.md (1 said, 2 pointed, 3 walked, 4 ran).
+Proof levels: 1 = said so, 2 = pointed at source or docs, 3 = walked the steps, 4 = ran it.
 
 | Source | What it gives | Proof |
 |---|---|---|
@@ -96,9 +97,9 @@ Proof levels follow AGENTS.md (1 said, 2 pointed, 3 walked, 4 ran).
 | Claude `Notification` `quota_auto_resume_*` (v2.1.234+), `autoContinueAtUsageLimit` setting | Claude Code may resume on its own after a limit | 2, behaviour **unproven** |
 | `~/.codex/sessions/**/rollout-*.jsonl` `token_count.rate_limits` | `primary`/`secondary` `used_percent`, `window_minutes` (300, 10080), `resets_at`, `plan_type` | 4 (read today) |
 | `~/.codex/hooks.json` | Codex supports PermissionRequest, PreToolUse, SessionStart, Stop hooks | 2 (cmux uses them here) |
-| Listening ports per process (`proc_pidinfo` + `proc_pidfdinfo`, not `lsof`) | which dev server belongs to which cwd; cpu % and footprint per pid, 7.9 ms per scan | 4 (`docs/spike-servers.md`; shipping as `ListeningPorts` since #10). Dev-server classifier 3, Expo detection 2 |
+| Listening ports per process (`proc_pidinfo` + `proc_pidfdinfo`, not `lsof`) | which dev server belongs to which cwd, 7.9 ms per scan; cpu % and footprint per pid | 4 (`docs/spike-servers.md`). Port → pid → cwd ships as `ListeningPorts` since #10; cpu and memory exist only in the spike. Dev-server classifier 3, Expo detection 2 |
 | ScreenCaptureKit stream on the Simulator window; `xcrun simctl io <udid> screenshot` | live mirror at ~48 fps (SCK); native-resolution stills at ~1 fps (`simctl`); `listapps`, `openurl`, `status_bar`, `ui appearance` | 4 (`docs/spike-simulator.md`). Bezel crop, minimized window, Screen Recording prompt **unproven** |
-| `WKWebView.takeSnapshot` in an invisible window (alpha 0), not with no window | localhost screenshots, ~0.7 s per capture with settle, pixel diff ~5 ms | 4 (`docs/spike-web-snapshot.md`; shipping since #10). 1× display, locked screen, full-screen Space **unproven** |
+| `WKWebView.takeSnapshot` in an invisible window (alpha 0), not with no window | localhost screenshots, ~0.7 s per capture on a quiet page, up to 5 s (+2 s grace) on a page that keeps changing, captures run one at a time, pixel diff ~5 ms | 4 (`docs/spike-web-snapshot.md`; shipping since #10). 1× display, locked screen, full-screen Space **unproven** |
 
 Every row that started at level 1 has had its spike; the notes are linked in the table.
 
@@ -140,7 +141,11 @@ Order is by dependency, not appeal.
 1. **Reply socket**: message field, Sent from the notch with Delivered → Picked up (matched by
    the next UserPromptSubmit carrying the same text), scheduled send (clock), Reply on the
    completion banner, "Ask it to fix" on red CI. Unblocks 4's Attach and 5's resume.
-2. **Turn diff**: `git stash create` at UserPromptSubmit (no working-tree change), diff at Stop.
+2. **Turn diff**: at UserPromptSubmit, `add -A` and `write-tree` on a copy of the index
+   (`GIT_INDEX_FILE`) into a private object directory, so untracked files count and the real
+   index is never touched; diff at Stop. Claude Code waits for the hook before the model starts,
+   but the hook gives up after 1 s, so a slower snapshot can include the turn's first edit.
+   `git stash create` was rejected: it drops untracked files and refreshes the real index.
    "4 files +38 −12" on the completion banner and card; file list with per-file diff in detail.
    "Clean worktree" on ended + merged sessions.
 3. **Servers**: spike port→cwd mapping first. Detect dev servers under any session cwd; cpu/RAM
