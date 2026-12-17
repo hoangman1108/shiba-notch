@@ -2,9 +2,9 @@ import NotchCore
 import SwiftUI
 
 /// The slim strip under the notch for the oldest pending approval. Answering here never opens
-/// the full panel; the "…" menu does (on Inbox), or brings up the session's own app. No keyboard shortcuts: the
-/// banner never takes key status from the user's app, so they could not fire. The hot-key panel
-/// keeps Command-Return and Command-Delete.
+/// the full panel; the "…" menu does (on Inbox), or brings up the session's own app. No keyboard
+/// shortcuts: the banner never takes key status from the user's app, so they could not fire.
+/// The hot-key panel's Inbox keeps Command-Return and Command-Delete.
 struct ApprovalBanner: View {
     let approval: PendingApproval
     let waitingCount: Int
