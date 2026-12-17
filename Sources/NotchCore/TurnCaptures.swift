@@ -79,6 +79,20 @@ public struct TurnCapture: Sendable, Equatable, Identifiable {
     public var isOpen: Bool { after == nil }
     public var hasPair: Bool { before.shot != nil && after?.shot != nil }
 
+    /// A page turn whose Before and After are both error pages with no pixel changed, as a
+    /// port that serves an API rather than a page gives. There is nothing to look at, so the
+    /// viewer and the Finished banner leave it out. An unknown status counts as a page.
+    public var isEmptyComparison: Bool {
+        guard source == .page, let before = before.shot, let after = after?.shot,
+              let diff, diff.changedFraction == 0
+        else { return false }
+        return !Self.isPageStatus(before.statusCode) && !Self.isPageStatus(after.statusCode)
+    }
+
+    private static func isPageStatus(_ status: Int?) -> Bool {
+        status.map { (200..<300).contains($0) } ?? true
+    }
+
     /// A closed turn from an agent's screenshots, which are already in the agent file store.
     /// An After-only proof has no Before rather than a failed one.
     public static func proof(

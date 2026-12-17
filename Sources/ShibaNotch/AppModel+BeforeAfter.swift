@@ -61,12 +61,13 @@ extension AppModel {
 
     /// Page turns and agent proofs, oldest first.
     func captures(for sessionId: String) -> [TurnCapture] {
-        turnCaptures.timeline(for: sessionId)
+        turnCaptures.timeline(for: sessionId).filter { !$0.isEmptyComparison }
     }
 
     /// The Finished banner's thumbnails: only the pair of the turn that banner is about.
     func capturePair(for completion: Completion) -> TurnCapture? {
         turnCaptures.pair(for: completion.sessionId, stoppedAt: completion.finishedAt)
+            .flatMap { $0.isEmptyComparison ? nil : $0 }
     }
 
     private func isLive(session sessionId: String) -> Bool {
