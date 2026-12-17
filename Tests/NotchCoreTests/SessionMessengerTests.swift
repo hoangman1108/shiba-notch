@@ -4,57 +4,6 @@ import Testing
 
 @testable import NotchCore
 
-private struct ServerError: Error, CustomStringConvertible {
-    let description: String
-}
-
-/// A one-shot Unix socket server standing in for a Claude Code session's inbox.
-private final class InboxServer: Sendable {
-    let path: String
-    private let descriptor: Int32
-
-    init(path: String) throws {
-        self.path = path
-        let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard descriptor >= 0 else { throw ServerError(description: "socket() failed") }
-        var address = sockaddr_un()
-        address.sun_family = sa_family_t(AF_UNIX)
-        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.utf8) }
-        let bound = withUnsafePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        guard bound == 0, listen(descriptor, 1) == 0 else {
-            close(descriptor)
-            throw ServerError(description: "bind/listen \(path) failed: errno \(errno)")
-        }
-        self.descriptor = descriptor
-    }
-
-    /// Accepts one connection and returns everything it wrote before closing.
-    func receiveOne() async -> Data {
-        let descriptor = descriptor
-        return await Task.detached {
-            let client = accept(descriptor, nil, nil)
-            guard client >= 0 else { return Data() }
-            defer { close(client) }
-            var result = Data()
-            var chunk = [UInt8](repeating: 0, count: 4096)
-            while true {
-                let count = read(client, &chunk, chunk.count)
-                guard count > 0 else { return result }
-                result.append(contentsOf: chunk[0 ..< count])
-            }
-        }.value
-    }
-
-    /// Leaves the socket file behind with no listener, as a crashed session does.
-    func closeListener() {
-        close(descriptor)
-    }
-}
-
 private struct SocketDirectory {
     let url: URL
     /// Resolved, as the messenger compares resolved paths.
@@ -66,7 +15,7 @@ private struct SocketDirectory {
             .appendingPathComponent("m-" + UUID().uuidString.prefix(6))
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         guard let pointer = realpath(url.path, nil) else {
-            throw ServerError(description: "realpath \(url.path) failed")
+            throw SocketFixtureError(description: "realpath \(url.path) failed")
         }
         root = String(cString: pointer)
         free(pointer)
@@ -94,7 +43,7 @@ private struct SocketDirectory {
     @Test func sendsTheLineToARealSocket() async throws {
         let directory = try SocketDirectory()
         defer { directory.cleanUp() }
-        let server = try InboxServer(path: directory.path("1.sock"))
+        let server = try OneShotSocketServer(path: directory.path("1.sock"))
         defer { server.closeListener() }
         let messenger = SessionMessenger(socketRoot: directory.root)
 
@@ -118,7 +67,7 @@ private struct SocketDirectory {
     @Test func socketWithNoListenerMeansTheSessionIsGone() async throws {
         let directory = try SocketDirectory()
         defer { directory.cleanUp() }
-        let server = try InboxServer(path: directory.path("dead.sock"))
+        let server = try OneShotSocketServer(path: directory.path("dead.sock"))
         server.closeListener()
         let messenger = SessionMessenger(socketRoot: directory.root)
 
@@ -131,7 +80,7 @@ private struct SocketDirectory {
     @Test func socketOutsideTheRootIsRefused() async throws {
         let directory = try SocketDirectory()
         defer { directory.cleanUp() }
-        let server = try InboxServer(path: directory.path("1.sock"))
+        let server = try OneShotSocketServer(path: directory.path("1.sock"))
         defer { server.closeListener() }
         let messenger = SessionMessenger()
 
@@ -157,7 +106,7 @@ private struct SocketDirectory {
     @Test func socketOwnedBySomeoneElseIsRefused() async throws {
         let directory = try SocketDirectory()
         defer { directory.cleanUp() }
-        let server = try InboxServer(path: directory.path("1.sock"))
+        let server = try OneShotSocketServer(path: directory.path("1.sock"))
         defer { server.closeListener() }
         let messenger = SessionMessenger(socketRoot: directory.root, ownerUID: getuid() + 1)
 

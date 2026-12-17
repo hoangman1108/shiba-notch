@@ -57,8 +57,8 @@ public actor SessionMessenger {
         self.ownerUID = ownerUID
     }
 
-    /// One newline-terminated JSON line. No auth line: the spike found the token makes the CLI
-    /// treat the notch as the session's own child, which hides the peer-message framing.
+    /// One newline-terminated JSON line. No auth line: the token would make the CLI treat the
+    /// notch as the session's own child and drop the peer-message framing.
     public static func wireLine(for text: String) -> Data {
         let line = WireMessage(type: "user", message: .init(role: "user", content: text))
         // Encoding a struct of strings cannot fail.
