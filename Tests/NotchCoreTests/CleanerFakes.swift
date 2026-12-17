@@ -70,10 +70,10 @@ struct FakePRs: PullRequestLookup {
         return byBranch[branch]
     }
 
-    static func pr(_ number: Int, _ state: PRState) -> SessionPR {
+    static func pr(_ number: Int, _ state: PRState, head: String? = nil) -> SessionPR {
         SessionPR(
             number: number, url: URL(string: "https://github.com/o/r/pull/\(number)")!,
-            state: state, ciState: .passing, unresolvedThreads: nil)
+            state: state, ciState: .passing, unresolvedThreads: nil, headRefOid: head)
     }
 }
 
@@ -157,6 +157,7 @@ func safeRow(
     prunable: Bool = false
 ) -> WorktreeRow {
     var entry = WorktreeEntry(path: "/r/app/.claude/worktrees/x")
+    entry.head = "c0ffee"
     entry.branch = branch
     entry.isDetached = branch == nil
     entry.lockedReason = locked ? "" : nil

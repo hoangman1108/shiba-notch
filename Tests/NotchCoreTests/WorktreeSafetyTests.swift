@@ -28,6 +28,28 @@ import Testing
         #expect(WorktreeSafety.verdict(for: row, inUse: false) == .kept([reason]))
     }
 
+    @Test(arguments: [PRState.merged, .closed])
+    func goneUpstreamAtTheFinishedPRHeadIsSafe(_ state: PRState) {
+        let pr = WorktreePRState(FakePRs.pr(5, state, head: "c0ffee"))
+        let row = safeRow(unpushed: .upstreamGone, pr: pr)
+        #expect(WorktreeSafety.verdict(for: row, inUse: false) == .safe)
+    }
+
+    @Test(arguments: [
+        (UnpushedState.upstreamGone, WorktreePRState.merged(FakePRs.pr(5, .merged, head: "beef")),
+         [KeepReason.upstreamGone]),
+        (.upstreamGone, .merged(FakePRs.pr(5, .merged)), [.upstreamGone]),
+        (.upstreamGone, .open(FakePRs.pr(5, .open, head: "c0ffee")), [.upstreamGone, .prOpen]),
+        (.noUpstream, .merged(FakePRs.pr(5, .merged, head: "c0ffee")), [.noUpstream]),
+        (.count(2), .merged(FakePRs.pr(5, .merged, head: "c0ffee")), [.unpushed(2)]),
+    ])
+    func prHeadProvesOnlyAGoneUpstream(
+        _ unpushed: UnpushedState, _ pr: WorktreePRState, _ reasons: [KeepReason]
+    ) {
+        let row = safeRow(unpushed: unpushed, pr: pr)
+        #expect(WorktreeSafety.verdict(for: row, inUse: false) == .kept(reasons))
+    }
+
     @Test func liveSessionKeepsIt() {
         #expect(WorktreeSafety.verdict(for: safeRow(), inUse: true) == .kept([.sessionActive]))
     }

@@ -31,17 +31,25 @@ import Testing
         }
         try await git("-C", main, "commit", "-q", "--allow-empty", "-m", "root")
         try await git("-C", main, "push", "-q", "origin", "master")
-        for name in ["merged", "dirty"] {
+        for name in ["merged", "dirty", "squashed"] {
             let path = root.appendingPathComponent("wt/\(name)").path
             try await git("-C", main, "worktree", "add", "-q", "-b", name, path)
             try await git("-C", path, "commit", "-q", "--allow-empty", "-m", name)
             try await git("-C", path, "push", "-q", "-u", "origin", name)
         }
+        // What GitHub does after a squash merge: the PR branch is deleted on the remote.
+        try await git("-C", main, "push", "-q", "origin", "--delete", "squashed")
+        try await git("-C", main, "fetch", "-q", "--prune")
         try Data("x".utf8).write(to: root.appendingPathComponent("wt/dirty/new.txt"))
         let detached = root.appendingPathComponent("wt/loose").path
         try await git("-C", main, "worktree", "add", "-q", "--detach", detached)
         try await git("-C", detached, "commit", "-q", "--allow-empty", "-m", "only here")
         return RepoEntry(name: "it", cloneURL: "https://github.com/o/r.git", path: main)
+    }
+
+    private func headOf(_ name: String) async throws -> String {
+        let data = try await runner.run("/usr/bin/git", ["-C", path(name), "rev-parse", "HEAD"])
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func path(_ name: String) -> String { root.appendingPathComponent("wt/\(name)").path }
@@ -51,6 +59,7 @@ import Testing
         let repo = try await makeRepo()
         let prs = FakePRs(byBranch: [
             "merged": FakePRs.pr(1, .merged), "dirty": FakePRs.pr(2, .merged),
+            "squashed": FakePRs.pr(3, .merged, head: try await headOf("squashed")),
         ])
         let fs = LocalFileSystem()
         let scanner = WorktreeScanner(runner: runner, fileSystem: fs, prLookup: prs)
@@ -60,7 +69,10 @@ import Testing
             return
         }
         let byName = Dictionary(uniqueKeysWithValues: rows.map { ($0.name, $0) })
-        #expect(Set(byName.keys) == ["merged", "dirty", "loose"])
+        #expect(Set(byName.keys) == ["merged", "dirty", "squashed", "loose"])
+        let squashed = try #require(byName["squashed"])
+        #expect(squashed.unpushed == .upstreamGone)
+        #expect(WorktreeSafety.verdict(for: squashed, inUse: false) == .safe)
         let merged = try #require(byName["merged"])
         let dirty = try #require(byName["dirty"])
         let loose = try #require(byName["loose"])

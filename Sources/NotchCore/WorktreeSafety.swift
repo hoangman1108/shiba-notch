@@ -43,8 +43,8 @@ public enum WorktreeVerdict: Sendable, Equatable {
 
 public enum WorktreeSafety {
     /// Safe only when every condition is proven: PR merged or closed, clean, nothing unpushed,
-    /// no live session. Anything unknown keeps the worktree; "no upstream" and "upstream gone"
-    /// do not prove the commits are on the remote, so they keep it too.
+    /// no live session. Anything unknown keeps the worktree, and so does "no upstream". "Upstream
+    /// gone" keeps it unless HEAD is the merged or closed PR's recorded head commit.
     public static func verdict(for row: WorktreeRow, inUse: Bool) -> WorktreeVerdict {
         var reasons: [KeepReason] = []
         if row.entry.isDetached || row.entry.branch == nil { reasons.append(.detached) }
@@ -55,12 +55,30 @@ public enum WorktreeSafety {
         case let files? where files > 0: reasons.append(.dirty(files))
         default: break
         }
-        if let reason = unpushedReason(row.unpushed) { reasons.append(reason) }
+        if let reason = unpushedReason(row.unpushed), !isPRHead(row, reason: reason) {
+            reasons.append(reason)
+        }
         if let reason = prReason(row.pr, hasBranch: row.entry.branch != nil) {
             reasons.append(reason)
         }
         if inUse { reasons.append(.sessionActive) }
         return reasons.isEmpty ? .safe : .kept(reasons)
+    }
+
+    /// GitHub deletes a merged PR's branch, leaving the upstream gone. When HEAD is exactly the
+    /// head commit GitHub recorded for that merged or closed PR, every commit is on GitHub.
+    private static func isPRHead(_ row: WorktreeRow, reason: KeepReason) -> Bool {
+        guard reason == .upstreamGone, let head = row.entry.head,
+            let recorded = finishedPR(row.pr)?.headRefOid
+        else { return false }
+        return head == recorded
+    }
+
+    private static func finishedPR(_ state: WorktreePRState) -> SessionPR? {
+        switch state {
+        case let .merged(pr), let .closed(pr): pr
+        case .open, .none, .notApplicable, .unknown: nil
+        }
     }
 
     private static func unpushedReason(_ state: UnpushedState) -> KeepReason? {
