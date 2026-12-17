@@ -25,6 +25,15 @@ public struct PixelSprite: Sendable, Equatable {
 
     public var palette: [Character: PixelColor] { Self.palette }
 
+    /// Cuts a frame written as pieces of its row-major text back into rows. The generator
+    /// splits frames wider than a source line this way to keep the file's line limit.
+    static func rows(width: Int, _ pieces: [String]) -> [String] {
+        let cells = Array(pieces.joined())
+        return stride(from: 0, to: cells.count, by: width).map { start in
+            String(cells[start..<min(start + width, cells.count)])
+        }
+    }
+
     public func frameIndex(at seconds: Double) -> Int {
         guard frames.count > 1, fps > 0 else { return 0 }
         let tick = Int((seconds * fps).rounded(.down))

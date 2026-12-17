@@ -26,25 +26,25 @@ struct SessionsSection: View {
     }
 }
 
-/// A white dot-matrix horse gallops above the hint. It plays only while the expanded panel
-/// shows it; under Reduce Motion it holds frame 0.
+/// White dot-matrix horses gallop round an oval above the hint. They play only while the
+/// expanded panel shows them; under Reduce Motion they hold frame 0.
 struct SessionsEmptyState: View {
-    // True until told otherwise, so a missed first callback never freezes the horse.
+    // True until told otherwise, so a missed first callback never freezes the horses.
     @State private var isOnScreen = true
 
-    private static let horse = PixelSprite.horseGallop
+    private static let horses = PixelSprite.horseCarousel
     // 1.5pt is 3 device pixels per art pixel on a 2x display; PixelSpriteView only draws
     // whole device pixels, so any other size would round the dots down.
     private static let pointsPerPixel: CGFloat = 1.5
 
     var body: some View {
         VStack(spacing: 6) {
-            // Always dots, whatever the avatar style: the horse is dot-matrix art, and the
-            // pixel style would draw it as one solid grey block.
-            PixelSpriteView(sprite: Self.horse, isAnimating: isOnScreen, style: .dots)
+            // Always dots, whatever the avatar style: the horses are dot-matrix art, and the
+            // pixel style would draw them as solid grey blocks.
+            PixelSpriteView(sprite: Self.horses, isAnimating: isOnScreen, style: .dots)
                 .frame(
-                    width: CGFloat(Self.horse.width) * Self.pointsPerPixel,
-                    height: CGFloat(Self.horse.height) * Self.pointsPerPixel
+                    width: CGFloat(Self.horses.width) * Self.pointsPerPixel,
+                    height: CGFloat(Self.horses.height) * Self.pointsPerPixel
                 )
                 .accessibilityHidden(true)
             VStack(spacing: 2) {

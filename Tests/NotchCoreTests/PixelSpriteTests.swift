@@ -41,15 +41,20 @@ struct PixelSpriteTests {
         #expect(rabbit.frameIndex(at: -1 / rabbit.fps) == rabbit.frames.count - 1)
     }
 
-    @Test func theHorseIsEveryDotWhite() {
-        let horse = PixelSprite.horseGallop
-        #expect(horse.palette[PixelSprite.dotKey] == PixelColor(0xFFFFFF))
-        for index in horse.frames.indices {
-            let ink = horse.frames[index].joined().count { $0 != PixelSprite.transparent }
-            let outline = horse.outline(of: index).joined()
+    @Test func theHorsesAreEveryDotWhite() {
+        let horses = PixelSprite.horseCarousel
+        #expect(horses.palette[PixelSprite.dotKey] == PixelColor(0xFFFFFF))
+        for index in horses.frames.indices {
+            let ink = horses.frames[index].joined().count { $0 != PixelSprite.transparent }
+            let outline = horses.outline(of: index).joined()
             #expect(outline.count { $0 == PixelSprite.dotKey } == ink, "frame \(index)")
             #expect(Set(outline).isSubset(of: [PixelSprite.dotKey, PixelSprite.transparent]))
         }
+    }
+
+    @Test func rowsCutsPiecesBackIntoRowsOfTheGivenWidth() {
+        #expect(PixelSprite.rows(width: 3, ["abcd", "ef"]) == ["abc", "def"])
+        #expect(PixelSprite.rows(width: 2, ["ab"]) == ["ab"])
     }
 
     @Test func singleFrameSpritesStayOnFrameZero() {
