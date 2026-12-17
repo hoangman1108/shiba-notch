@@ -41,6 +41,26 @@ struct PixelSpriteTests {
         #expect(rabbit.frameIndex(at: -1 / rabbit.fps) == rabbit.frames.count - 1)
     }
 
+    @Test func theHorsesStillFrameIsItsBroadsideView() {
+        let horse = PixelSprite.horseCarousel
+        func inkWidth(_ frame: [String]) -> Int {
+            (0..<horse.width).count { x in
+                frame.contains { Array($0)[x] != PixelSprite.transparent }
+            }
+        }
+        let widths = horse.frames.map(inkWidth)
+        #expect(widths[0] == widths.max())
+    }
+
+    @Test func theHorseKeepsEveryDotInTheDotsStyle() {
+        let horse = PixelSprite.horseCarousel
+        for index in horse.frames.indices {
+            let ink = horse.frames[index].joined().count { $0 != PixelSprite.transparent }
+            let dots = horse.outline(of: index).joined().count { $0 == PixelSprite.dotKey }
+            #expect(dots == ink, "frame \(index)")
+        }
+    }
+
     @Test func singleFrameSpritesStayOnFrameZero() {
         let still = PixelSprite(name: "still", width: 1, height: 1, fps: 3, frames: [["."]])
         #expect(still.frameIndex(at: 123.4) == 0)

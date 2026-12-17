@@ -140,43 +140,23 @@ struct CountdownRing: View {
 
 /// Static on purpose: empty states sit in a panel opened many times a day.
 struct EmptyIllustration: View {
-    enum Kind {
-        case sleeping
-        case caughtUp
-    }
-
-    let kind: Kind
-
     var body: some View {
         ZStack {
             Circle().fill(Theme.surfaceCard)
             Circle().strokeBorder(Theme.surfaceCardRing, lineWidth: 1)
             PawGlyph().fill(Theme.textTertiary).frame(width: 18, height: 18)
-            badge
-        }
-        .frame(width: 40, height: 40)
-        .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var badge: some View {
-        switch kind {
-        case .sleeping:
-            Image(systemName: "zzz")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Theme.textSecondary)
-                .offset(x: 13, y: -13)
-        case .caughtUp:
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.statusSuccess)
                 .background(Circle().fill(Theme.notchBackground).padding(-1))
                 .offset(x: 13, y: 13)
         }
+        .frame(width: 40, height: 40)
+        .accessibilityHidden(true)
     }
 }
 
 struct EmptyStateRow: View {
-    let kind: EmptyIllustration.Kind
     let title: String
     let subtitle: String
 
@@ -184,7 +164,7 @@ struct EmptyStateRow: View {
         // The illustration overhangs the 28pt glyph column so the title keeps the 46pt text
         // edge that session and PR titles use.
         HStack(spacing: 10) {
-            EmptyIllustration(kind: kind).frame(width: glyphColumnWidth)
+            EmptyIllustration().frame(width: glyphColumnWidth)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
