@@ -157,13 +157,19 @@ struct CollapsedNotchView: View {
     let sessions: [AgentSession]
     let notchWidth: CGFloat
 
+    private static let outerInset: CGFloat = 9
+
     var body: some View {
         HStack(spacing: 0) {
+            // Pinned to the outer edges: the hardware notch's shoulders curve out past the
+            // auxiliary-area bounds, so a glyph centered in the wing gets clipped by them.
             leading
-                .frame(width: NotchGeometry.wingWidth)
+                .padding(.leading, Self.outerInset)
+                .frame(width: NotchGeometry.wingWidth, alignment: .leading)
             Color.clear.frame(width: notchWidth)
             trailing
-                .frame(width: NotchGeometry.wingWidth)
+                .padding(.trailing, Self.outerInset)
+                .frame(width: NotchGeometry.wingWidth, alignment: .trailing)
         }
         .animation(.easeOut(duration: 0.15), value: activity)
         .accessibilityElement(children: .ignore)

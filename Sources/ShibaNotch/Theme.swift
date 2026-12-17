@@ -27,8 +27,6 @@ enum Theme {
 
     static let statusWorking = Color(nsColor: .systemBlue)
     static let statusAttention = Color(nsColor: .systemOrange)
-    // Orange text on this fill: 7.93:1 over black, 6.02:1 over hover.
-    static let statusAttentionFill = Color(nsColor: .systemOrange).opacity(0.18)
     // Same value as statusWarning today; a separate role so either can move on its own.
     static let statusInput = Color(nsColor: .systemYellow)
     static let statusNeutral = Color(nsColor: .systemGray)

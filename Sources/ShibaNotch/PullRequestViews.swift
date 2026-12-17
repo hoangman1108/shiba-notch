@@ -14,7 +14,7 @@ enum PRGroupKind: String {
     }
 }
 
-/// Open first, then Draft, across all roles. Rows sort like PRService (role, newest update,
+/// Open first, then Draft, within the selected tab. Rows sort like PRService (role, newest update,
 /// id), a total order, so rows never reshuffle when only CI changes.
 func prGrouping(_ prs: [PullRequest]) -> [(kind: PRGroupKind, prs: [PullRequest])] {
     let sorted = prs.sorted(by: prSortsBefore)
@@ -47,17 +47,19 @@ private func roleRank(_ role: PRRole) -> Int {
 
 struct PullRequestsSection: View {
     let prs: [PullRequest]
+    @AppStorage("pullRequestTab") private var tab: PRTab = .mine
 
     var body: some View {
-        let groups = prGrouping(prs)
+        let shown = tab.filter(prs)
+        let groups = prGrouping(shown)
         VStack(alignment: .leading, spacing: 2) {
-            SectionHeader(title: "Pull requests", count: prs.count)
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader(title: "Pull requests", count: prs.count)
+                Spacer(minLength: 8)
+                PRTabBar(selection: $tab, prs: prs)
+            }
             if groups.isEmpty {
-                EmptyStateRow(
-                    kind: .caughtUp,
-                    title: "No open pull requests",
-                    subtitle: "Yours, review requests and watched repos land here."
-                )
+                EmptyStateRow(kind: .caughtUp, title: tab.emptyTitle, subtitle: tab.emptySubtitle)
             }
             // 12 between groups, half the 24 between sections, so Open and Draft read as
             // parts of one pull request block.
@@ -76,6 +78,74 @@ struct PullRequestsSection: View {
                     }
                 }
             }
+            .animation(.easeOut(duration: 0.15), value: tab)
+        }
+    }
+}
+
+/// Review keeps its count in the attention color while non-zero, so waiting reviews show from
+/// the Mine tab too.
+private struct PRTabBar: View {
+    @Binding var selection: PRTab
+    let prs: [PullRequest]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(PRTab.allCases, id: \.self) { tab in
+                tabButton(tab, count: tab.filter(prs).count)
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(Theme.surfaceCard))
+    }
+
+    private func tabButton(_ tab: PRTab, count: Int) -> some View {
+        let isSelected = tab == selection
+        return Button {
+            selection = tab
+        } label: {
+            HStack(spacing: 4) {
+                Text(tab.title)
+                    .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
+                Text("\(count)")
+                    .monospacedDigit()
+                    .foregroundStyle(countColor(tab, count: count))
+            }
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(isSelected ? Theme.surfaceControl : Theme.surfaceNone))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("\(tab.title), \(count) pull requests")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    private func countColor(_ tab: PRTab, count: Int) -> Color {
+        tab == .review && count > 0 ? Theme.statusAttention : Theme.textTertiary
+    }
+}
+
+extension PRTab {
+    var title: String {
+        switch self {
+        case .mine: "Mine"
+        case .review: "Need my review"
+        }
+    }
+
+    var emptyTitle: String {
+        switch self {
+        case .mine: "No open pull requests"
+        case .review: "No reviews waiting"
+        }
+    }
+
+    var emptySubtitle: String {
+        switch self {
+        case .mine: "Yours and watched repos land here."
+        case .review: "Pull requests that request your review land here."
         }
     }
 }
@@ -168,15 +238,6 @@ struct PullRequestRow: View {
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize()
-            if pr.role == .reviewRequested {
-                Text("Review")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Theme.statusAttention)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Capsule().fill(Theme.statusAttentionFill))
-                    .fixedSize()
-            }
         }
     }
 
