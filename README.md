@@ -34,6 +34,8 @@ black and quiet when nothing needs you.
 Collapsed, ShibaNotch is the notch. Two small wings grow out of it only while something is going
 on: the left one shows the session that most needs you, the right one how many share that state.
 Hover the notch, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd>, to open the panel.
+On a display without a notch, a small pill in the middle of the menu bar shows the same avatar
+and count, and the panel opens from it.
 
 ## It comes to you
 
@@ -123,7 +125,7 @@ lily draw as a halftone. Reduce Motion keeps every avatar still.
 
 ## Requirements
 
-- A Mac with a notch, on macOS 26 or later
+- Any Mac on macOS 26 or later (displays without a notch get a pill in the menu bar)
 - Swift 6.2 (Xcode 26) to build
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) with the ShibaNotch hooks installed
 - [`gh`](https://cli.github.com), logged in, for the PRs tab
