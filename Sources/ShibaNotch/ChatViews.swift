@@ -115,7 +115,10 @@ struct ChatField: View {
 
     private var attachments: [ChatAttachment] { model.chatAttachments(for: chatID) }
 
-    private var isBlank: Bool { ChatDraft(text: text, attachments: attachments).isEmpty }
+    private var canSend: Bool {
+        !ChatDraft(text: text, attachments: attachments).isEmpty
+            && !model.chatImports.contains(chatID)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -154,7 +157,7 @@ struct ChatField: View {
                 .font(.system(size: 12))
                 .lineLimit(1...5)
                 .focused($focused)
-                .onSubmit(onSend)
+                .onSubmit { if canSend { onSend() } }
                 .padding(.vertical, 3)
                 // A hover-opened panel cannot take typing; pin it like the hot key does.
                 .simultaneousGesture(
@@ -164,7 +167,7 @@ struct ChatField: View {
                     })
             Button(sendTitle, action: onSend)
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                .disabled(isBlank)
+                .disabled(!canSend)
         }
     }
 }

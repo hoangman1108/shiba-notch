@@ -74,7 +74,7 @@ public enum ChatStreamParser {
         case "rate_limit": .rateLimited(.claude)
         case "model_not_found": .modelUnavailable(model ?? "this model")
         // A file the API refused; the CLI answers anyway and leaves `is_error` false.
-        case "invalid_request": .fileRejected(.claude)
+        case "invalid_request": .fileRejected(.claude, detail: text)
         default: .other(text)
         }
     }

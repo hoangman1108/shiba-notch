@@ -84,10 +84,15 @@ public final class ChatRunner {
         let loaded = configuration.store.loadAll()
         chats = loaded.chats
         unreadableFiles = loaded.unreadable
-        // An unreadable chat file may still refer to files, so nothing is pruned then.
-        if unreadableFiles.isEmpty {
-            attachmentStore.prune(keeping: Set(chats.flatMap(Self.storedNames)))
-        }
+    }
+
+    /// Removes attachment files no chat refers to. Only the app's own launch calls this, after
+    /// other copies have quit: a second runner (a screenshot run) would otherwise delete the
+    /// files of a draft in the running app. An unreadable chat file may still refer to files,
+    /// so nothing is pruned then.
+    public func pruneAttachments() {
+        guard unreadableFiles.isEmpty else { return }
+        attachmentStore.prune(keeping: Set(chats.flatMap(Self.storedNames)))
     }
 
     private static func storedNames(_ chat: Chat) -> [String] {
@@ -315,10 +320,19 @@ public final class ChatRunner {
         case .message(let text):
             activities[id]?.appendMessage(text)
         case .failure(let failure):
-            if activities[id]?.failure == nil { activities[id]?.failure = failure }
+            if activities[id]?.failure == nil { activities[id]?.failure = explained(failure, id) }
         case .warning(let failure):
             if activities[id]?.warning == nil { activities[id]?.warning = failure }
         }
+    }
+
+    /// A refused request only means a refused file when the chat has files; otherwise the
+    /// API's own words (such as "Prompt is too long") say more.
+    private func explained(_ failure: ChatFailure, _ id: UUID) -> ChatFailure {
+        guard case .fileRejected(_, let detail) = failure,
+            chat(id)?.messages.contains(where: { $0.attachments?.isEmpty == false }) != true
+        else { return failure }
+        return .other(detail)
     }
 
     private func fail(_ id: UUID, _ failure: ChatFailure) {

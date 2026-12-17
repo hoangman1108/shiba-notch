@@ -81,6 +81,9 @@ final class AppModel {
     @ObservationIgnored var appBeforePicker: NSRunningApplication?
     /// Bumped when the field should take typing again, such as after the picker closes.
     var chatFieldFocusRequest = 0
+    /// Drafts (`nil` is the new-chat card) whose picked files are still being copied in; Send
+    /// waits for them so a message never leaves without a file the user just picked.
+    var chatImports: Set<UUID?> = []
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?

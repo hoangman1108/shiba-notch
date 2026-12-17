@@ -132,6 +132,8 @@ extension AppModel {
     /// message under the per-message total; each file that can't be attached gets a line.
     func importChatAttachments(_ urls: [URL], for id: UUID?) async {
         guard !urls.isEmpty else { return }
+        chatImports.insert(id)
+        defer { chatImports.remove(id) }
         let store = chat.attachmentStore
         let results = await Task.detached(priority: .userInitiated) {
             urls.map { url in Result { try store.importFile(url) } }

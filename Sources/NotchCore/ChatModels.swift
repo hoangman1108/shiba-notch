@@ -125,7 +125,7 @@ public enum ChatFailure: Error, Equatable, Sendable {
     case attachment(ChatAttachmentError)
     /// The CLI couldn't process a file in the conversation (this message or an earlier one,
     /// since each turn resends the history) and answered without it.
-    case fileRejected(ChatAgent)
+    case fileRejected(ChatAgent, detail: String)
     case other(String)
 
     public var message: String {
@@ -144,7 +144,7 @@ public enum ChatFailure: Error, Equatable, Sendable {
             "The CLI lost this conversation. Start a new chat."
         case .attachment(let error):
             error.message
-        case .fileRejected(let agent):
+        case .fileRejected(let agent, _):
             "\(agent.displayName) couldn't read a file in this chat, so the answer may have "
                 + "ignored it. Check that the file opens on this Mac, or start a new chat "
                 + "without it."

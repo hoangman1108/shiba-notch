@@ -69,6 +69,7 @@ public struct ChatAttachmentStore: Sendable {
     public static let textLimit = 256 * 1024
     /// One stdin line carries every file of a message as base64; the spike sent 16 MB lines.
     public static let messageLimit = 20 * 1024 * 1024
+    static let largestLimit = max(imageLimit, pdfLimit, textLimit)
 
     /// Formats both CLIs take as they are; anything else decodable is converted to PNG first.
     private static let passThroughImages: Set<String> = [
@@ -80,14 +81,20 @@ public struct ChatAttachmentStore: Sendable {
         self.directory = directory
     }
 
+    /// Only the last path component: a name read back from a chat file never leaves the folder.
     public func url(for attachment: ChatAttachment) -> URL {
-        directory.appendingPathComponent(attachment.storedName)
+        directory.appendingPathComponent((attachment.storedName as NSString).lastPathComponent)
     }
 
     /// Checks the file's bytes, then copies it in. Images that neither CLI accepts as they are
     /// (HEIC, TIFF, BMP) are converted to PNG.
     public func importFile(_ source: URL) throws -> ChatAttachment {
         let name = source.lastPathComponent
+        // Checked before reading, so a huge file is never loaded only to be refused.
+        let size = (try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= Self.largestLimit else {
+            throw ChatAttachmentError.tooLarge(name, limit: Self.largestLimit)
+        }
         guard let data = try? Data(contentsOf: source) else {
             throw ChatAttachmentError.unreadable(name)
         }
@@ -111,8 +118,11 @@ public struct ChatAttachmentStore: Sendable {
         }
         guard agent == .codex else { return nil }
         for attachment in attachments where attachment.kind == .pdf {
-            if Self.pdfText(at: url(for: attachment)).isEmpty {
-                return .pdfHasNoText(attachment.name)
+            let text = Self.pdfText(at: url(for: attachment))
+            if text.isEmpty { return .pdfHasNoText(attachment.name) }
+            // Codex gets the text inlined in the prompt, so it counts like a text file.
+            if text.utf8.count > Self.textLimit {
+                return .tooLarge(attachment.name, limit: Self.textLimit)
             }
         }
         return nil
@@ -151,11 +161,12 @@ public struct ChatAttachmentStore: Sendable {
             return (.pdf, "pdf", data)
         }
         // NUL bytes are valid UTF-8, so they alone mark a binary file that happens to decode.
-        guard !data.contains(0), String(data: data, encoding: .utf8) != nil else {
-            throw ChatAttachmentError.unsupported(name)
-        }
+        guard !data.contains(0) else { throw ChatAttachmentError.unsupported(name) }
         guard data.count <= textLimit else {
             throw ChatAttachmentError.tooLarge(name, limit: textLimit)
+        }
+        guard String(data: data, encoding: .utf8) != nil else {
+            throw ChatAttachmentError.unsupported(name)
         }
         return (.text, "txt", data)
     }
@@ -167,7 +178,7 @@ public struct ChatAttachmentStore: Sendable {
             let type = CGImageSourceGetType(source) as String?,
             let utType = UTType(type), utType.conforms(to: .image),
             CGImageSourceGetCount(source) > 0,
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
         else { return nil }
         guard data.count <= imageLimit else {
             throw ChatAttachmentError.tooLarge(name, limit: imageLimit)
@@ -175,8 +186,28 @@ public struct ChatAttachmentStore: Sendable {
         if passThroughImages.contains(type) {
             return (.image, utType.preferredFilenameExtension ?? "png", data)
         }
+        let png = try uprightPNG(from: source, name: name)
+        // A converted photo can be several times its HEIC size.
+        guard png.count <= imageLimit else {
+            throw ChatAttachmentError.tooLarge(name, limit: imageLimit)
+        }
+        return (.image, "png", png)
+    }
+
+    /// Full size, with the EXIF orientation baked in: PNG keeps no orientation, so a portrait
+    /// phone photo would otherwise reach the model sideways.
+    private static func uprightPNG(from source: CGImageSource, name: String) throws -> Data {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? 0
+        let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? 0
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(width, height, 1),
+        ]
         let png = NSMutableData()
         guard
+            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
             let destination = CGImageDestinationCreateWithData(
                 png, UTType.png.identifier as CFString, 1, nil)
         else { throw ChatAttachmentError.unreadable(name) }
@@ -184,7 +215,7 @@ public struct ChatAttachmentStore: Sendable {
         guard CGImageDestinationFinalize(destination) else {
             throw ChatAttachmentError.unreadable(name)
         }
-        return (.image, "png", png as Data)
+        return png as Data
     }
 }
 

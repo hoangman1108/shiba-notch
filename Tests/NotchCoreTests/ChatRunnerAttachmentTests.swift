@@ -111,14 +111,51 @@ import Testing
     @Test func aRejectedFileFailsTheAnswerButKeepsItsText() async throws {
         let fake = try ChatFakeCLI()
         defer { fake.remove() }
+        let files = try AttachmentFixtures()
+        defer { files.remove() }
+        let (runner, _) = fake.runner()
+        let note = try runner.attachmentStore.importFile(
+            try files.write(Data("x".utf8), named: "note.txt"))
+        let id = try #require(
+            runner.startChat(agent: .claude, model: nil, text: "rejectfile", attachments: [note]))
+        try await waitUntilIdle(runner, id)
+
+        let answer = try #require(runner.chat(id)?.messages.last)
+        #expect(answer.status == .failed)
+        #expect(answer.errorMessage == ChatFailure.fileRejected(.claude, detail: "").message)
+        #expect(answer.text == "I don't see a file.")
+    }
+
+    @Test func aRefusedRequestWithNoFilesShowsTheAPIsOwnWords() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
         let (runner, _) = fake.runner()
         let id = try #require(runner.startChat(agent: .claude, model: nil, text: "rejectfile"))
         try await waitUntilIdle(runner, id)
 
         let answer = try #require(runner.chat(id)?.messages.last)
-        #expect(answer.status == .failed)
-        #expect(answer.errorMessage == ChatFailure.fileRejected(.claude).message)
-        #expect(answer.text == "I don't see a file.")
+        #expect(
+            answer.errorMessage
+                == ChatFailure.other(
+                    "API Error: a document in the conversation could not be processed and was "
+                        + "removed."
+                ).message)
+    }
+
+    @Test func onlyAnExplicitPruneRemovesUnreferencedFiles() throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let (first, _) = fake.runner()
+        let draft = try first.attachmentStore.importFile(
+            try AttachmentFixtures().write(Data("draft".utf8), named: "draft.txt"))
+        let path = first.attachmentStore.url(for: draft).path
+
+        // A second runner on the same folder, like a screenshot run beside the real app.
+        let (second, _) = fake.runner()
+        #expect(FileManager.default.fileExists(atPath: path))
+
+        second.pruneAttachments()
+        #expect(!FileManager.default.fileExists(atPath: path))
     }
 
     @Test func codexWithAScannedPDFFailsBeforeLaunching() async throws {
@@ -160,6 +197,7 @@ import Testing
 
         runner.delete(gone)
         let (reloaded, _) = fake.runner()
+        reloaded.pruneAttachments()
 
         let exists = {
             FileManager.default.fileExists(atPath: reloaded.attachmentStore.url(for: $0).path)

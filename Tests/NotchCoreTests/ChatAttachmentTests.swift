@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Testing
 import UniformTypeIdentifiers
 
@@ -102,6 +103,47 @@ import UniformTypeIdentifiers
         #expect(
             store.problem(with: [huge, typed], agent: .claude)
                 == .messageTooLarge(limit: ChatAttachmentStore.messageLimit))
+    }
+
+    @Test func aConvertedPhotoIsStoredUpright() throws {
+        let files = try AttachmentFixtures()
+        defer { files.remove() }
+        let store = ChatAttachmentStore(directory: files.folder.appendingPathComponent("store"))
+        // 8x4 pixels with EXIF orientation 6 (rotate 90° clockwise): upright it is 4x8.
+        let tiff = try files.image(
+            .tiff, named: "portrait.tiff", width: 8, height: 4, orientation: 6)
+
+        let stored = try store.importFile(tiff)
+
+        let source = try #require(CGImageSourceCreateWithURL(store.url(for: stored) as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(stored.kind == .image)
+        #expect(image.width == 4)
+        #expect(image.height == 8)
+    }
+
+    @Test func aFileOverEveryLimitIsRefusedBeforeItIsRead() throws {
+        let files = try AttachmentFixtures()
+        defer { files.remove() }
+        let store = ChatAttachmentStore(directory: files.folder.appendingPathComponent("store"))
+        let huge = files.folder.appendingPathComponent("huge.pdf")
+        // Sparse: the size is 2 GB but nothing is written, so a read would be slow and wasteful.
+        FileManager.default.createFile(atPath: huge.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: huge)
+        try handle.truncate(atOffset: 2 * 1024 * 1024 * 1024)
+        try handle.close()
+
+        #expect(throws: ChatAttachmentError.tooLarge("huge.pdf", limit: 15 * 1024 * 1024)) {
+            try store.importFile(huge)
+        }
+    }
+
+    @Test func aStoredNameNeverLeavesTheAttachmentsFolder() {
+        let store = ChatAttachmentStore(directory: URL(fileURLWithPath: "/tmp/store"))
+        let sneaky = ChatAttachment(
+            kind: .text, name: "x", storedName: "../../etc/hosts", byteCount: 1)
+
+        #expect(store.url(for: sneaky).path == "/tmp/store/hosts")
     }
 
     @Test func pruneKeepsOnlyFilesAChatRefersTo() throws {
@@ -277,6 +319,13 @@ import UniformTypeIdentifiers
             + #"approach if you still need it."}]}}"#
         #expect(
             ChatStreamParser.parse(line, agent: .claude, model: nil)
-                == [.failure(.fileRejected(.claude))])
+                == [
+                    .failure(
+                        .fileRejected(
+                            .claude,
+                            detail: "API Error: a document in the conversation could not be "
+                                + "processed and was removed. Re-read the file with a different "
+                                + "approach if you still need it."))
+                ])
     }
 }
