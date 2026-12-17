@@ -1,0 +1,72 @@
+import NotchCore
+import SwiftUI
+
+/// Draws a pixel sprite one rect per pixel, at the largest whole number of device pixels per
+/// art pixel that fits, so edges stay hard. Shows frame 0 unless animating, and always under
+/// Reduce Motion.
+struct PixelSpriteView: View {
+    let sprite: PixelSprite
+    let isAnimating: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
+
+    private var plays: Bool { isAnimating && !reduceMotion && sprite.frames.count > 1 }
+
+    var body: some View {
+        // .periodic has no `paused` flag, so a still sprite drops the TimelineView entirely
+        // and schedules no redraws.
+        if plays {
+            TimelineView(.periodic(from: .now, by: 1 / sprite.fps)) { context in
+                frameCanvas(sprite.frameIndex(at: context.date.timeIntervalSinceReferenceDate))
+            }
+        } else {
+            frameCanvas(0)
+        }
+    }
+
+    private func frameCanvas(_ index: Int) -> some View {
+        Canvas { context, size in
+            draw(sprite.frames[index], in: &context, size: size)
+        }
+    }
+
+    private func draw(_ frame: [String], in context: inout GraphicsContext, size: CGSize) {
+        let side = min(size.width, size.height)
+        let wholeScale = (side * displayScale / CGFloat(sprite.size)).rounded(.down)
+        let pixel = max(1, wholeScale) / displayScale
+        let artSide = pixel * CGFloat(sprite.size)
+        let originX = snapped((size.width - artSide) / 2)
+        let originY = snapped((size.height - artSide) / 2)
+        var paths: [Character: Path] = [:]
+        for (y, row) in frame.enumerated() {
+            for (x, key) in row.enumerated() where key != PixelSprite.transparent {
+                let rect = CGRect(
+                    x: originX + CGFloat(x) * pixel,
+                    y: originY + CGFloat(y) * pixel,
+                    width: pixel,
+                    height: pixel
+                )
+                paths[key, default: Path()].addRect(rect)
+            }
+        }
+        for (key, path) in paths {
+            guard let color = sprite.palette[key] else { continue }
+            context.fill(path, with: .color(Color(pixel: color)))
+        }
+    }
+
+    private func snapped(_ value: CGFloat) -> CGFloat {
+        (value * displayScale).rounded(.down) / displayScale
+    }
+}
+
+extension Color {
+    init(pixel: PixelColor) {
+        self.init(
+            .sRGB,
+            red: Double(pixel.red) / 255,
+            green: Double(pixel.green) / 255,
+            blue: Double(pixel.blue) / 255
+        )
+    }
+}
