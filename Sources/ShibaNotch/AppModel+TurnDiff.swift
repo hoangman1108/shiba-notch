@@ -11,6 +11,8 @@ struct TurnChanges: Equatable {
 
 private struct FinishedTurn {
     let id = UUID()
+    /// `AgentSession.turn`, which the Stop's completion carries too.
+    let turn: Int
     let prompt: String?
     let at: Date
 }
@@ -41,7 +43,9 @@ extension AppModel {
             await turnDiffs.promptSubmitted(sessionId: event.sessionId, cwd: event.cwd)
         case "Stop":
             // Read now: the next prompt can land while git still runs.
-            let turn = FinishedTurn(prompt: turnPrompts[event.sessionId], at: Date())
+            let turn = FinishedTurn(
+                turn: sessions.first { $0.id == event.sessionId }?.turn ?? 0,
+                prompt: turnPrompts[event.sessionId], at: Date())
             readingTurnDiffs[event.sessionId] = turn.id
             Task { await finishTurnDiff(sessionId: event.sessionId, turn: turn) }
         case "SessionEnd":
@@ -101,7 +105,10 @@ extension AppModel {
             // The tracker drops the previous diff on Stop and keeps none after a SessionEnd
             // mid-diff, so the view mirrors what it stored: a stored diff can show patches.
             let stored = await turnDiffs.latestDiff(for: sessionId)
-            if let diff { completions.attach(diff.summary, sessionId: sessionId) }
+            // An overtaken Stop of the same turn holds fewer edits than the one that ran after.
+            if let diff, isLatest {
+                completions.attach(diff.summary, sessionId: sessionId, turn: turn.turn)
+            }
             guard isLatest, isLive(sessionId) else { return }
             turnDiffErrors[sessionId] = nil
             if stored != turnChanges[sessionId]?.diff {

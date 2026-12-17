@@ -21,6 +21,9 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     public var activityAt: Date?
     /// Set by UserPromptSubmit and cleared by Stop, so a turn's length is known when it ends.
     public var turnStartedAt: Date?
+    /// Counts prompts and is kept through Stop, so every Stop of one prompt (a blocking Stop
+    /// hook makes several) names the same turn.
+    public var turn: Int
     public var focus: FocusTarget
     public var transcriptPath: String?
     public var title: SessionTitle?
@@ -44,6 +47,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         activity: String? = nil,
         activityAt: Date? = nil,
         turnStartedAt: Date? = nil,
+        turn: Int = 0,
         focus: FocusTarget = FocusTarget(),
         transcriptPath: String? = nil,
         title: SessionTitle? = nil
@@ -57,6 +61,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         self.activity = activity
         self.activityAt = activityAt
         self.turnStartedAt = turnStartedAt
+        self.turn = turn
         self.focus = focus
         self.transcriptPath = transcriptPath
         self.title = title

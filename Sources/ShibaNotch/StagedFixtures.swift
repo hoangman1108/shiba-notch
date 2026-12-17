@@ -128,7 +128,7 @@ enum StagedFixtures {
 
     private static func webappDone(now: Date) -> Completion {
         Completion(
-            sessionId: "webapp", project: "webapp",
+            sessionId: "webapp", turn: 1, project: "webapp",
             summary: "Dark mode is in. All 214 tests pass.", duration: 312, finishedAt: now,
             focus: FocusTarget(),
             turnDiff: TurnDiffSummary(filesChanged: 6, insertions: 184, deletions: 22))
@@ -136,7 +136,7 @@ enum StagedFixtures {
 
     private static func docsDone(now: Date) -> Completion {
         Completion(
-            sessionId: "docs", project: "docs",
+            sessionId: "docs", turn: 1, project: "docs",
             summary: "Rewrote the install guide and fixed 3 broken links.", duration: 148,
             finishedAt: now.addingTimeInterval(-180), focus: FocusTarget(),
             turnDiff: TurnDiffSummary(filesChanged: 2, insertions: 61, deletions: 40))

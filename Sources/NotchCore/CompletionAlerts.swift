@@ -4,6 +4,8 @@ import Foundation
 public struct Completion: Identifiable, Equatable, Sendable {
     public var id: String { sessionId }
     public let sessionId: String
+    /// `AgentSession.turn` at Stop; a turn diff attaches only to its own turn's completion.
+    public let turn: Int
     public let project: String
     public let summary: String?
     public let duration: TimeInterval
@@ -15,6 +17,7 @@ public struct Completion: Identifiable, Equatable, Sendable {
 
     public init(
         sessionId: String,
+        turn: Int,
         project: String,
         summary: String?,
         duration: TimeInterval,
@@ -23,6 +26,7 @@ public struct Completion: Identifiable, Equatable, Sendable {
         turnDiff: TurnDiffSummary? = nil
     ) {
         self.sessionId = sessionId
+        self.turn = turn
         self.project = project
         self.summary = summary
         self.duration = duration
@@ -52,6 +56,7 @@ public enum CompletionDetector {
         let focus = event.focus.map { session.focus.merged(with: $0) } ?? session.focus
         return Completion(
             sessionId: event.sessionId,
+            turn: session.turn,
             project: URL(fileURLWithPath: event.cwd).lastPathComponent,
             summary: CompletionSummary.make(from: event.lastAssistantMessage),
             duration: duration,
@@ -97,9 +102,13 @@ public struct CompletionQueue: Equatable, Sendable {
 
     /// Fills in the turn diff of a queued completion; returns whether one was waiting for it.
     /// An empty diff is kept too, so the banner can tell "no changes" from "not known yet".
+    /// A slow diff of an earlier turn finds no match once the next turn's completion replaced
+    /// it; a later Stop of the same turn replaces the diff with the fuller one.
     @discardableResult
-    public mutating func attach(_ diff: TurnDiffSummary, sessionId: String) -> Bool {
-        guard let index = entries.lastIndex(where: { $0.sessionId == sessionId }) else {
+    public mutating func attach(_ diff: TurnDiffSummary, sessionId: String, turn: Int) -> Bool {
+        guard let index = entries.lastIndex(where: {
+            $0.sessionId == sessionId && $0.turn == turn
+        }) else {
             return false
         }
         entries[index].turnDiff = diff
