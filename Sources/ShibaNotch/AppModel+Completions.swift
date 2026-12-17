@@ -13,12 +13,17 @@ extension AppModel {
         let added = completions.add(
             completion,
             now: now,
-            approvalPending: !approvals.isEmpty,
+            approvalPending: !approvals.isEmpty || isAwaitingApproval,
             panelExpanded: isPanelExpanded()
         )
         guard added else { return }
         scheduleCompletionExpiry()
         if alertsEnabled { onNewBanner?() }
+    }
+
+    /// `approvals` trails the broker by one stream step; a session's phase covers that gap.
+    private var isAwaitingApproval: Bool {
+        sessions.contains { $0.phase == .waitingForApproval }
     }
 
     /// Open works from the copied focus target, so it still works after SessionEnd.

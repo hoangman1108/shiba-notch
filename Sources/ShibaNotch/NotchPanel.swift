@@ -221,6 +221,8 @@ final class NotchPanelController {
         } else {
             collapse()
             panel.orderOut(nil)
+            // pointerMoved skips a hidden panel, so a hover hold would never be released.
+            model.setBannerHovered(false)
         }
     }
 
