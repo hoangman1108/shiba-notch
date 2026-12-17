@@ -114,7 +114,8 @@ final class SpriteLayerView: NSView {
     }
 }
 
-/// Rendered frames, kept for the app's life: a handful of small sprites in at most two styles.
+/// Rendered frames, kept for the app's life. The sprite list is fixed, so this stops growing; the
+/// empty-state horse is the largest at about 7 MB on a 2x display.
 @MainActor
 private enum SpriteFrameCache {
     private struct Key: Hashable {

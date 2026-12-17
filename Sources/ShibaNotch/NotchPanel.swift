@@ -276,19 +276,24 @@ final class NotchPanelController {
             return event
         }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        let globalClick = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
-            MainActor.assumeIsolated { self?.clicked() }
+        let globalClick = NSEvent.addGlobalMonitorForEvents(matching: clicks) {
+            [weak self] event in
+            MainActor.assumeIsolated { self?.clicked(event) }
         }
         let localClick = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
-            MainActor.assumeIsolated { self?.clicked() }
+            MainActor.assumeIsolated { self?.clicked(event) }
             return event
         }
         eventMonitors = [global, local, globalClick, localClick].compactMap { $0 }
     }
 
     /// A pinned panel ignores the pointer leaving, so a click elsewhere is what dismisses it.
-    private func clicked() {
-        guard expansion == .hotKey, !isPointerInside else { return }
+    private func clicked(_ event: NSEvent) {
+        guard expansion == .hotKey else { return }
+        // Where the click landed: the pointer may have moved on by the time this runs.
+        let location = event.window?.convertPoint(toScreen: event.locationInWindow)
+            ?? event.locationInWindow
+        if let rect = visibleRect(), Self.contains(rect, location) { return }
         collapse()
     }
 
@@ -412,9 +417,10 @@ final class NotchPanelController {
     }
 
     /// A Cleaner confirmation or a reply being typed must survive the pointer leaving and take
-    /// typing, which is what the hot-key expansion already does.
+    /// typing, which is what the hot-key expansion already does. A Cleaner request can finish
+    /// after the panel closed; its card then waits for the next open instead of taking focus.
     private func pinForConfirmation() {
-        guard expansion != .hotKey else { return }
+        guard layout.isExpanded, expansion != .hotKey else { return }
         expand(.hotKey)
     }
 

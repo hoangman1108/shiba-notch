@@ -98,6 +98,11 @@ struct CleanerConfirmationCard: View {
                 .font(.system(size: 11).monospaced())
                 .focused($nameFocused)
                 .onAppear { nameFocused = true }
+                // A hover-opened panel cannot take typing; pin it like the hot key does.
+                .simultaneousGesture(TapGesture().onEnded {
+                    model.onPin?()
+                    nameFocused = true
+                })
         }
     }
 
