@@ -55,7 +55,7 @@ private struct SessionPRButton: View {
         } label: {
             HStack(spacing: 4) {
                 Circle().fill(ciColor).frame(width: 6, height: 6)
-                Text("#\(pr.number)").monospacedDigit()
+                Text(verbatim: "#\(pr.number)").monospacedDigit()
                 if pr.state != .open {
                     Text(pr.state.rawValue).foregroundStyle(Theme.textSecondary)
                 }
