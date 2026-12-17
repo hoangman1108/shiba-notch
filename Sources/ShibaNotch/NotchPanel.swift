@@ -6,7 +6,7 @@ final class NotchPanel: NSPanel {
 
     init() {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 200, height: 32),
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -19,6 +19,10 @@ final class NotchPanel: NSPanel {
         hasShadow = false
         isMovable = false
         isReleasedWhenClosed = false
+        appearance = NSAppearance(named: .darkAqua)
+        // The window is always expanded-size; only the visible shape may take the mouse.
+        ignoresMouseEvents = true
+        acceptsMouseMovedEvents = true
     }
 
     override var canBecomeKey: Bool { allowsKey }
@@ -26,8 +30,24 @@ final class NotchPanel: NSPanel {
 }
 
 /// Clicks on a non-key panel must act on the first click instead of only focusing it.
+/// The tracking area makes the app receive mouse-moved events while the pointer is over the
+/// panel, where the global monitor (other apps only) cannot see them.
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    private var pointerArea: NSTrackingArea?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard pointerArea == nil else { return }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self
+        )
+        addTrackingArea(area)
+        pointerArea = area
+    }
 }
 
 struct NotchGeometry: Equatable {
@@ -64,18 +84,25 @@ struct NotchGeometry: Equatable {
         screen.auxiliaryTopLeftArea != nil && screen.auxiliaryTopRightArea != nil
     }
 
+    var expandedWidth: CGFloat {
+        max(Self.expandedSize.width, notchSize.width + 2 * Self.wingWidth)
+    }
+
+    var maxExpandedHeight: CGFloat {
+        max(Self.expandedSize.height, notchSize.height)
+    }
+
     /// Dots go on wings beside the notch: pixels under the camera housing are not visible.
-    func collapsedFrame(showWings: Bool) -> NSRect {
-        let width = notchSize.width + (showWings ? 2 * Self.wingWidth : 0)
-        return frame(width: width, height: notchSize.height)
+    func collapsedWidth(showWings: Bool) -> CGFloat {
+        notchSize.width + (showWings ? 2 * Self.wingWidth : 0)
     }
 
-    func expandedFrame() -> NSRect {
-        let width = max(Self.expandedSize.width, notchSize.width + 2 * Self.wingWidth)
-        return frame(width: width, height: max(Self.expandedSize.height, notchSize.height))
+    /// The panel's one fixed frame; expand and collapse happen inside it in SwiftUI.
+    func panelFrame() -> NSRect {
+        visibleRect(width: expandedWidth, height: maxExpandedHeight)
     }
 
-    private func frame(width: CGFloat, height: CGFloat) -> NSRect {
+    func visibleRect(width: CGFloat, height: CGFloat) -> NSRect {
         NSRect(x: notchCenterX - width / 2, y: screenTop - height, width: width, height: height)
     }
 }
@@ -85,6 +112,10 @@ struct NotchGeometry: Equatable {
 final class NotchLayout {
     var isExpanded = false
     var notchSize = NotchGeometry.fallbackNotch
+    var expandedWidth = NotchGeometry.expandedSize.width
+    var maxExpandedHeight = NotchGeometry.expandedSize.height
+    /// Measured by the expanded content so the shape hugs it; the hit rect reads the same value.
+    var expandedHeight = NotchGeometry.expandedSize.height
 }
 
 @MainActor
@@ -96,22 +127,33 @@ final class NotchPanelController {
         case approval
     }
 
+    private enum HoverIntent {
+        case expand
+        case collapse
+    }
+
     let panel = NotchPanel()
     let layout = NotchLayout()
     private let model: AppModel
     private var expansion = Expansion.collapsed
     private var geometry: NotchGeometry?
     private var collapseTask: Task<Void, Never>?
+    private var hoverTask: Task<Void, Never>?
+    private var hoverIntent: HoverIntent?
+    /// Set when a non-hover collapse leaves the pointer on the notch; cleared once it leaves.
+    private var hoverSuppressed = false
     private var screenObserver: (any NSObjectProtocol)?
+    private var eventMonitors: [Any] = []
 
     private static let autoCollapseDelay: Duration = .seconds(4)
+    private static let hoverExpandDelay: Duration = .milliseconds(120)
+    private static let hoverCollapseDelay: Duration = .milliseconds(300)
 
     init(model: AppModel) {
         self.model = model
         let root = NotchRootView(
             model: model,
             layout: layout,
-            onHover: { [weak self] inside in self?.hoverChanged(inside) },
             onCollapse: { [weak self] in self?.collapse() }
         )
         let hostingView = FirstMouseHostingView(rootView: root)
@@ -119,7 +161,6 @@ final class NotchPanelController {
         panel.contentView = hostingView
         model.onNewApproval = { [weak self] in self?.approvalArrived() }
         model.onApprovalsCleared = { [weak self] in self?.approvalsCleared() }
-        model.onSessionsChanged = { [weak self] in self?.applyFrame(animated: false) }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -127,6 +168,7 @@ final class NotchPanelController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.reposition() }
         }
+        installPointerMonitors()
         reposition()
         panel.orderFrontRegardless()
     }
@@ -134,6 +176,9 @@ final class NotchPanelController {
     isolated deinit {
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
+        }
+        for monitor in eventMonitors {
+            NSEvent.removeMonitor(monitor)
         }
     }
 
@@ -158,10 +203,102 @@ final class NotchPanelController {
         }
     }
 
-    private func hoverChanged(_ inside: Bool) {
-        if inside, expansion == .collapsed {
+    private func installPointerMonitors() {
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        let global = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pointerMoved() }
+        }
+        let local = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            MainActor.assumeIsolated { self?.pointerMoved() }
+            return event
+        }
+        eventMonitors = [global, local].compactMap { $0 }
+    }
+
+    /// The rect of the shape the user can currently see, in screen coordinates.
+    private func visibleRect() -> NSRect? {
+        guard let geometry else { return nil }
+        if layout.isExpanded {
+            return geometry.visibleRect(width: layout.expandedWidth, height: layout.expandedHeight)
+        }
+        return collapsedRect(geometry)
+    }
+
+    private func collapsedRect(_ geometry: NotchGeometry) -> NSRect {
+        let width = geometry.collapsedWidth(showWings: model.hasActiveSessions)
+        return geometry.visibleRect(width: width, height: geometry.notchSize.height)
+    }
+
+    /// The top screen row reports y == screenTop, which NSRect.contains excludes.
+    private static func contains(_ rect: NSRect, _ point: NSPoint) -> Bool {
+        NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + 1)
+            .contains(point)
+    }
+
+    private func pointerMoved() {
+        guard panel.isVisible, let geometry else { return }
+        let location = NSEvent.mouseLocation
+        updateMouseCapture(at: location)
+        switch expansion {
+        case .collapsed:
+            if Self.contains(collapsedRect(geometry), location) {
+                if !hoverSuppressed { scheduleHover(.expand) }
+            } else {
+                hoverSuppressed = false
+                cancelHover()
+            }
+        case .hover:
+            if let rect = visibleRect(), Self.contains(rect, location) {
+                cancelHover()
+            } else {
+                scheduleHover(.collapse)
+            }
+        case .hotKey, .approval:
+            cancelHover()
+        }
+    }
+
+    private func updateMouseCapture(at location: NSPoint = NSEvent.mouseLocation) {
+        let inside = visibleRect().map { Self.contains($0, location) } ?? false
+        if panel.ignoresMouseEvents == inside {
+            panel.ignoresMouseEvents = !inside
+        }
+    }
+
+    private func scheduleHover(_ intent: HoverIntent) {
+        guard hoverIntent != intent else { return }
+        hoverTask?.cancel()
+        hoverIntent = intent
+        let delay = intent == .expand ? Self.hoverExpandDelay : Self.hoverCollapseDelay
+        hoverTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            self?.fireHover(intent)
+        }
+    }
+
+    private func cancelHover() {
+        hoverTask?.cancel()
+        hoverTask = nil
+        hoverIntent = nil
+    }
+
+    private func fireHover(_ intent: HoverIntent) {
+        hoverTask = nil
+        hoverIntent = nil
+        guard let geometry else { return }
+        let location = NSEvent.mouseLocation
+        switch intent {
+        case .expand:
+            guard expansion == .collapsed,
+                  Self.contains(collapsedRect(geometry), location) else { return }
             expand(.hover)
-        } else if !inside, expansion == .hover {
+        case .collapse:
+            guard expansion == .hover else { return }
+            if let rect = visibleRect(), Self.contains(rect, location) { return }
             collapse()
         }
     }
@@ -185,22 +322,33 @@ final class NotchPanelController {
             } catch {
                 return
             }
-            guard let self, expansion == .approval, model.approvals.isEmpty else { return }
+            self?.autoCollapse()
+        }
+    }
+
+    /// A pointer resting on the panel keeps it open; it then closes like a hover expansion.
+    private func autoCollapse() {
+        guard expansion == .approval, model.approvals.isEmpty else { return }
+        if let rect = visibleRect(), Self.contains(rect, NSEvent.mouseLocation) {
+            expansion = .hover
+        } else {
             collapse()
         }
     }
 
     private func expand(_ reason: Expansion) {
+        cancelHover()
         expansion = reason
         panel.allowsKey = reason == .hotKey
         layout.isExpanded = true
-        applyFrame(animated: true)
         if reason == .hotKey {
             panel.makeKeyAndOrderFront(nil)
         }
+        updateMouseCapture()
     }
 
     private func collapse() {
+        cancelHover()
         collapseTask?.cancel()
         collapseTask = nil
         expansion = .collapsed
@@ -211,29 +359,20 @@ final class NotchPanelController {
             panel.orderFrontRegardless()
         }
         layout.isExpanded = false
-        applyFrame(animated: true)
+        // A pointer left on the notch must not re-open it until it leaves and comes back.
+        hoverSuppressed = geometry.map {
+            Self.contains(collapsedRect($0), NSEvent.mouseLocation)
+        } ?? false
+        updateMouseCapture()
     }
 
     private func reposition() {
         geometry = NotchGeometry.current()
-        if let geometry { layout.notchSize = geometry.notchSize }
-        applyFrame(animated: false)
-    }
-
-    private func applyFrame(animated: Bool) {
         guard let geometry else { return }
-        let target = layout.isExpanded
-            ? geometry.expandedFrame()
-            : geometry.collapsedFrame(showWings: !model.sessions.isEmpty)
-        guard target != panel.frame else { return }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        guard animated, !reduceMotion else {
-            panel.setFrame(target, display: true)
-            return
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.18
-            panel.animator().setFrame(target, display: true)
-        }
+        layout.notchSize = geometry.notchSize
+        layout.expandedWidth = geometry.expandedWidth
+        layout.maxExpandedHeight = geometry.maxExpandedHeight
+        panel.setFrame(geometry.panelFrame(), display: true)
+        updateMouseCapture()
     }
 }

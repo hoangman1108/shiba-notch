@@ -15,7 +15,6 @@ final class AppModel {
 
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?
-    @ObservationIgnored var onSessionsChanged: (() -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
@@ -28,10 +27,26 @@ final class AppModel {
     private static let maxIdle: TimeInterval = 30 * 60
     private static let minimumPRRefreshSeconds = 30
 
+    /// Sessions that need the user come first; the id tiebreak keeps rows from reshuffling
+    /// on every hook event.
     var sessions: [AgentSession] {
         sessionsByID.values
             .filter { $0.phase != .ended }
-            .sorted { $0.lastEventAt > $1.lastEventAt }
+            .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
+    }
+
+    var hasActiveSessions: Bool {
+        sessionsByID.values.contains { $0.phase != .ended }
+    }
+
+    private static func rank(_ phase: AgentPhase) -> Int {
+        switch phase {
+        case .waitingForApproval: 0
+        case .needsInput: 1
+        case .working: 2
+        case .idle: 3
+        case .ended: 4
+        }
     }
 
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
@@ -64,7 +79,23 @@ final class AppModel {
 
     func decide(id: UUID, decision: ApprovalDecision) {
         guard let broker else { return }
+        if decision != .passthrough, let approval = approvals.first(where: { $0.id == id }) {
+            markAnswered(approval)
+        }
         Task { await broker.resolve(id: id, decision: decision) }
+    }
+
+    /// Claude Code sends no hook event between the answer and its next tool call, so without
+    /// this the session would read "Waiting for approval" after the user already answered.
+    /// Claude continues after a deny too, hence .working for both answers.
+    private func markAnswered(_ approval: PendingApproval) {
+        let stillWaiting = approvals.contains {
+            $0.id != approval.id && $0.sessionId == approval.sessionId
+        }
+        guard !stillWaiting, sessionsByID[approval.sessionId]?.phase == .waitingForApproval else {
+            return
+        }
+        sessionsByID[approval.sessionId]?.phase = .working
     }
 
     /// The hook server's approval window is fixed at launch; only PR settings apply live.
@@ -90,7 +121,6 @@ final class AppModel {
 
     private func handle(_ event: HookEvent) {
         SessionReducer.apply(event, to: &sessionsByID, now: Date())
-        onSessionsChanged?()
     }
 
     private func loadConfig() {
@@ -205,7 +235,6 @@ final class AppModel {
 
     private func prune() {
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
-        onSessionsChanged?()
     }
 }
 
