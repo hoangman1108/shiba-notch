@@ -75,7 +75,7 @@ private func context(
 @Suite struct PRLookupTests {
     private static let merged = """
         [{"number":12,"title":"x","url":"https://github.com/o/r/pull/12","state":"MERGED",
-          "isDraft":false,"headRefName":"feat/x",
+          "isDraft":false,"headRefName":"feat/x","headRefOid":"c0ffee",
           "statusCheckRollup":[
             {"__typename":"CheckRun","status":"COMPLETED","conclusion":"SUCCESS"}]}]
         """
@@ -86,11 +86,11 @@ private func context(
         let found = try await lookup.pullRequest(repo: "o/r", branch: "feat/x")
         #expect(found == SessionPR(
             number: 12, url: URL(string: "https://github.com/o/r/pull/12")!, state: .merged,
-            ciState: .passing, unresolvedThreads: nil))
+            ciState: .passing, unresolvedThreads: nil, headRefOid: "c0ffee"))
         let call = runner.calls.withLock { $0.first }
         #expect(call == [
             "/gh", "pr", "list", "-R", "o/r", "--head", "feat/x", "--state", "all", "--limit", "1",
-            "--json", "number,title,url,state,isDraft,headRefName,statusCheckRollup",
+            "--json", "number,title,url,state,isDraft,headRefName,headRefOid,statusCheckRollup",
         ])
     }
 

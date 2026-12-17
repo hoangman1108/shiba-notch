@@ -21,6 +21,10 @@ struct ExpandedNotchView: View {
 
     private var hasApprovals: Bool { !model.approvals.isEmpty }
 
+    private var tabSelection: Binding<PanelTab> {
+        Binding(get: { model.cleaner.tab }, set: { model.cleaner.tab = $0 })
+    }
+
     private var approvalsVisibleHeight: CGFloat {
         hasApprovals ? min(approvalsHeight, Self.maxApprovalsHeight) + Self.separatorHeight : 0
     }
@@ -74,11 +78,17 @@ struct ExpandedNotchView: View {
     private var details: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                banners
-                SessionsSection(sessions: model.sessions, links: model.sessionLinks) {
-                    model.focus(sessionID: $0)
+                PanelTabBar(selection: tabSelection, isLocked: hasApprovals)
+                    .padding(.bottom, -12)
+                if hasApprovals || model.cleaner.tab == .now {
+                    banners
+                    SessionsSection(sessions: model.sessions, links: model.sessionLinks) {
+                        model.focus(sessionID: $0)
+                    }
+                    PullRequestsSection(prs: model.prs)
+                } else {
+                    CleanerSection(model: model.cleaner)
                 }
-                PullRequestsSection(prs: model.prs)
             }
             .padding(.horizontal, Self.horizontalInset)
             .padding(.top, 12)

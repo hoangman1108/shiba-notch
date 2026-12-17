@@ -13,15 +13,19 @@ public struct SessionPR: Codable, Sendable, Equatable {
     public let state: PRState
     public let ciState: CIState
     public let unresolvedThreads: Int?
+    /// The PR's head commit as GitHub has it; set by the on-demand lookup only.
+    public let headRefOid: String?
 
     public init(
-        number: Int, url: URL, state: PRState, ciState: CIState, unresolvedThreads: Int?
+        number: Int, url: URL, state: PRState, ciState: CIState, unresolvedThreads: Int?,
+        headRefOid: String? = nil
     ) {
         self.number = number
         self.url = url
         self.state = state
         self.ciState = ciState
         self.unresolvedThreads = unresolvedThreads
+        self.headRefOid = headRefOid
     }
 
     /// Every PR `PRService.fetch` loads is open.
@@ -74,7 +78,8 @@ public actor PRLookup {
         let fetchedAt: Date
     }
 
-    static let fields = "number,title,url,state,isDraft,headRefName,statusCheckRollup"
+    static let fields =
+        "number,title,url,state,isDraft,headRefName,headRefOid,statusCheckRollup"
     public static let failureBackoff: TimeInterval = 60
 
     private let runner: any CommandRunner
@@ -142,7 +147,8 @@ public actor PRLookup {
         }
         return SessionPR(
             number: item.number, url: item.url, state: item.prState,
-            ciState: PRService.ciState(for: item.statusCheckRollup), unresolvedThreads: nil)
+            ciState: PRService.ciState(for: item.statusCheckRollup), unresolvedThreads: nil,
+            headRefOid: item.headRefOid)
     }
 }
 
@@ -150,6 +156,7 @@ struct LookupItem: Decodable {
     let number: Int
     let url: URL
     let state: String
+    let headRefOid: String?
     let statusCheckRollup: [CheckContext]?
 
     var prState: PRState {
