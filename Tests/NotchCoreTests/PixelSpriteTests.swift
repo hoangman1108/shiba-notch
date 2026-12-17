@@ -56,8 +56,8 @@ struct PixelOutlineTests {
         #expect(outline(["WWW", "WWW", "WWW"]) == ["SSS", "S.S", "SSS"])
     }
 
-    @Test func drawnLinesAndEyesStayAsDotsInsideTheFill() {
-        #expect(outline(["WWWWW", "WKWEW", "WWWWW"]) == ["SSSSS", "SS.SS", "SSSSS"])
+    @Test func drawnLinesBecomeDotsAndEyesStaySolidInsideTheFill() {
+        #expect(outline(["WWWWW", "WKWEW", "WWWWW"]) == ["SSSSS", "SS.ES", "SSSSS"])
     }
 
     @Test func accentsKeepTheirColorAndTransparencyStays() {
@@ -67,7 +67,7 @@ struct PixelOutlineTests {
 
     @Test(arguments: PixelSprite.all)
     func everyOutlineFrameUsesOnlyDotsAccentsAndTransparency(sprite: PixelSprite) {
-        let allowed: Set<Character> = ["S", "Z", "V", "P", PixelSprite.transparent]
+        let allowed: Set<Character> = ["S", "E", "Z", "V", "P", PixelSprite.transparent]
         for index in sprite.frames.indices {
             let frame = sprite.outline(of: index)
             #expect(frame.count == sprite.size)

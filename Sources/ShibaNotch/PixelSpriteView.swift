@@ -56,7 +56,7 @@ struct PixelSpriteView: View {
                     width: pixel,
                     height: pixel
                 )
-                if dots {
+                if dots && key != PixelSprite.solidKey {
                     let dot = rect.insetBy(dx: dotInset, dy: dotInset)
                     paths[key, default: Path()].addEllipse(in: dot)
                 } else {
@@ -65,7 +65,8 @@ struct PixelSpriteView: View {
             }
         }
         for (key, path) in paths {
-            guard let color = sprite.palette[key] else { continue }
+            let colorKey = dots && key == PixelSprite.solidKey ? PixelSprite.dotKey : key
+            guard let color = sprite.palette[colorKey] else { continue }
             context.fill(path, with: .color(Color(pixel: color)))
         }
     }

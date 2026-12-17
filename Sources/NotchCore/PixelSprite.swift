@@ -54,13 +54,16 @@ public enum AvatarStyle: String, Sendable, CaseIterable {
 
 extension PixelSprite {
     /// Keys the art uses as drawn lines. With the silhouette edge they form the dot outline.
-    static let lineKeys: Set<Character> = ["K", "G", "r", "E"]
+    static let lineKeys: Set<Character> = ["K", "G", "r"]
     /// Keys that keep their color in the dot style: the z, the ?, the water and the pink blush.
     static let accentKeys: Set<Character> = ["Z", "V", "P"]
-    static let dotKey: Character = "S"
+    public static let dotKey: Character = "S"
+    /// Eyes and noses: inked as solid blocks in the dot color, so a nose reads heavier than the
+    /// outline the way it does in a line-drawn face.
+    public static let solidKey: Character = "E"
 
     /// Frame `index` as a dot outline, derived so both styles animate in step: silhouette edge,
-    /// line and eye pixels become plain dots, accents keep their key, fills drop out.
+    /// line pixels become plain dots, eyes and accents keep their key, fills drop out.
     public func outline(of index: Int) -> [String] {
         let grid = frames[index].map(Array.init)
         return grid.indices.map { y in
@@ -71,7 +74,7 @@ extension PixelSprite {
     private func outlineKey(_ grid: [[Character]], x: Int, y: Int) -> Character {
         let key = grid[y][x]
         if key == Self.transparent { return key }
-        if Self.accentKeys.contains(key) { return key }
+        if key == Self.solidKey || Self.accentKeys.contains(key) { return key }
         if Self.lineKeys.contains(key) || isEdge(grid, x: x, y: y) { return Self.dotKey }
         return Self.transparent
     }
