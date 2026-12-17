@@ -1,0 +1,42 @@
+{
+  "name": "matcha-cup",
+  "width": 8,
+  "height": 10,
+  "fps": 1,
+  "palette": {
+    ".": null,
+    "K": "#6b4026",
+    "B": "#b9773f",
+    "b": "#8c5530",
+    "W": "#f6ecd8",
+    "w": "#d6c4a2",
+    "G": "#9a8a70",
+    "C": "#f2a44e",
+    "P": "#f48fa2",
+    "E": "#2e2447",
+    "S": "#ffffff",
+    "Z": "#8fd0ff",
+    "V": "#4a7fb0",
+    "r": "#d0506a",
+    "g": "#b9a897",
+    "p": "#fff1f5",
+    "q": "#f4c5d3",
+    "M": "#8cc152",
+    "j": "#5f8f3a",
+    "L": "#d4ecaa"
+  },
+  "frames": [
+    [
+      "......j.",
+      ".....j..",
+      "GSSSSjSG",
+      "GwwwwwwG",
+      ".GMLMMjG",
+      ".GMMMLjG",
+      ".GLMMMjG",
+      "..GMMjG.",
+      "..GMMjG.",
+      "..GGGGG."
+    ]
+  ]
+}

@@ -28,6 +28,7 @@ final class AppModel {
     @ObservationIgnored var isPanelExpanded: () -> Bool = { false }
     @ObservationIgnored var completionExpiryTask: Task<Void, Never>?
     @ObservationIgnored var onFocused: (() -> Void)?
+    @ObservationIgnored var onOpenSettings: (() -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
@@ -135,6 +136,10 @@ final class AppModel {
             activate(app)
         }
         onFocused?()
+    }
+
+    func openSettings() {
+        onOpenSettings?()
     }
 
     /// Hook input reaches tmux only as one argv element, already validated by SessionFocuser.

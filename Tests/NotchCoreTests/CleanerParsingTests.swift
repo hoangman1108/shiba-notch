@@ -168,11 +168,16 @@ import Testing
             ".env.local", "node_modules/", "apps/www/.next/", ".DS_Store", "apps/.DS_Store",
             "screenshots/", "my notes/plan v2.md", "packages/core/tsconfig.tsbuildinfo",
             "apps/mobile-nitro/Modules/Haptics/nitrogen/generated/", ".claude/.cc-writes/",
-            ".claude/settings.local.json", "apps/www/next-env.d.ts", "dist/", "",
+            ".claude/settings.local.json", "apps/www/next-env.d.ts", "",
         ].joined(separator: "\0")
         #expect(IgnoredFiles.parse(output) == [
             ".env.local", "screenshots/", "my notes/plan v2.md", ".claude/settings.local.json",
         ])
+    }
+
+    @Test func genericFolderNamesStayListed() {
+        let output = [".cache/auth.json", "scripts/build/local.env", "dist/", "generated/x.db"]
+        #expect(IgnoredFiles.parse(output.joined(separator: "\0")) == output)
     }
 
     @Test func nameOnlyMatchesAWholePathComponent() {

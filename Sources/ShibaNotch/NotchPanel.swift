@@ -51,7 +51,8 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 }
 
 struct NotchGeometry: Equatable {
-    static let wingWidth: CGFloat = 34
+    // 10pt outer inset + 16pt avatar + 12pt clear of the camera housing.
+    static let wingWidth: CGFloat = 38
     static let expandedSize = CGSize(width: 560, height: 420)
     static let bannerMinWidth: CGFloat = 500
     /// Fixed, not measured: the hit rect must match the banner on the frame it appears.

@@ -39,9 +39,9 @@ extension AppModel {
         if !hovered { scheduleCompletionExpiry() }
     }
 
-    func toggleAlerts() {
-        alertsEnabled.toggle()
-        if !alertsEnabled { onBannerCleared?() }
+    func setAlertsEnabled(_ enabled: Bool) {
+        alertsEnabled = enabled
+        if !enabled { onBannerCleared?() }
     }
 
     private func scheduleCompletionExpiry() {
