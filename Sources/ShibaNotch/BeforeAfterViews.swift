@@ -174,6 +174,7 @@ private struct CaptureHeader: View {
                     Tag(text: "May be incomplete", color: Theme.textTertiary)
                         .help("The page was still loading or changing after 5 seconds")
                 }
+                Text("·").font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
                 AgeText(since: shot?.at ?? turn.startedAt)
                 Spacer(minLength: 6)
                 if let diff = turn.diff { ChangedPill(label: diff.label) }
