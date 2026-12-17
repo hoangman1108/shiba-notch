@@ -124,7 +124,8 @@ enum AgentFixtures {
         store.remove(folderOf: URL(fileURLWithPath: outside))
         #expect(FileManager.default.fileExists(atPath: outside))
         store.remove(folderOf: stored[0].file)
-        #expect(!FileManager.default.fileExists(atPath: stored[0].file.deletingLastPathComponent().path))
+        let folder = stored[0].file.deletingLastPathComponent()
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
         store.removeAll()
         #expect(!FileManager.default.fileExists(atPath: store.root.path))
     }

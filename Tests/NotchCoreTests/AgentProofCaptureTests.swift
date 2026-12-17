@@ -25,7 +25,8 @@ import Testing
     }
 
     func page() -> Result<PageCapture, CaptureFailure> {
-        .success(PageCapture(png: Data("png".utf8), finalURL: url, statusCode: 200, isComplete: true))
+        .success(PageCapture(
+            png: Data("png".utf8), finalURL: url, statusCode: 200, isComplete: true))
     }
 
     func proof(at offset: TimeInterval, before: Bool = true) -> TurnCapture {

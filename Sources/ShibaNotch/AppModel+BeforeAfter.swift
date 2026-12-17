@@ -73,16 +73,17 @@ extension AppModel {
         sessions.contains { $0.id == sessionId }
     }
 
-    /// Adds the files' paths to the session's message draft; Claude reads the files from
-    /// there. A path with a space is quoted so it reads as one path.
+    /// Adds the files to the session's message field as attachments, the same as a drop:
+    /// images are read now and saved with the reply, so deleting the original later is safe.
     func attachToReply(_ files: [URL], sessionId: String) {
-        let draft = replyDrafts[sessionId] ?? ""
-        let separator = draft.isEmpty || draft.hasSuffix(" ") ? "" : " "
-        let paths = files.map { $0.path.contains(" ") ? "\"\($0.path)\"" : $0.path }
-        let label = files.count == 1 ? "Screenshot" : "Screenshots"
-        let isImage = files.allSatisfy { $0.pathExtension.lowercased() != "pdf" }
-        let noun = isImage ? label : (files.count == 1 ? "File" : "Files")
-        replyDrafts[sessionId] = draft + separator + "\(noun): " + paths.joined(separator: " ")
+        let incoming = files.map(AttachmentIntake.attachment(forFile:))
+        let merged = AttachmentIntake.merge(
+            incoming, into: replyAttachments[sessionId] ?? [])
+        replyAttachments[sessionId] = merged.attachments.isEmpty ? nil : merged.attachments
+        for rejection in merged.rejections {
+            let reason = rejection.localizedDescription
+            Self.captureLog.error("Attach to reply refused a file: \(reason, privacy: .public)")
+        }
     }
 
     private func projectRoot(for cwd: String) -> String {
