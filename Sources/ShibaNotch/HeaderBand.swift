@@ -67,11 +67,12 @@ struct HeaderBand: View {
 /// so the run cycle never plays behind a collapsed notch.
 private struct LogoMark: View {
     var body: some View {
-        HStack(spacing: 0) {
+        // 1.5pt per art pixel (3 device pixels at 2x) makes the 10-row sprites cap-height tall.
+        HStack(spacing: 3) {
             PixelSpriteView(sprite: .matchaCup, isAnimating: false)
-                .frame(width: 16, height: 16)
+                .frame(width: 12, height: 15)
             PixelSpriteView(sprite: .dachshundRun, isAnimating: true)
-                .frame(width: 20, height: 16)
+                .frame(width: 30, height: 15)
         }
         .accessibilityHidden(true)
     }
