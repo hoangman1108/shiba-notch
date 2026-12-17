@@ -17,29 +17,45 @@ struct ApprovalBanner: View {
     var onTyping: (Bool) -> Void = { _ in }
 
     @State private var writingNote = false
+    /// The approval whose buttons take clicks. A new approval swaps in under the pointer that
+    /// just answered the last one, so its buttons wait out `armDelay` before they count.
+    @State private var armedID: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let armDelay = Duration.milliseconds(350)
 
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
     private var othersCount: Int { max(0, waitingCount - 1) }
 
     var body: some View {
-        Group {
-            if let question = approval.question {
-                QuestionBannerContent(
-                    approval: approval,
-                    question: question,
-                    othersCount: othersCount,
-                    decide: decide,
-                    onOpen: onOpen,
-                    appName: appName,
-                    openSession: openSession,
-                    onTyping: onTyping
-                )
-            } else {
-                permissionContent
+        ZStack {
+            Group {
+                if let question = approval.question {
+                    QuestionBannerContent(
+                        approval: approval,
+                        question: question,
+                        othersCount: othersCount,
+                        decide: answer,
+                        onOpen: onOpen,
+                        appName: appName,
+                        openSession: openSession,
+                        onTyping: onTyping
+                    )
+                } else {
+                    permissionContent
+                }
             }
+            // A fresh identity per approval also restarts the countdown ring's drain.
+            .id(approval.id)
+            .transition(swapTransition)
         }
         .padding(.horizontal, 14)
         .frame(height: NotchGeometry.bannerContentHeight(isQuestion: approval.question != nil))
+        .animation(swapAnimation, value: approval.id)
+        .task(id: approval.id) {
+            try? await Task.sleep(for: Self.armDelay)
+            armedID = approval.id
+        }
         .onChange(of: approval.id) {
             // Also when the old banner was a question whose typed-answer field went with it.
             writingNote = false
@@ -82,7 +98,24 @@ struct ApprovalBanner: View {
 
     private func denyWithNote(_ note: String) {
         setWritingNote(false)
-        decide(approval.id, .denyWithNote(note))
+        answer(approval.id, .denyWithNote(note))
+    }
+
+    private func answer(_ id: UUID, _ decision: ApprovalDecision) {
+        guard armedID == id else { return }
+        decide(id, decision)
+    }
+
+    private var swapTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: -6)),
+            removal: .opacity
+        )
+    }
+
+    private var swapAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.23, 1, 0.32, 1, duration: 0.2)
     }
 
     private var titleLine: some View {
@@ -121,7 +154,7 @@ struct ApprovalBanner: View {
                 .help("Deny and tell Claude why")
             if let rule = approval.repoRule, let label = Self.ruleLabel(rule) {
                 Button("Always allow \(label) in this repo") {
-                    decide(approval.id, .allowInRepo)
+                    answer(approval.id, .allowInRepo)
                 }
             }
             Button("Show everything waiting", action: onOpen)
@@ -151,13 +184,13 @@ struct ApprovalBanner: View {
     }
 
     private var allowButton: some View {
-        Button("Allow") { decide(approval.id, .allow) }
+        Button("Allow") { answer(approval.id, .allow) }
             .buttonStyle(ActionButtonStyle(fill: Theme.actionApprove))
             .accessibilityLabel("Allow \(approval.toolName) in \(project)")
     }
 
     private var denyButton: some View {
-        Button("Deny") { decide(approval.id, .deny) }
+        Button("Deny") { answer(approval.id, .deny) }
             .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             .accessibilityLabel("Deny \(approval.toolName) in \(project)")
     }
