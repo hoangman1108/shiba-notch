@@ -40,6 +40,14 @@ private struct SocketDirectory {
         #expect(message == ["role": "user", "content": "say \"hi\"\nthen stop"])
     }
 
+    @Test func wireLineKeepsTheSpikeTestedKeyOrder() {
+        let line = SessionMessenger.wireLine(for: "say \"hi\"\nthen stop")
+
+        let expected = #"{"type":"user","message":{"role":"user","content":"#
+            + #""say \"hi\"\nthen stop"}}"# + "\n"
+        #expect(line == Data(expected.utf8))
+    }
+
     @Test func sendsTheLineToARealSocket() async throws {
         let directory = try SocketDirectory()
         defer { directory.cleanUp() }
