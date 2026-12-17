@@ -100,13 +100,13 @@ import Testing
     @Test func readsRemoteNameAndGoneState() {
         let text = [
             "same\0refs/heads/same\0",
-            "local-name\0refs/heads/fix/ped-1-remote-name\0[ahead 2, behind 51]",
+            "local-name\0refs/heads/fix/issue-1-remote-name\0[ahead 2, behind 51]",
             "gone\0refs/heads/chore/x\0[gone]",
             "never-pushed\0\0",
         ].joined(separator: "\n")
         let info = UpstreamInfo.parse(text)
         #expect(info["same"] == UpstreamInfo(remoteBranch: "same", isGone: false))
-        #expect(info["local-name"]?.remoteBranch == "fix/ped-1-remote-name")
+        #expect(info["local-name"]?.remoteBranch == "fix/issue-1-remote-name")
         #expect(info["gone"] == UpstreamInfo(remoteBranch: "chore/x", isGone: true))
         #expect(info["never-pushed"] == nil)
     }

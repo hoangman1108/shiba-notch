@@ -19,6 +19,8 @@ cp "$binary" "$app/Contents/MacOS/ShibaNotch"
 # Settings > Agents > Connect points Claude Code's hooks at this copy, so they keep working
 # when the repo moves.
 install -m 755 "$root/hooks/notch-hook.sh" "$app/Contents/Resources/notch-hook.sh"
+# scripts/gen-icon.py renders this from design/logo/shiba-mark.json.
+install -m 644 "$root/design/logo/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 
 cat >"$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -26,6 +28,8 @@ cat >"$app/Contents/Info.plist" <<'PLIST'
 <dict>
 	<key>CFBundleExecutable</key>
 	<string>ShibaNotch</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>dev.shiba.notch</string>
 	<key>CFBundleName</key>

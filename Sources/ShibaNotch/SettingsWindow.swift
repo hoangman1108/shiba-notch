@@ -109,6 +109,7 @@ private struct CappedHeight: Layout {
 struct SettingsView: View {
     let model: AppModel
     @Bindable var selection: SettingsSelection
+    @AppStorage(MenuBarIcon.defaultsKey) private var menuBarIcon: MenuBarIcon = .shiba
     @AppStorage(AvatarStyle.defaultsKey) private var avatarStyle: AvatarStyle = .pixel
     @AppStorage(FinishedMood.defaultsKey) private var finishedMood: FinishedMood = .dark
     @AppStorage(HeaderDrink.beerFromKey) private var beerFrom = HeaderDrink.defaultBeerFrom
@@ -145,6 +146,16 @@ struct SettingsView: View {
     private var general: some View {
         Form {
             loginSection
+            Section("Menu bar") {
+                Picker("Icon", selection: $menuBarIcon) {
+                    ForEach(MenuBarIcon.allCases, id: \.self) { icon in
+                        Image(nsImage: icon.image)
+                            .accessibilityLabel(icon.label)
+                            .tag(icon)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
             Section("Avatars") {
                 Picker("Style", selection: $avatarStyle) {
                     Text("Pixel").tag(AvatarStyle.pixel)

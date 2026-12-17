@@ -5,6 +5,8 @@ import SwiftUI
 
 final class NotchPanel: NSPanel {
     var allowsKey = false
+    /// A click that needs the keyboard (a text field) landed while the panel can't take it.
+    var onClickNeedingKey: (() -> Void)?
 
     init() {
         super.init(
@@ -29,6 +31,17 @@ final class NotchPanel: NSPanel {
 
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
+
+    /// AppKit decides on mouse-down whether a click makes the panel key, before any SwiftUI
+    /// gesture runs, so a hover-opened panel is pinned here and the same click then places
+    /// the caret. SwiftUI's hosting view answers needsPanelToBecomeKey for the field under it.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, !isKeyWindow, let contentView,
+           contentView.hitTest(event.locationInWindow)?.needsPanelToBecomeKey == true {
+            onClickNeedingKey?()
+        }
+        super.sendEvent(event)
+    }
 }
 
 /// Clicks on a non-key panel must act on the first click instead of only focusing it.
@@ -222,6 +235,7 @@ final class NotchPanelController {
         model.onFocused = { [weak self] in self?.collapse() }
         model.cleaner.onPin = { [weak self] in self?.pinForConfirmation() }
         model.onPinForTyping = { [weak self] in self?.pinForConfirmation() }
+        panel.onClickNeedingKey = { [weak self] in self?.pinForConfirmation() }
         model.onPickerClosed = { [weak self] in self?.pickerClosed() }
         model.onBannerTyping = { [weak self] typing in self?.setBannerTyping(typing) }
         screenObserver = NotificationCenter.default.addObserver(

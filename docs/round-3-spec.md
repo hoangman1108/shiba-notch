@@ -90,13 +90,13 @@ Proof levels: 1 = said so, 2 = pointed at source or docs, 3 = walked the steps, 
 |---|---|---|
 | Claude Code hooks (existing) | phases, tool labels, prompts, approvals, questions | 4 (shipping) |
 | Session inbox socket `CLAUDE_CODE_MESSAGING_SOCKET` | send text into a live session | 4 (`docs/reply-from-notch-spike.md`) |
-| `~/.claude/projects/*/*.jsonl` `message.usage` | input, output, cache tokens per assistant message | 4 (read today) |
+| `~/.claude/projects/*/*.jsonl` `message.usage` | input, output, cache tokens per assistant message | 4 (read from local transcripts) |
 | Claude transcript `isApiErrorMessage: true` entries | API error text (seen: "Login expired") | 4 for the field; limit-reached text **unproven**, no sample on disk |
 | Claude statusLine stdin `rate_limits.five_hour` / `.seven_day` `.used_percentage`, `.resets_at` | 5-hour and weekly %, reset time (Pro/Max/Ultra, after the first API response) | 2 ([statusline docs](https://code.claude.com/docs/en/statusline)) |
 | Claude `StopFailure` hook, `error: "rate_limit"` | turn ended on a rate limit; no reset time in the input | 2 ([hooks docs](https://code.claude.com/docs/en/hooks)); plan-limit path **unproven** |
 | Claude `Notification` `quota_auto_resume_*` (v2.1.234+), `autoContinueAtUsageLimit` setting | Claude Code may resume on its own after a limit | 2, behaviour **unproven** |
-| `~/.codex/sessions/**/rollout-*.jsonl` `token_count.rate_limits` | `primary`/`secondary` `used_percent`, `window_minutes` (300, 10080), `resets_at`, `plan_type` | 4 (read today) |
-| `~/.codex/hooks.json` | Codex supports PermissionRequest, PreToolUse, SessionStart, Stop hooks | 2 (cmux uses them here) |
+| `~/.codex/sessions/**/rollout-*.jsonl` `token_count.rate_limits` | `primary`/`secondary` `used_percent`, `window_minutes` (300, 10080), `resets_at`, `plan_type` | 4 (read from local transcripts) |
+| `~/.codex/hooks.json` | Codex supports PermissionRequest, PreToolUse, SessionStart, Stop hooks | 2 (another tool on the test Mac uses them) |
 | Listening ports per process (`proc_pidinfo` + `proc_pidfdinfo`, not `lsof`) | which dev server belongs to which cwd, 7.9 ms per scan; cpu % and footprint per pid | 4 (`docs/spike-servers.md`). Port → pid → cwd ships as `ListeningPorts` since #10; cpu and memory exist only in the spike. Dev-server classifier 3, Expo detection 2 |
 | ScreenCaptureKit stream on the Simulator window; `xcrun simctl io <udid> screenshot` | live mirror at ~48 fps (SCK); native-resolution stills at ~1 fps (`simctl`); `listapps`, `openurl`, `status_bar`, `ui appearance` | 4 (`docs/spike-simulator.md`). Bezel crop, minimized window, Screen Recording prompt **unproven** |
 | `WKWebView.takeSnapshot` in an invisible window (alpha 0), not with no window | localhost screenshots, ~0.7 s per capture on a quiet page, up to 5 s (+2 s grace) on a page that keeps changing, captures run one at a time, pixel diff ~5 ms | 4 (`docs/spike-web-snapshot.md`; shipping since #10). 1× display, locked screen, full-screen Space **unproven** |
@@ -165,7 +165,7 @@ Order is by dependency, not appeal.
 6. **Chat**: `claude -p --output-format stream-json --model <m>` and `codex exec`; history in
    `~/Library/Application Support/ShibaNotch/chats/`; Continue in Terminal runs
    `claude --resume <id>`.
-7. **Codex agents**: install a ShibaNotch entry in `~/.codex/hooks.json` next to cmux's;
+7. **Codex agents**: install a ShibaNotch entry in `~/.codex/hooks.json` next to any existing entries;
    approvals and activity for Codex sessions.
 8. **Simulator**: spike ScreenCaptureKit on the Simulator window vs `simctl io` polling; device
    picker, deep link field (`simctl openurl`), app list (`simctl listapps`), controls bar
@@ -173,7 +173,7 @@ Order is by dependency, not appeal.
 
 ## Design rules (SwiftUI)
 
-From better-ui, better-layout and emil-design-eng, mapped to what the code already uses:
+Interface rules for new views, mapped to what the code already uses:
 
 - Press feedback: `PressScaleStyle` scale 0.96, `.easeOut(duration: 0.1)`. Every new button.
 - State swaps of icons and chips: scale 0.25→1, opacity 0→1, blur 4→0,
