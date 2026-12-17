@@ -157,12 +157,15 @@ public final class ChatRunner {
     }
 
     public func delete(_ id: UUID) {
+        // Files of a queued or handed-back message belong to this chat too.
+        let unsent =
+            (activities[id]?.queued?.attachments ?? []) + (returnedDrafts[id]?.attachments ?? [])
         stop(id)
         activities[id] = nil
-        returnedDrafts[id] = nil
         if let chat = chat(id) {
-            attachmentStore.discard(chat.messages.flatMap { $0.attachments ?? [] })
+            attachmentStore.discard(chat.messages.flatMap { $0.attachments ?? [] } + unsent)
         }
+        returnedDrafts[id] = nil
         chats.removeAll { $0.id == id }
         do {
             try configuration.store.delete(id)

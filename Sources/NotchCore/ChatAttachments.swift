@@ -34,6 +34,7 @@ public enum ChatAttachmentError: Error, Equatable, Sendable {
     case unsupported(String)
     case empty(String)
     case tooLarge(String, limit: Int)
+    case messageTooLarge(limit: Int)
     case pdfHasNoText(String)
 
     public var message: String {
@@ -46,6 +47,10 @@ public enum ChatAttachmentError: Error, Equatable, Sendable {
             "\(name) is over the "
                 + ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file)
                 + " limit for this kind of file."
+        case .messageTooLarge(let limit):
+            "The files in this message are over "
+                + ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file)
+                + " together. Remove some, or send them in a later message."
         case .pdfHasNoText(let name):
             "Codex can only read a PDF's text, and \(name) has none (it may be scanned). "
                 + "Send it to Claude instead."
@@ -62,6 +67,8 @@ public struct ChatAttachmentStore: Sendable {
     public static let imageLimit = 10 * 1024 * 1024
     public static let pdfLimit = 15 * 1024 * 1024
     public static let textLimit = 256 * 1024
+    /// One stdin line carries every file of a message as base64; the spike sent 16 MB lines.
+    public static let messageLimit = 20 * 1024 * 1024
 
     /// Formats both CLIs take as they are; anything else decodable is converted to PNG first.
     private static let passThroughImages: Set<String> = [
@@ -92,6 +99,27 @@ public struct ChatAttachmentStore: Sendable {
         try bytes.write(to: directory.appendingPathComponent(storedName), options: .atomic)
         return ChatAttachment(
             id: id, kind: kind, name: name, storedName: storedName, byteCount: bytes.count)
+    }
+
+    /// Why these files can't go in one message to `agent`, checked before a chat is created or a
+    /// message queued, so a mistake leaves the draft in the field instead of a failed answer.
+    public func problem(with attachments: [ChatAttachment], agent: ChatAgent)
+        -> ChatAttachmentError?
+    {
+        if attachments.reduce(0, { $0 + $1.byteCount }) > Self.messageLimit {
+            return .messageTooLarge(limit: Self.messageLimit)
+        }
+        guard agent == .codex else { return nil }
+        for attachment in attachments where attachment.kind == .pdf {
+            if Self.pdfText(at: url(for: attachment)).isEmpty {
+                return .pdfHasNoText(attachment.name)
+            }
+        }
+        return nil
+    }
+
+    static func pdfText(at url: URL) -> String {
+        (PDFDocument(url: url)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public func discard(_ attachments: [ChatAttachment]) {
@@ -241,8 +269,8 @@ public enum ChatPayload {
                 let body = String(decoding: try read(attachment, store: store), as: UTF8.self)
                 files.append(wrapped(body, name: attachment.name))
             case .pdf:
-                let body = PDFDocument(url: store.url(for: attachment))?.string ?? ""
-                guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                let body = ChatAttachmentStore.pdfText(at: store.url(for: attachment))
+                guard !body.isEmpty else {
                     throw ChatAttachmentError.pdfHasNoText(attachment.name)
                 }
                 files.append(wrapped(body, name: attachment.name))

@@ -218,6 +218,7 @@ final class NotchPanelController {
         model.onFocused = { [weak self] in self?.collapse() }
         model.cleaner.onPin = { [weak self] in self?.pinForConfirmation() }
         model.onPinForTyping = { [weak self] in self?.pinForConfirmation() }
+        model.onPickerClosed = { [weak self] in self?.pickerClosed() }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -380,6 +381,32 @@ final class NotchPanelController {
         expand(.hotKey)
     }
 
+    private func pickerClosed() {
+        if expansion == .hotKey {
+            panel.makeKeyAndOrderFront(nil)
+        } else {
+            returnActivation(pickerClosing: true)
+        }
+    }
+
+    /// The file picker activated ShibaNotch, an accessory app; once the notch closes, the app
+    /// the user came from takes keystrokes again instead of nothing.
+    /// Waits while another of its windows is up (the picker itself, or Settings); the picker's
+    /// close calls this again.
+    private func returnActivation(pickerClosing: Bool = false) {
+        guard let app = model.appBeforePicker else { return }
+        guard NSApp.isActive else {
+            model.appBeforePicker = nil
+            return
+        }
+        let otherWindowUp = NSApp.windows.contains {
+            $0 !== panel && $0.isVisible && !(pickerClosing && $0 is NSOpenPanel)
+        }
+        guard !otherWindowUp else { return }
+        model.appBeforePicker = nil
+        app.activate()
+    }
+
     /// An open panel already lists a new approval, so only a collapsed notch changes. A
     /// hover-open already pending on the notch strip stays pending and may still open the panel.
     private func bannerArrived() {
@@ -418,6 +445,7 @@ final class NotchPanelController {
             panel.orderFrontRegardless()
         }
         layout.mode = resting == .banner ? .banner : .collapsed
+        returnActivation()
         // A pointer left on the notch must not re-open it until it leaves and comes back.
         hoverSuppressed = geometry.map {
             Self.contains(collapsedRect($0), NSEvent.mouseLocation)

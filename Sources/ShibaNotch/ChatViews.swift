@@ -132,6 +132,7 @@ struct ChatField: View {
         .padding(.trailing, 4)
         .padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
+        .onChange(of: model.chatFieldFocusRequest) { focused = true }
     }
 
     private var fieldRow: some View {
@@ -142,7 +143,7 @@ struct ChatField: View {
                 Image(systemName: "paperclip")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 22, height: 22)
+                    .frame(width: 24, height: 24)
                     .contentShape(Circle())
             }
             .buttonStyle(PressScaleStyle())

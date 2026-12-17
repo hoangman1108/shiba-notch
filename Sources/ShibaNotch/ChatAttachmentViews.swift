@@ -36,27 +36,25 @@ private struct AttachmentChip: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             label
             if let onRemove {
                 Button(action: onRemove) {
                     Image(systemName: "xmark")
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 16, height: 16)
-                        .contentShape(Circle())
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle())
                 .help("Remove \(attachment.name)")
                 .accessibilityLabel("Remove \(attachment.name)")
             }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, onRemove == nil ? 8 : 2)
-        .frame(height: 22)
         .background(Capsule().fill(Theme.surfaceControl))
     }
 
+    /// Padded inside the Open button, so the whole chip (padding included) opens the file.
     @ViewBuilder private var label: some View {
         let content = HStack(spacing: 4) {
             Image(systemName: symbol)
@@ -68,6 +66,10 @@ private struct AttachmentChip: View {
                 .frame(maxWidth: 160, alignment: .leading)
         }
         .foregroundStyle(Theme.textPrimary)
+        .padding(.leading, 8)
+        .padding(.trailing, onRemove == nil ? 8 : 0)
+        .frame(height: 24)
+        .contentShape(Capsule())
         if let onOpen {
             Button(action: onOpen) { content }
                 .buttonStyle(PressScaleStyle())

@@ -37,6 +37,10 @@ extension AppModel {
     }
 
     func startChat() {
+        if let problem = chat.attachmentStore.problem(with: newChatAttachments, agent: chatAgent) {
+            chatNotice = problem.message
+            return
+        }
         guard
             let id = chat.startChat(
                 agent: chatAgent, model: chatModel, text: newChatDraft,
@@ -44,12 +48,22 @@ extension AppModel {
         else { return }
         newChatDraft = ""
         newChatAttachments = []
+        chatNotice = nil
         selectedChatID = id
     }
 
     func sendChat(_ id: UUID) {
         let draft = ChatDraft(text: chatDrafts[id] ?? "", attachments: chatAttachments(for: id))
-        guard !draft.isEmpty else { return }
+        guard !draft.isEmpty, let agent = chat.chat(id)?.agent else { return }
+        // A message typed while an answer streams joins the queued one, so the limit counts both.
+        let queued = chat.activities[id]?.queued?.attachments ?? []
+        if let problem = chat.attachmentStore.problem(
+            with: queued + draft.attachments, agent: agent)
+        {
+            chatNotice = problem.message
+            return
+        }
+        chatNotice = nil
         chat.send(draft.text, attachments: draft.attachments, to: id)
         chatDrafts[id] = nil
         chatDraftAttachments[id] = nil
@@ -94,6 +108,10 @@ extension AppModel {
     /// activates first or the picker opens behind the frontmost app.
     func pickChatAttachments(for id: UUID?) {
         onPinForTyping?()
+        let front = NSWorkspace.shared.frontmostApplication
+        if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            appBeforePicker = front
+        }
         NSApp.activate()
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
@@ -104,8 +122,8 @@ extension AppModel {
         panel.begin { [weak self] response in
             let urls = response == .OK ? panel.urls : []
             Task { @MainActor in
+                self?.onPickerClosed?()
                 await self?.importChatAttachments(urls, for: id)
-                self?.onPinForTyping?()
             }
         }
     }
@@ -118,13 +136,18 @@ extension AppModel {
         let results = await Task.detached(priority: .userInitiated) {
             urls.map { url in Result { try store.importFile(url) } }
         }.value
+        // The chat may have been deleted while the picker was up.
+        if let id, chat.chat(id) == nil {
+            store.discard(results.compactMap { try? $0.get() })
+            return
+        }
         var attachments = chatAttachments(for: id)
         var problems: [String] = []
         for result in results {
             switch result {
             case .success(let attachment):
                 let total = attachments.reduce(0) { $0 + $1.byteCount } + attachment.byteCount
-                if total > Self.chatMessageLimit {
+                if total > ChatAttachmentStore.messageLimit {
                     store.discard([attachment])
                     problems.append("\(attachment.name) would take this message over 20 MB.")
                 } else {
@@ -136,11 +159,9 @@ extension AppModel {
             }
         }
         setChatAttachments(attachments, for: id)
-        chatNotice = problems.isEmpty ? nil : problems.joined(separator: " ")
+        if !problems.isEmpty { chatNotice = problems.joined(separator: " ") }
+        chatFieldFocusRequest += 1
     }
-
-    /// One stdin line carries every file as base64; the spike sent 16 MB lines without trouble.
-    static let chatMessageLimit = 20 * 1024 * 1024
 
     func deleteChat(_ id: UUID) {
         chat.delete(id)

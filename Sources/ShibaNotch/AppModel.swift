@@ -74,6 +74,13 @@ final class AppModel {
     @ObservationIgnored let messenger = SessionMessenger()
     @ObservationIgnored var outboxTask: Task<Void, Never>?
     @ObservationIgnored var onPinForTyping: (() -> Void)?
+    /// Makes a notch that is still pinned key again after a file picker, without re-opening one
+    /// the user collapsed meanwhile; gives activation back to `appBeforePicker` if it closed.
+    @ObservationIgnored var onPickerClosed: (() -> Void)?
+    /// The app in front before the picker activated ShibaNotch, re-activated on collapse.
+    @ObservationIgnored var appBeforePicker: NSRunningApplication?
+    /// Bumped when the field should take typing again, such as after the picker closes.
+    var chatFieldFocusRequest = 0
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?

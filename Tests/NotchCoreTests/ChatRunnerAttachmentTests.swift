@@ -91,6 +91,23 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: runner.attachmentStore.url(for: note).path))
     }
 
+    @Test func deletingAChatAlsoRemovesTheFilesOfItsQueuedMessage() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let files = try AttachmentFixtures()
+        defer { files.remove() }
+        let (runner, _) = fake.runner()
+        let note = try runner.attachmentStore.importFile(
+            try files.write(Data("x".utf8), named: "note.txt"))
+        let id = try #require(runner.startChat(agent: .claude, model: nil, text: "hang"))
+        try await waitFor { runner.activities[id]?.text == "partial" }
+        runner.send("", attachments: [note], to: id)
+
+        runner.delete(id)
+
+        #expect(!FileManager.default.fileExists(atPath: runner.attachmentStore.url(for: note).path))
+    }
+
     @Test func aRejectedFileFailsTheAnswerButKeepsItsText() async throws {
         let fake = try ChatFakeCLI()
         defer { fake.remove() }

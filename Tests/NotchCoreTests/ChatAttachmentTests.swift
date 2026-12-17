@@ -85,6 +85,25 @@ import UniformTypeIdentifiers
         #expect((stored ?? []).isEmpty)
     }
 
+    @Test func aMessageIsCheckedBeforeItIsSent() throws {
+        let files = try AttachmentFixtures()
+        defer { files.remove() }
+        let store = ChatAttachmentStore(directory: files.folder.appendingPathComponent("store"))
+        let scan = try store.importFile(try files.pdf(text: nil, named: "scan.pdf"))
+        let typed = try store.importFile(try files.pdf(text: "WORDS", named: "typed.pdf"))
+        let huge = ChatAttachment(
+            kind: .image, name: "big.png", storedName: "big.png",
+            byteCount: ChatAttachmentStore.messageLimit - 1)
+
+        #expect(store.problem(with: [scan], agent: .claude) == nil)
+        #expect(store.problem(with: [scan], agent: .codex) == .pdfHasNoText("scan.pdf"))
+        #expect(store.problem(with: [typed], agent: .codex) == nil)
+        #expect(store.problem(with: [huge], agent: .claude) == nil)
+        #expect(
+            store.problem(with: [huge, typed], agent: .claude)
+                == .messageTooLarge(limit: ChatAttachmentStore.messageLimit))
+    }
+
     @Test func pruneKeepsOnlyFilesAChatRefersTo() throws {
         let files = try AttachmentFixtures()
         defer { files.remove() }
