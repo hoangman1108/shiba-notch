@@ -139,13 +139,15 @@ struct ApprovalBanner: View {
         }
     }
 
+    /// One line: a multi-line command shows ↵ between its lines, and the middle gives way so
+    /// both the start and the end stay readable; the Inbox card shows it whole.
     private var commandLine: some View {
-        Text(verbatim: approval.toolName == "Bash" ? "$ \(approval.summary)" : approval.summary)
+        let oneLine = approval.summary.replacingOccurrences(of: "\n", with: " ↵ ")
+        return Text(verbatim: approval.toolName == "Bash" ? "$ \(oneLine)" : oneLine)
             .font(.system(size: 11).monospaced())
             .foregroundStyle(Theme.textCode)
             .lineLimit(1)
-            .truncationMode(.tail)
-            .help(approval.summary)
+            .truncationMode(.middle)
     }
 
     private var moreButton: some View {

@@ -61,7 +61,6 @@ struct ApprovalRow: View {
         commandText
             .font(.system(size: 11).monospaced())
             .foregroundStyle(Theme.textCode)
-            .lineLimit(3)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
