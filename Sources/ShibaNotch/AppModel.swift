@@ -17,6 +17,7 @@ final class AppModel {
     var prLookups: [String: PRLinkState] = [:]
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
     @ObservationIgnored var prLookup: PRLookup?
+    let cleaner = CleanerModel()
 
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?
@@ -71,6 +72,7 @@ final class AppModel {
         self.server = server
         serverApprovalWindow = config.approvalWindowSeconds
         subscribe(to: broker)
+        connectCleaner()
         startPRPolling()
         startPruning()
     }

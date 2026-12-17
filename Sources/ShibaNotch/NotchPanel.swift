@@ -190,6 +190,7 @@ final class NotchPanelController {
         model.onNewApproval = { [weak self] in self?.approvalArrived() }
         model.onApprovalsCleared = { [weak self] in self?.approvalsCleared() }
         model.onFocused = { [weak self] in self?.collapse() }
+        model.cleaner.onPin = { [weak self] in self?.pinForConfirmation() }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -336,6 +337,13 @@ final class NotchPanelController {
             if let rect = visibleRect(), Self.contains(rect, location) { return }
             collapse()
         }
+    }
+
+    /// A Cleaner confirmation must survive the pointer leaving and take typing, which is what
+    /// the hot-key expansion already does.
+    private func pinForConfirmation() {
+        guard expansion != .hotKey else { return }
+        expand(.hotKey)
     }
 
     /// An open panel already lists the new approval, so only a collapsed notch changes. A
