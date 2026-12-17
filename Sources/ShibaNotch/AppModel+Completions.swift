@@ -13,6 +13,12 @@ extension AppModel {
         }
         guard let completion = CompletionDetector.completion(for: event, before: before, now: now)
         else { return }
+        present(completion, now: now)
+    }
+
+    /// Lists the completion in the Inbox and shows its banner unless the user is already
+    /// looking at the notch.
+    func present(_ completion: Completion, now: Date) {
         inboxCompletions.add(completion)
         let added = completions.add(
             completion,

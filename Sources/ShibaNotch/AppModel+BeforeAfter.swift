@@ -54,12 +54,14 @@ extension AppModel {
         for id in sessionIds {
             beforeCaptures[id] = nil
             captureQueue.sessionEnded(id)
+            for proof in turnCaptures.proofs(for: id) { discardAgentImages(of: proof) }
             turnCaptures.sessionEnded(id)
         }
     }
 
+    /// Page turns and agent proofs, oldest first.
     func captures(for sessionId: String) -> [TurnCapture] {
-        turnCaptures.turns(for: sessionId)
+        turnCaptures.timeline(for: sessionId)
     }
 
     /// The Finished banner's thumbnails: only the pair of the turn that banner is about.
@@ -71,11 +73,16 @@ extension AppModel {
         sessions.contains { $0.id == sessionId }
     }
 
-    /// Adds the PNG's path to the session's message draft; Claude reads the file from there.
-    func attachToReply(_ file: URL, sessionId: String) {
+    /// Adds the files' paths to the session's message draft; Claude reads the files from
+    /// there. A path with a space is quoted so it reads as one path.
+    func attachToReply(_ files: [URL], sessionId: String) {
         let draft = replyDrafts[sessionId] ?? ""
         let separator = draft.isEmpty || draft.hasSuffix(" ") ? "" : " "
-        replyDrafts[sessionId] = draft + separator + "Screenshot: \(file.path)"
+        let paths = files.map { $0.path.contains(" ") ? "\"\($0.path)\"" : $0.path }
+        let label = files.count == 1 ? "Screenshot" : "Screenshots"
+        let isImage = files.allSatisfy { $0.pathExtension.lowercased() != "pdf" }
+        let noun = isImage ? label : (files.count == 1 ? "File" : "Files")
+        replyDrafts[sessionId] = draft + separator + "\(noun): " + paths.joined(separator: " ")
     }
 
     private func projectRoot(for cwd: String) -> String {
@@ -122,7 +129,8 @@ extension AppModel {
             else { return }
         }
         guard let turn = turnCaptures.finish(sessionId: sessionId, at: stoppedAt) else { return }
-        await capture(turn.url, slot: .after, ticket: ticket, turn: turn.id)
+        guard let url = turn.url else { return }
+        await capture(url, slot: .after, ticket: ticket, turn: turn.id)
         await diff(sessionId: sessionId, turn: turn.id)
     }
 
@@ -161,7 +169,7 @@ extension AppModel {
         }
     }
 
-    private func diff(sessionId: String, turn id: UUID) async {
+    func diff(sessionId: String, turn id: UUID) async {
         guard let turn = turnCaptures.turns(for: sessionId).first(where: { $0.id == id }),
               let before = turn.before.shot?.file, let after = turn.after?.shot?.file
         else { return }

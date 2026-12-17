@@ -128,6 +128,10 @@ hooks to `~/.claude/settings.json`, pointing at the copy of `notch-hook.sh` insi
 app, after saving a backup beside the file. [hooks/README.md](hooks/README.md) lists exactly
 what it writes and explains what each hook sends.
 
+To let agents and scripts send screenshots, notices and files, link `hooks/shiba` onto your
+PATH; see [the `shiba` command](hooks/README.md#the-shiba-command), which also has a
+`CLAUDE.md` snippet.
+
 While ShibaNotch is quitting, hooks get no answer and Claude Code falls back to its own
 permission prompts.
 

@@ -3,8 +3,9 @@ import Foundation
 /// One page capture as saved: the PNG file and what the viewer's header names.
 public struct CapturedShot: Sendable, Equatable {
     public let file: URL
-    /// The URL after redirects, so a login redirect shows why the page looks wrong.
-    public let finalURL: URL
+    /// The URL after redirects, so a login redirect shows why the page looks wrong. nil for an
+    /// agent's screenshot sent without `--url`.
+    public let finalURL: URL?
     public let statusCode: Int?
     /// False when the page was still loading or changing at the time cap.
     public let isComplete: Bool
@@ -18,6 +19,8 @@ public enum ShotState: Sendable, Equatable {
     case capturing
     case captured(CapturedShot)
     case failed(String)
+    /// An agent's After-only proof.
+    case notSent
 
     public var shot: CapturedShot? {
         if case let .captured(shot) = self { return shot }
@@ -47,10 +50,22 @@ public struct CaptureDiff: Sendable, Equatable {
     public var label: String { PixelDiff.label(changedFraction) }
 }
 
-/// A turn's Before and After of the session's local page.
+/// Where a capture's images came from.
+public enum CaptureSource: Sendable, Equatable {
+    /// The app captured the session's local page at the prompt and at Stop.
+    case page
+    /// The agent sent its own screenshots with `shiba proof`.
+    case agent(title: String?)
+
+    public var isAgent: Bool { self != .page }
+}
+
+/// A turn's Before and After of the session's local page, or an agent's proof.
 public struct TurnCapture: Sendable, Equatable, Identifiable {
     public let id: UUID
-    public let url: URL
+    public let source: CaptureSource
+    /// nil only for an agent proof sent without a URL.
+    public let url: URL?
     public let prompt: String?
     public let startedAt: Date
     /// The Stop that closed the turn, as the completion banner records it.
@@ -63,6 +78,23 @@ public struct TurnCapture: Sendable, Equatable, Identifiable {
 
     public var isOpen: Bool { after == nil }
     public var hasPair: Bool { before.shot != nil && after?.shot != nil }
+
+    /// A closed turn from an agent's screenshots, which are already in the agent file store.
+    /// An After-only proof has no Before rather than a failed one.
+    public static func proof(
+        before: StoredAgentFile?, after: StoredAgentFile, title: String?, url: URL?,
+        receivedAt: Date
+    ) -> TurnCapture {
+        func shot(_ file: StoredAgentFile) -> ShotState {
+            .captured(CapturedShot(
+                file: file.file, finalURL: url, statusCode: nil, isComplete: true,
+                at: receivedAt, editedDuringCapture: false))
+        }
+        return TurnCapture(
+            id: UUID(), source: .agent(title: title), url: url, prompt: nil,
+            startedAt: receivedAt, stoppedAt: receivedAt,
+            before: before.map(shot) ?? .notSent, after: shot(after))
+    }
 }
 
 public enum CaptureSlot: Sendable {
@@ -75,11 +107,16 @@ public enum CaptureSlot: Sendable {
 /// A session keeps its last `maxTurns` turns; older ones and everything on SessionEnd are
 /// deleted from disk. The folder is 0700 and is wiped at launch, since nothing refers to files
 /// left by an earlier run. Session ids never reach a path: each session gets a random folder.
+///
+/// Agent proofs sit in a list of their own, so the page turns keep their order-based rules
+/// (the open turn is the last one). Their images belong to `AgentFileStore`, which the caller
+/// cleans up; only their Changes overlays are written here.
 public struct TurnCaptures {
     public static let maxTurns = 10
 
     public let root: URL
     private var turns: [String: [TurnCapture]] = [:]
+    private var proofs: [String: [TurnCapture]] = [:]
     private var folders: [String: URL] = [:]
     /// Survives a turn without a capture so a later turn compares the same page.
     private var lastURLs: [String: URL] = [:]
@@ -93,6 +130,29 @@ public struct TurnCaptures {
 
     public func turns(for sessionId: String) -> [TurnCapture] {
         turns[sessionId] ?? []
+    }
+
+    public func proofs(for sessionId: String) -> [TurnCapture] {
+        proofs[sessionId] ?? []
+    }
+
+    /// Page turns and agent proofs, oldest first, each by when it started. A proof sent during
+    /// a turn therefore sorts after that turn and stays newest when the turn's After lands.
+    public func timeline(for sessionId: String) -> [TurnCapture] {
+        (turns(for: sessionId) + proofs(for: sessionId)).sorted {
+            ($0.startedAt, $0.source.isAgent ? 1 : 0) < ($1.startedAt, $1.source.isAgent ? 1 : 0)
+        }
+    }
+
+    /// Adds an agent proof; returns the proof dropped to stay within `maxTurns`, whose images
+    /// the caller removes.
+    public mutating func addProof(_ proof: TurnCapture, sessionId: String) -> TurnCapture? {
+        var list = proofs[sessionId] ?? []
+        list.append(proof)
+        let dropped = list.count > Self.maxTurns ? list.removeFirst() : nil
+        if let heatmap = dropped?.diff?.heatmap { try? FileManager.default.removeItem(at: heatmap) }
+        proofs[sessionId] = list
+        return dropped
     }
 
     public func lastURL(for sessionId: String) -> URL? {
@@ -114,7 +174,7 @@ public struct TurnCaptures {
     ) -> UUID? {
         guard openTurn(for: sessionId) == nil else { return nil }
         let turn = TurnCapture(
-            id: UUID(), url: url, prompt: prompt, startedAt: at, before: before)
+            id: UUID(), source: .page, url: url, prompt: prompt, startedAt: at, before: before)
         lastURLs[sessionId] = url
         if let port = url.port { usedPorts[sessionId, default: []].insert(port) }
         var list = turns[sessionId] ?? []
@@ -208,6 +268,7 @@ public struct TurnCaptures {
 
     public mutating func sessionEnded(_ sessionId: String) {
         turns[sessionId] = nil
+        proofs[sessionId] = nil
         lastURLs[sessionId] = nil
         usedPorts[sessionId] = nil
         if let folder = folders.removeValue(forKey: sessionId) {
@@ -218,24 +279,27 @@ public struct TurnCaptures {
     /// For sessions dropped without a SessionEnd.
     public mutating func retain(sessionIds: Set<String>) {
         let known = Set(turns.keys).union(folders.keys).union(lastURLs.keys)
-            .union(usedPorts.keys)
+            .union(usedPorts.keys).union(proofs.keys)
         for id in known.subtracting(sessionIds) {
             sessionEnded(id)
         }
     }
 
     private func storedTurn(sessionId: String, id: UUID) -> TurnCapture? {
-        turns[sessionId]?.first { $0.id == id }
+        turns[sessionId]?.first { $0.id == id } ?? proofs[sessionId]?.first { $0.id == id }
     }
 
     private mutating func update(
         sessionId: String, turn id: UUID, _ change: (inout TurnCapture) -> Void
     ) {
-        guard var list = turns[sessionId],
-              let index = list.firstIndex(where: { $0.id == id })
-        else { return }
-        change(&list[index])
-        turns[sessionId] = list
+        if var list = turns[sessionId], let index = list.firstIndex(where: { $0.id == id }) {
+            change(&list[index])
+            turns[sessionId] = list
+        } else if var list = proofs[sessionId],
+                  let index = list.firstIndex(where: { $0.id == id }) {
+            change(&list[index])
+            proofs[sessionId] = list
+        }
     }
 
     private mutating func write(_ data: Data, name: String, for sessionId: String) throws -> URL {

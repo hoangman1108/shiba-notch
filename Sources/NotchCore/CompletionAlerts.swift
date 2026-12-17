@@ -8,10 +8,13 @@ public struct Completion: Identifiable, Equatable, Sendable {
     public let turn: Int
     public let project: String
     public let summary: String?
-    public let duration: TimeInterval
+    /// nil for a `shiba notify` notice, which reports no turn length.
+    public let duration: TimeInterval?
     public let finishedAt: Date
     /// Copied at Stop: a SessionEnd right after it removes the session, and Open must still work.
     public let focus: FocusTarget
+    /// False for a notice from a script outside any agent session: there is nothing to open.
+    public let canOpen: Bool
     /// Arrives after the completion: git diffs the turn once Stop has been handled.
     public var turnDiff: TurnDiffSummary?
 
@@ -20,9 +23,10 @@ public struct Completion: Identifiable, Equatable, Sendable {
         turn: Int,
         project: String,
         summary: String?,
-        duration: TimeInterval,
+        duration: TimeInterval?,
         finishedAt: Date,
         focus: FocusTarget,
+        canOpen: Bool = true,
         turnDiff: TurnDiffSummary? = nil
     ) {
         self.sessionId = sessionId
@@ -32,6 +36,7 @@ public struct Completion: Identifiable, Equatable, Sendable {
         self.duration = duration
         self.finishedAt = finishedAt
         self.focus = focus
+        self.canOpen = canOpen
         self.turnDiff = turnDiff
     }
 }
@@ -62,6 +67,26 @@ public enum CompletionDetector {
             duration: duration,
             finishedAt: now,
             focus: focus
+        )
+    }
+}
+
+public enum AgentNotice {
+    /// A `shiba notify` card. In a session it takes that session's slot, so the turn's own
+    /// Finished later replaces it; outside one it gets an id of its own and no Open.
+    public static func completion(
+        title: String, body: String?, project: String?, session: AgentSession?, cwd: String,
+        now: Date
+    ) -> Completion {
+        Completion(
+            sessionId: session?.id ?? "notice-\(UUID().uuidString)",
+            turn: session?.turn ?? 0,
+            project: project ?? session?.projectName ?? URL(fileURLWithPath: cwd).lastPathComponent,
+            summary: body.map { "\(title): \($0)" } ?? title,
+            duration: nil,
+            finishedAt: now,
+            focus: session?.focus ?? FocusTarget(),
+            canOpen: session != nil
         )
     }
 }

@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# shiba: send screenshots, notices and files from an agent (or any script) to ShibaNotch.
+# Run `shiba --help` for usage.
+set -euo pipefail
+
+socket="$HOME/Library/Application Support/ShibaNotch/notch.sock"
+max_bytes=$((25 * 1024 * 1024))
+max_files=10
+
+usage() {
+  cat <<'EOF'
+usage:
+  shiba proof <before.png> <after.png> [--title T] [--url U]
+  shiba proof <after.png> [--title T] [--url U]
+  shiba notify "<title>" [--body B] [--project P]
+  shiba send <file>...
+  shiba --help
+
+proof   Shows a Before and After (or an After alone) in this session's Before/After viewer
+        in ShibaNotch, labelled "Sent by agent". Run it after a change you can see: a UI
+        tweak, a layout fix, a new screen. --title says what changed; --url names the page.
+        Outside any agent session the images go to the Inbox as a Photos card instead.
+notify  Shows a Finished banner and an Inbox card. --body adds a line, --project names it
+        (default: the session's project, else this folder's name).
+send    Puts up to 10 files in the Inbox as a Photos or Files card, with Quick Look, Reveal
+        and Attach to reply. It stays until closed.
+
+Images: PNG, JPEG or HEIC. send also takes PDF. Each file at most 25 MB. ShibaNotch copies
+the files, so they can be deleted right after.
+
+The session comes from CLAUDE_CODE_SESSION_ID when set (Claude Code sets it for commands it
+runs), else from the current folder.
+
+Exit status: 0 sent, 1 refused or failed, 2 bad arguments, 3 ShibaNotch is not running.
+EOF
+}
+
+fail() {
+  echo "shiba: $1" >&2
+  exit "${2:-1}"
+}
+
+usage_error() {
+  echo "shiba: $1" >&2
+  echo "Run 'shiba --help' for usage." >&2
+  exit 2
+}
+
+# Prints the file's absolute path after checking its type and size. $2 is "image" or "any".
+# Call it as a plain assignment: set -e does not stop the script for a failure inside an
+# && list or a command that only uses the output.
+checked_path() {
+  local path="$1" allowed="$2" extension size
+  [[ -e "$path" ]] || usage_error "$path does not exist"
+  [[ -f "$path" ]] || usage_error "$path is not a regular file"
+  extension="$(printf '%s' "${path##*.}" | tr '[:upper:]' '[:lower:]')"
+  case "$extension" in
+  png | jpg | jpeg | heic) ;;
+  pdf) [[ "$allowed" == any ]] || usage_error "$path: proof takes PNG, JPEG or HEIC images" ;;
+  *) usage_error "$path: only PNG, JPEG, HEIC$([[ "$allowed" == any ]] && echo " or PDF") files" ;;
+  esac
+  size="$(stat -f %z "$path")"
+  ((size <= max_bytes)) || usage_error "$path is $size bytes; the limit is $max_bytes"
+  realpath "$path"
+}
+
+need_value() {
+  if [[ $# -lt 2 || -z "$2" ]]; then
+    usage_error "$1 needs a value"
+  fi
+}
+
+# Posts the JSON on stdin to /$1 and prints the reply body.
+post() {
+  local route="$1" response status reply code=0
+  [[ -S "$socket" ]] || fail "ShibaNotch is not running (no socket at $socket)" 3
+  response="$(curl --silent --show-error --unix-socket "$socket" --max-time 30 \
+    -H 'Content-Type: application/json' -H 'Expect:' --data-binary @- \
+    --write-out '\n%{http_code}' "http://localhost/$route" 2>&1)" || code=$?
+  if ((code == 7)); then
+    fail "ShibaNotch is not running (nothing listens on $socket)" 3
+  elif ((code != 0)); then
+    fail "could not reach ShibaNotch: ${response##*$'\n'}"
+  fi
+  status="${response##*$'\n'}"
+  reply="${response%$'\n'*}"
+  if [[ "$status" != 200 ]]; then
+    fail "ShibaNotch refused it ($status): $(jq -r '.error // .' <<<"$reply" 2>/dev/null || echo "$reply")"
+  fi
+  printf '%s' "$reply"
+}
+
+# The fields every request carries: who sent it and from where.
+origin_json() {
+  jq -n --arg session_id "${CLAUDE_CODE_SESSION_ID:-}" --arg cwd "$PWD" \
+    '{cwd: $cwd} + (if $session_id == "" then {} else {session_id: $session_id} end)'
+}
+
+proof() {
+  local title="" url="" files=() path
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+    --title | --url)
+      need_value "$@"
+      [[ "$1" == --title ]] && title="$2" || url="$2"
+      shift 2
+      ;;
+    --*) usage_error "unknown option $1" ;;
+    *)
+      path="$(checked_path "$1" image)"
+      files+=("$path")
+      shift
+      ;;
+    esac
+  done
+  local before="" after
+  case ${#files[@]} in
+  1) after="${files[0]}" ;;
+  2) before="${files[0]}" after="${files[1]}" ;;
+  *) usage_error "proof takes an after image, or a before and an after image" ;;
+  esac
+  if [[ -n "$url" && ! "$url" =~ ^https?:// ]]; then
+    usage_error "--url must start with http:// or https://"
+  fi
+  local reply
+  reply="$(origin_json | jq -c --arg before "$before" --arg after "$after" \
+    --arg title "$title" --arg url "$url" \
+    '. + {after: $after} + ({before: $before, title: $title, url: $url}
+			| with_entries(select(.value != "")))' | post proof)"
+  if [[ "$(jq -r .shown_as <<<"$reply")" == proof ]]; then
+    echo "Sent to the Before/After viewer."
+  else
+    echo "No agent session runs in $PWD; sent to the Inbox as a Photos card."
+  fi
+}
+
+notify() {
+  [[ $# -ge 1 && -n "$1" && "$1" != --* ]] || usage_error "notify needs a title"
+  local title="$1" body="" project=""
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+    --body | --project)
+      need_value "$@"
+      [[ "$1" == --body ]] && body="$2" || project="$2"
+      shift 2
+      ;;
+    *) usage_error "unknown argument $1" ;;
+    esac
+  done
+  origin_json | jq -c --arg title "$title" --arg body "$body" --arg project "$project" \
+    '. + ({title: $title, body: $body, project: $project}
+			| with_entries(select(.value != "")))' | post notify >/dev/null
+  echo "Sent a Finished card."
+}
+
+send() {
+  [[ $# -ge 1 ]] || usage_error "send needs at least one file"
+  [[ $# -le max_files ]] || usage_error "send takes at most $max_files files at once"
+  local files=() file path
+  for file in "$@"; do
+    [[ "$file" != --* ]] || usage_error "unknown option $file"
+    path="$(checked_path "$file" any)"
+    files+=("$path")
+  done
+  origin_json | jq -c '. + {files: $ARGS.positional}' --args "${files[@]}" |
+    post files >/dev/null
+  echo "Sent ${#files[@]} file(s) to the Inbox."
+}
+
+command -v jq >/dev/null 2>&1 || fail "jq is needed (it ships in /usr/bin on macOS 15 and later)"
+
+[[ $# -ge 1 ]] || {
+  usage >&2
+  exit 2
+}
+command="$1"
+shift
+case "$command" in
+proof) proof "$@" ;;
+notify) notify "$@" ;;
+send) send "$@" ;;
+-h | --help | help) usage ;;
+*) usage_error "unknown command $command" ;;
+esac
