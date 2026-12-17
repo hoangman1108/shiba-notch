@@ -143,6 +143,45 @@ extension AppModel {
         }
     }
 
+    /// Command-V with files or a copied image on the pasteboard attaches them to the draft of
+    /// `id`; text is left to the field. Returns whether the paste was taken.
+    func pasteChatAttachments(for id: UUID?) -> Bool {
+        let pasteboard = NSPasteboard.general
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options)
+            as? [URL] ?? []
+        let png = pasteboard.data(forType: .png)
+        let image = png.map { ($0, "png") } ?? pasteboard.data(forType: .tiff).map { ($0, "tiff") }
+        let action = AttachmentIntake.pasteAction(
+            hasFileURLs: !urls.isEmpty, hasImage: image != nil,
+            hasText: pasteboard.string(forType: .string) != nil)
+        guard action == .attach else { return false }
+        if !urls.isEmpty {
+            Task { await importChatAttachments(urls, for: id) }
+        } else if let (data, ext) = image {
+            pasteChatImage(data, extension: ext, for: id)
+        }
+        return true
+    }
+
+    /// The store imports files, so the copied image goes through a temporary one.
+    private func pasteChatImage(_ data: Data, extension ext: String, for id: UUID?) {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ShibaNotch-paste-\(UUID().uuidString)")
+        let file = folder.appendingPathComponent("Pasted image.\(ext)")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: file)
+        } catch {
+            chatNotice = "Could not read the copied image: \(error.localizedDescription)"
+            return
+        }
+        Task {
+            await importChatAttachments([file], for: id)
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
     /// Copies the files in off the main actor (an image may be converted to PNG), keeping the
     /// message under the per-message total; each file that can't be attached gets a line.
     func importChatAttachments(_ urls: [URL], for id: UUID?) async {

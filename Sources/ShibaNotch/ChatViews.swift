@@ -112,6 +112,7 @@ struct ChatField: View {
     var fill = Theme.surfaceCode
     let onSend: () -> Void
     @FocusState private var focused: Bool
+    @State private var pasteMonitor = PasteMonitor()
 
     private var attachments: [ChatAttachment] { model.chatAttachments(for: chatID) }
 
@@ -136,6 +137,8 @@ struct ChatField: View {
         .padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
         .onChange(of: model.chatFieldFocusRequest) { focused = true }
+        .onAppear { pasteMonitor.start { focused && model.pasteChatAttachments(for: chatID) } }
+        .onDisappear { pasteMonitor.stop() }
     }
 
     private var fieldRow: some View {
