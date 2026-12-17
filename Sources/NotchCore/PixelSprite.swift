@@ -36,12 +36,6 @@ public struct PixelSprite: Sendable, Equatable {
             String(cells[start..<min(start + width, cells.count)])
         }
     }
-
-    public func frameIndex(at seconds: Double) -> Int {
-        guard frames.count > 1, fps > 0 else { return 0 }
-        let tick = Int((seconds * fps).rounded(.down))
-        return ((tick % frames.count) + frames.count) % frames.count
-    }
 }
 
 extension AgentPhase {

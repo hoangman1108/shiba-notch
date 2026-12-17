@@ -1,118 +1,201 @@
+import AppKit
 import NotchCore
 import SwiftUI
 
-/// Draws a pixel sprite one rect per pixel, or one round dot per outline pixel in the dots
+/// Draws a pixel sprite one square per pixel, or one round dot per outline pixel in the dots
 /// style, at the largest whole number of device pixels per art pixel that fits, so edges stay
 /// hard. Shows frame 0 unless animating, and always under Reduce Motion.
-struct PixelSpriteView: View {
+///
+/// Core Animation plays the frames: a TimelineView here made SwiftUI lay out and commit the
+/// whole panel on every sprite tick.
+struct PixelSpriteView: NSViewRepresentable {
     let sprite: PixelSprite
     let isAnimating: Bool
     var style: AvatarStyle = .pixel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.displayScale) private var displayScale
 
-    private var plays: Bool { isAnimating && !reduceMotion && sprite.frames.count > 1 }
+    func makeNSView(context: Context) -> SpriteLayerView { SpriteLayerView() }
 
-    var body: some View {
-        // .periodic has no `paused` flag, so a still sprite drops the TimelineView entirely
-        // and schedules no redraws.
-        if plays {
-            TimelineView(.periodic(from: .now, by: 1 / sprite.fps)) { context in
-                frameCanvas(sprite.frameIndex(at: context.date.timeIntervalSinceReferenceDate))
-            }
-        } else {
-            frameCanvas(0)
+    func updateNSView(_ view: SpriteLayerView, context: Context) {
+        let plays = isAnimating && !context.environment.accessibilityReduceMotion
+        view.content = SpriteLayerView.Content(
+            sprite: sprite,
+            style: style,
+            plays: plays && sprite.frames.count > 1,
+            displayScale: context.environment.displayScale
+        )
+    }
+}
+
+final class SpriteLayerView: NSView {
+    struct Content: Equatable {
+        let sprite: PixelSprite
+        let style: AvatarStyle
+        let plays: Bool
+        let displayScale: CGFloat
+    }
+
+    private static let animationKey = "frames"
+
+    private let spriteLayer = CALayer()
+    private var shownScale = 0
+    var content: Content? {
+        didSet {
+            guard content != oldValue else { return }
+            shownScale = 0
+            needsLayout = true
         }
     }
 
-    private func frameCanvas(_ index: Int) -> some View {
-        Canvas { context, size in
-            switch style {
-            case .pixel: draw(sprite.frames[index], in: &context, size: size, dots: false)
-            case .dots where !sprite.halftone.isEmpty:
-                drawHalftone(sprite.frames[index], in: &context, size: size)
-            case .dots: draw(sprite.outline(of: index), in: &context, size: size, dots: true)
-            }
-        }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(spriteLayer)
     }
 
-    private func draw(
-        _ frame: [String],
-        in context: inout GraphicsContext,
-        size: CGSize,
-        dots: Bool
-    ) {
-        let (pixel, origin) = layout(in: size)
-        let originX = origin.x, originY = origin.y
-        let dotInset = pixel / 6
-        var paths: [Character: Path] = [:]
-        for (y, row) in frame.enumerated() {
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used from a nib") }
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        guard let content else { return }
+        let sprite = content.sprite
+        let displayScale = content.displayScale
+        let fit = min(
+            bounds.width / CGFloat(sprite.width), bounds.height / CGFloat(sprite.height))
+        let scale = max(1, Int((fit * displayScale).rounded(.down)))
+        let size = CGSize(
+            width: CGFloat(sprite.width * scale) / displayScale,
+            height: CGFloat(sprite.height * scale) / displayScale)
+        func snapped(_ value: CGFloat) -> CGFloat {
+            (value * displayScale).rounded(.down) / displayScale
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        spriteLayer.contentsScale = displayScale
+        spriteLayer.frame = CGRect(
+            origin: CGPoint(
+                x: snapped((bounds.width - size.width) / 2),
+                y: snapped((bounds.height - size.height) / 2)),
+            size: size)
+        guard scale != shownScale else { return }
+        shownScale = scale
+        show(content, scale: scale)
+    }
+
+    private func show(_ content: Content, scale: Int) {
+        let sprite = content.sprite
+        spriteLayer.removeAnimation(forKey: Self.animationKey)
+        spriteLayer.contents = SpriteFrameCache.frame(
+            0, of: sprite, style: content.style, scale: scale)
+        guard content.plays else { return }
+        let count = sprite.frames.count
+        let animation = CAKeyframeAnimation(keyPath: "contents")
+        animation.values = sprite.frames.indices.compactMap {
+            SpriteFrameCache.frame($0, of: sprite, style: content.style, scale: scale)
+        }
+        animation.calculationMode = .discrete
+        animation.keyTimes = (0...count).map { NSNumber(value: Double($0) / Double(count)) }
+        animation.duration = Double(count) / sprite.fps
+        animation.repeatCount = .infinity
+        animation.isRemovedOnCompletion = false
+        // Every sprite follows the wall clock, so rows in the same phase move in step.
+        animation.timeOffset = Date().timeIntervalSinceReferenceDate
+            .truncatingRemainder(dividingBy: animation.duration)
+        // Without a range the display refreshes at its full rate between sprite frames.
+        let rate = Float(sprite.fps)
+        animation.preferredFrameRateRange = CAFrameRateRange(
+            minimum: rate, maximum: rate, preferred: rate)
+        spriteLayer.add(animation, forKey: Self.animationKey)
+    }
+}
+
+/// Rendered frames, kept for the app's life. The sprite list is fixed, so this stops growing; the
+/// empty-state horse is the largest at about 7 MB on a 2x display.
+@MainActor
+private enum SpriteFrameCache {
+    private struct Key: Hashable {
+        let sprite: String
+        let frame: Int
+        let style: AvatarStyle
+        let scale: Int
+    }
+
+    private static var images: [Key: CGImage] = [:]
+
+    static func frame(
+        _ index: Int, of sprite: PixelSprite, style: AvatarStyle, scale: Int
+    ) -> CGImage? {
+        let key = Key(sprite: sprite.name, frame: index, style: style, scale: scale)
+        if let image = images[key] { return image }
+        let image = render(index, of: sprite, dots: style == .dots, scale: scale)
+        images[key] = image
+        return image
+    }
+
+    private static func render(
+        _ index: Int, of sprite: PixelSprite, dots: Bool, scale: Int
+    ) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = CGContext(
+                data: nil, width: sprite.width * scale, height: sprite.height * scale,
+                bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.translateBy(x: 0, y: CGFloat(sprite.height * scale))
+        context.scaleBy(x: 1, y: -1)
+        if dots && !sprite.halftone.isEmpty {
+            fillHalftone(sprite.frames[index], of: sprite, scale: CGFloat(scale), in: context)
+            return context.makeImage()
+        }
+        let dotInset = CGFloat(scale) / 6
+        let rows = dots ? sprite.outline(of: index) : sprite.frames[index]
+        for (y, row) in rows.enumerated() {
             for (x, key) in row.enumerated() where key != PixelSprite.transparent {
-                let rect = CGRect(
-                    x: originX + CGFloat(x) * pixel,
-                    y: originY + CGFloat(y) * pixel,
-                    width: pixel,
-                    height: pixel
-                )
-                if dots && key != PixelSprite.solidKey {
-                    let dot = rect.insetBy(dx: dotInset, dy: dotInset)
-                    paths[key, default: Path()].addEllipse(in: dot)
+                let isSolid = key == PixelSprite.solidKey
+                let colorKey = dots && isSolid ? PixelSprite.dotKey : key
+                guard let color = sprite.palette[colorKey] else { continue }
+                context.setFillColor(color.cgColor(in: space))
+                let rect = CGRect(x: x * scale, y: y * scale, width: scale, height: scale)
+                if dots && !isSolid {
+                    context.fillEllipse(in: rect.insetBy(dx: dotInset, dy: dotInset))
                 } else {
-                    paths[key, default: Path()].addRect(rect)
+                    context.fill(rect)
                 }
             }
         }
-        for (key, path) in paths {
-            let colorKey = dots && key == PixelSprite.solidKey ? PixelSprite.dotKey : key
-            guard let color = sprite.palette[colorKey] else { continue }
-            context.fill(path, with: .color(Color(pixel: color)))
-        }
+        return context.makeImage()
     }
 
     /// Every pixel becomes a white dot sized by its key's weight, so tone reads as dot density
     /// the way a printed halftone does.
-    private func drawHalftone(_ frame: [String], in context: inout GraphicsContext, size: CGSize) {
-        let grid = layout(in: size)
-        var dots = Path()
+    private static func fillHalftone(
+        _ frame: [String], of sprite: PixelSprite, scale: CGFloat, in context: CGContext
+    ) {
+        guard let white = sprite.palette[PixelSprite.dotKey], let space = context.colorSpace
+        else { return }
+        context.setFillColor(white.cgColor(in: space))
         for (y, row) in frame.enumerated() {
             for (x, key) in row.enumerated() {
                 guard let weight = sprite.halftone[key] else { continue }
-                let diameter = grid.pixel * weight
-                dots.addEllipse(in: CGRect(
-                    x: grid.origin.x + (CGFloat(x) + 0.5) * grid.pixel - diameter / 2,
-                    y: grid.origin.y + (CGFloat(y) + 0.5) * grid.pixel - diameter / 2,
+                let diameter = scale * weight
+                context.fillEllipse(in: CGRect(
+                    x: (CGFloat(x) + 0.5) * scale - diameter / 2,
+                    y: (CGFloat(y) + 0.5) * scale - diameter / 2,
                     width: diameter,
-                    height: diameter
-                ))
+                    height: diameter))
             }
         }
-        guard let white = sprite.palette[PixelSprite.dotKey] else { return }
-        context.fill(dots, with: .color(Color(pixel: white)))
-    }
-
-    /// The whole-device-pixel cell size and the snapped top-left corner that centers the art.
-    private func layout(in size: CGSize) -> (pixel: CGFloat, origin: CGPoint) {
-        let fit = min(size.width / CGFloat(sprite.width), size.height / CGFloat(sprite.height))
-        let pixel = max(1, (fit * displayScale).rounded(.down)) / displayScale
-        let origin = CGPoint(
-            x: snapped((size.width - pixel * CGFloat(sprite.width)) / 2),
-            y: snapped((size.height - pixel * CGFloat(sprite.height)) / 2)
-        )
-        return (pixel, origin)
-    }
-
-    private func snapped(_ value: CGFloat) -> CGFloat {
-        (value * displayScale).rounded(.down) / displayScale
     }
 }
 
-extension Color {
-    init(pixel: PixelColor) {
-        self.init(
-            .sRGB,
-            red: Double(pixel.red) / 255,
-            green: Double(pixel.green) / 255,
-            blue: Double(pixel.blue) / 255
-        )
+extension PixelColor {
+    fileprivate func cgColor(in space: CGColorSpace) -> CGColor {
+        let parts = [red, green, blue].map { CGFloat($0) / 255 } + [1]
+        return CGColor(colorSpace: space, components: parts) ?? .clear
     }
 }
