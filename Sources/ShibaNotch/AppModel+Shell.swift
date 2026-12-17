@@ -46,7 +46,8 @@ extension AppModel {
     }
 
     /// Opening while something waits lands on Inbox; otherwise the last tab stays. A pushed
-    /// detail view does not survive a collapse.
+    /// agent detail does not survive a collapse; an open chat does, so a question asked
+    /// before collapsing shows its answer on the next open.
     func panelWillExpand() {
         selectedAgentID = nil
         clearFreedWorktrees()

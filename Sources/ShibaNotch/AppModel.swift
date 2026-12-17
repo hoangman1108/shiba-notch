@@ -47,6 +47,20 @@ final class AppModel {
     @ObservationIgnored let turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?
     let cleaner = CleanerModel()
+    /// Replaced by the shot run with a runner on a scratch folder.
+    var chat = ChatRunner(configuration: AppModel.chatConfiguration())
+    /// The chat whose thread is pushed inside the Chat tab.
+    var selectedChatID: UUID?
+    var chatAgent: ChatAgent = .claude
+    var chatModel: String?
+    var newChatDraft = ""
+    var chatDrafts: [UUID: String] = [:]
+    var chatNotice: String?
+    @ObservationIgnored let codexModels = ChatModelCatalog.codex()
+    #if DEBUG
+    /// A streaming answer for the shot run, which never launches a CLI.
+    @ObservationIgnored var stagedChatActivities: [UUID: ChatActivity] = [:]
+    #endif
     var agentHooks = AgentHooksModel()
 
     @ObservationIgnored var onNewBanner: (() -> Void)?
@@ -138,6 +152,7 @@ final class AppModel {
         outboxTask?.cancel()
         await broker?.cancelAll()
         server?.stop()
+        await chat.stopAll()
     }
 
     func decide(id: UUID, decision: ApprovalDecision) {

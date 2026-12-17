@@ -9,7 +9,7 @@ struct AgentDetailView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            BackButton { model.selectedAgentID = nil }
+            BackButton(title: "Agents") { model.selectedAgentID = nil }
             VStack(alignment: .leading, spacing: 8) {
                 AgentDetailHeader(
                     session: session,
@@ -34,14 +34,15 @@ struct AgentDetailView: View {
     }
 }
 
-private struct BackButton: View {
+struct BackButton: View {
+    let title: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
-                Text("Agents").font(.system(size: 11, weight: .semibold))
+                Text(title).font(.system(size: 11, weight: .semibold))
             }
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 8)
@@ -50,7 +51,7 @@ private struct BackButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .help("Back (Escape)")
-        .accessibilityLabel("Back to agents")
+        .accessibilityLabel("Back to \(title.lowercased())")
     }
 }
 

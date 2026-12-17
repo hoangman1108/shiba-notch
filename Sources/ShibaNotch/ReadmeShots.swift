@@ -19,6 +19,11 @@ enum ReadmeShots {
                 try capture(scene.view, size: scene.canvasSize).write(to: url)
                 print("wrote \(url.path)")
             }
+            let chat = outputDirectory.appendingPathComponent("panel-chat.png")
+            let chatSize = CGSize(width: 960, height: 372)
+            let chatView = try ChatShotScene.finished.view(storeIn: outputDirectory, size: chatSize)
+            try capture(chatView, size: chatSize).write(to: chat)
+            print("wrote \(chat.path)")
             let frames = outputDirectory.appendingPathComponent("sprite-frames")
             try SpriteFrames.write(to: frames)
             print("wrote sprite frames to \(frames.path)")
@@ -113,7 +118,7 @@ enum ShotScene: String, CaseIterable {
 /// A made-up desktop: a soft gradient wallpaper and a menu bar, with the notch centered on
 /// top. The outer corners are rounded and transparent, so the image sits well on GitHub's
 /// light and dark themes alike.
-private struct ShotBackdrop<Notch: View>: View {
+struct ShotBackdrop<Notch: View>: View {
     let size: CGSize
     @ViewBuilder let notch: Notch
 

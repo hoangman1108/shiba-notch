@@ -76,6 +76,13 @@ chips you can click.
   open its detail and send it a message from the notch.
 - **Cleaner** finds worktrees and developer caches you can safely reclaim, shows what each would
   cost to delete and asks before it removes anything.
+- **Chat** asks Claude or Codex a quick question without opening a project. The answer streams
+  from the CLI already on your Mac, started in an empty folder with its tools off, and Continue
+  in Terminal picks the chat up in a full session.
+
+<p align="center">
+  <img src="docs/images/panel-chat.png" width="960" alt="The Chat tab: a question about Swift actors and a finished answer from Claude Sonnet, with Copy, Continue in Terminal, New chat and Delete.">
+</p>
 
 ## Meet the cast
 
@@ -100,6 +107,7 @@ Settings (<kbd>⌘</kbd><kbd>,</kbd> from the paw menu) switch the avatars betwe
 - Swift 6.2 (Xcode 26) to build
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) with the ShibaNotch hooks installed
 - [`gh`](https://cli.github.com), logged in, for the PRs tab
+- The `claude` or `codex` CLI, signed in, for the Chat tab
 - `jq` for click-to-focus (it ships in `/usr/bin` since macOS 15)
 
 ## Install and update
