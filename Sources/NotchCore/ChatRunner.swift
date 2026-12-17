@@ -6,15 +6,24 @@ public struct ChatActivity: Equatable, Sendable {
     public var text = ""
     /// A message typed while this answer streams; it is sent when the answer finishes.
     public var queued: ChatDraft?
+    /// The tool in use since the last text, such as Read or Bash.
+    public var tool: String?
+    /// Code mode: the tool waiting for an answer in the notch.
+    public var awaitingApproval: String?
     fileprivate var needsBreak = false
     fileprivate var failure: ChatFailure?
     /// An error line that may be followed by a finished turn; it counts only on a failed exit.
     fileprivate var warning: ChatFailure?
     fileprivate var stopRequested = false
 
-    public init(text: String = "", queued: ChatDraft? = nil) {
+    public init(
+        text: String = "", queued: ChatDraft? = nil, tool: String? = nil,
+        awaitingApproval: String? = nil
+    ) {
         self.text = text
         self.queued = queued
+        self.tool = tool
+        self.awaitingApproval = awaitingApproval
     }
 
     fileprivate mutating func startBlock() {
@@ -22,6 +31,7 @@ public struct ChatActivity: Equatable, Sendable {
     }
 
     fileprivate mutating func appendDelta(_ delta: String) {
+        tool = nil
         if needsBreak { text += "\n\n" }
         needsBreak = false
         text += delta
@@ -43,13 +53,17 @@ public final class ChatRunner {
         public var environment: [String: String]
         public var resolveExecutable: @Sendable (ChatAgent) async -> String?
         public var codexDefaultModel: @Sendable () -> String?
+        /// Where Claude Code records which folders the user trusted; Code mode needs one.
+        public var claudeTrustFile: URL
 
         public init(
             store: ChatStore, attachments: ChatAttachmentStore? = nil, workspace: URL,
             environment: [String: String] = ProcessInfo.processInfo.environment,
             resolveExecutable: @escaping @Sendable (ChatAgent) async -> String?,
-            codexDefaultModel: @escaping @Sendable () -> String? = { nil }
+            codexDefaultModel: @escaping @Sendable () -> String? = { nil },
+            claudeTrustFile: URL = ClaudeTrust.defaultFile
         ) {
+            self.claudeTrustFile = claudeTrustFile
             self.store = store
             self.attachments =
                 attachments
@@ -75,6 +89,10 @@ public final class ChatRunner {
     public nonisolated let attachmentStore: ChatAttachmentStore
     @ObservationIgnored private let configuration: Configuration
     @ObservationIgnored private var processes: [UUID: ChatProcess] = [:]
+    /// When each Code chat's last run ended, so its trailing SessionEnd hook still counts as
+    /// the chat's.
+    @ObservationIgnored private var codeRunEndedAt: [UUID: Date] = [:]
+    static let codeSessionGrace: TimeInterval = 15
     /// Found once per agent; a login-shell lookup costs a shell start.
     @ObservationIgnored private var executables: [ChatAgent: String] = [:]
 
@@ -101,17 +119,33 @@ public final class ChatRunner {
 
     public func chat(_ id: UUID) -> Chat? { chats.first { $0.id == id } }
 
+    /// The Code chat whose CLI session this is, while the chat runs it. Its hooks reach the
+    /// notch like any session's, but it runs one process per message and the user watches it
+    /// in the Chat tab. Once idle, the same id may be resumed in Terminal (Continue in
+    /// Terminal), and that interactive session is the user's own again.
+    public func codeChat(owning sessionID: String, now: Date = .now) -> Chat? {
+        guard
+            let chat = chats.first(where: {
+                $0.effectiveMode == .code && $0.sessionID == sessionID
+            })
+        else { return nil }
+        if activities[chat.id] != nil { return chat }
+        guard let ended = codeRunEndedAt[chat.id] else { return nil }
+        return now.timeIntervalSince(ended) < Self.codeSessionGrace ? chat : nil
+    }
+
     public func isAnswering(_ id: UUID) -> Bool { activities[id] != nil }
 
     /// Starts a chat with its first message. Returns `nil` for a message with no text or files.
     @discardableResult
     public func startChat(
-        agent: ChatAgent, model: String?, text: String, attachments: [ChatAttachment] = [],
-        now: Date = .now
+        agent: ChatAgent, model: String?, mode: ChatMode = .chat, project: URL? = nil,
+        text: String, attachments: [ChatAttachment] = [], now: Date = .now
     ) -> UUID? {
         let draft = ChatDraft(text: text, attachments: attachments)
-        guard !draft.isEmpty else { return nil }
-        let chat = Chat(agent: agent, model: model, createdAt: now)
+        guard !draft.isEmpty, mode.isAvailable(for: agent), !mode.needsProject || project != nil
+        else { return nil }
+        let chat = Chat(agent: agent, model: model, mode: mode, project: project, createdAt: now)
         chats.insert(chat, at: 0)
         send(draft, to: chat.id, now: now)
         return chat.id
@@ -191,9 +225,29 @@ public final class ChatRunner {
             fail(id, .binaryMissing(chat.agent))
             return
         }
-        let input: (stdin: Data, images: [URL])
+        let directory: URL
         do {
-            input = try await Self.input(for: chat.agent, message, store: attachmentStore)
+            directory = try self.directory(for: chat)
+        } catch let failure as ChatFailure {
+            fail(id, failure)
+            return
+        } catch {
+            fail(id, .other(error.localizedDescription))
+            return
+        }
+        if chat.effectiveMode == .code {
+            let file = configuration.claudeTrustFile
+            let trusted = await Task.detached(priority: .userInitiated) {
+                ClaudeTrust.isTrusted(directory, file: file)
+            }.value
+            guard trusted else {
+                fail(id, .projectUntrusted(directory.path))
+                return
+            }
+        }
+        let input: ChatInput
+        do {
+            input = try await Self.input(for: chat, message, store: attachmentStore)
         } catch let error as ChatAttachmentError {
             fail(id, .attachment(error))
             return
@@ -208,8 +262,10 @@ public final class ChatRunner {
         let process: ChatProcess
         do {
             process = try ChatProcess.launch(
-                executable: executable, arguments: arguments(for: chat, images: input.images),
-                directory: try workspace(), environment: environment(executable: executable),
+                executable: executable,
+                arguments: arguments(for: chat, directory: directory, input: input),
+                directory: directory,
+                environment: environment(executable: executable, mode: chat.effectiveMode),
                 input: input.stdin)
         } catch ChatProcessError.spawnFailed(_, let code) where code == ENOENT {
             executables[chat.agent] = nil
@@ -254,47 +310,70 @@ public final class ChatRunner {
         return found
     }
 
-    /// Reads and base64-encodes the files away from the main actor.
+    private struct ChatInput: Sendable {
+        let stdin: Data
+        let images: [URL]
+        /// Claude Ask and Code: the project's AGENTS.md.
+        let projectNotes: String?
+    }
+
+    /// Reads and base64-encodes the files, and reads the project's notes, away from the main
+    /// actor.
     private nonisolated static func input(
-        for agent: ChatAgent, _ message: ChatDraft, store: ChatAttachmentStore
-    ) async throws -> (stdin: Data, images: [URL]) {
-        try await Task.detached(priority: .userInitiated) {
+        for chat: Chat, _ message: ChatDraft, store: ChatAttachmentStore
+    ) async throws -> ChatInput {
+        let agent = chat.agent
+        let project = chat.effectiveMode.needsProject ? chat.project : nil
+        return try await Task.detached(priority: .userInitiated) {
             switch agent {
             case .claude:
                 let line = try ChatPayload.claudeLine(
                     text: message.text, attachments: message.attachments, store: store)
-                return (line, [])
+                let notes = project.flatMap(ChatCommand.projectNotes(in:))
+                return ChatInput(stdin: line, images: [], projectNotes: notes)
             case .codex:
                 let codex = try ChatPayload.codexInput(
                     text: message.text, attachments: message.attachments, store: store)
-                return (Data(codex.prompt.utf8), codex.images)
+                return ChatInput(
+                    stdin: Data(codex.prompt.utf8), images: codex.images, projectNotes: nil)
             }
         }.value
     }
 
-    private func arguments(for chat: Chat, images: [URL]) -> [String] {
+    private func arguments(for chat: Chat, directory: URL, input: ChatInput) -> [String] {
         switch chat.agent {
         case .claude:
             ChatCommand.claudeArguments(
                 sessionID: chat.sessionID ?? chat.id.uuidString.lowercased(),
-                resume: chat.sessionStarted, model: chat.model)
+                resume: chat.sessionStarted, model: chat.model, mode: chat.effectiveMode,
+                directory: directory, projectNotes: input.projectNotes)
         case .codex:
             ChatCommand.codexArguments(
                 threadID: chat.sessionStarted ? chat.sessionID : nil,
                 model: chat.model ?? configuration.codexDefaultModel(),
-                workspace: configuration.workspace, images: images)
+                mode: chat.effectiveMode, directory: directory, images: input.images)
         }
     }
 
-    private func workspace() throws -> URL {
-        try FileManager.default.createDirectory(
-            at: configuration.workspace, withIntermediateDirectories: true)
-        return configuration.workspace
+    /// Where a chat's CLI runs, and where Continue in Terminal goes: the project for Ask and
+    /// Code, which must still exist, else the shared empty chat folder.
+    public func directory(for chat: Chat) throws -> URL {
+        guard chat.effectiveMode.needsProject else {
+            try FileManager.default.createDirectory(
+                at: configuration.workspace, withIntermediateDirectories: true)
+            return configuration.workspace
+        }
+        guard let project = chat.project else { throw ChatFailure.projectMissing("(none)") }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: project.path, isDirectory: &isDirectory),
+            isDirectory.boolValue
+        else { throw ChatFailure.projectMissing(project.path) }
+        return project
     }
 
     /// The CLI may itself call `node` or other tools from the folder it lives in.
-    private func environment(executable: String) -> [String: String] {
-        var environment = configuration.environment
+    private func environment(executable: String, mode: ChatMode) -> [String: String] {
+        var environment = ChatCommand.environment(configuration.environment, mode: mode)
         let folder = (executable as NSString).deletingLastPathComponent
         let inherited = environment["PATH"].map { ":" + $0 } ?? ""
         environment["PATH"] = folder + ":" + ChatExecutableLocator.searchPath + inherited
@@ -323,6 +402,12 @@ public final class ChatRunner {
             if activities[id]?.failure == nil { activities[id]?.failure = explained(failure, id) }
         case .warning(let failure):
             if activities[id]?.warning == nil { activities[id]?.warning = failure }
+        case .toolStart(let tool):
+            activities[id]?.tool = tool
+        case .approvalRequested(let tool):
+            activities[id]?.awaitingApproval = tool
+        case .approvalAnswered:
+            activities[id]?.awaitingApproval = nil
         }
     }
 
@@ -344,6 +429,7 @@ public final class ChatRunner {
     private func finish(_ id: UUID, now: Date) {
         guard let activity = activities.removeValue(forKey: id) else { return }
         processes[id] = nil
+        if chat(id)?.effectiveMode == .code { codeRunEndedAt[id] = now }
         let text = activity.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let status: ChatMessageStatus =
             activity.failure != nil ? .failed : activity.stopRequested ? .stopped : .done

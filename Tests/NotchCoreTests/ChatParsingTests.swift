@@ -26,7 +26,7 @@ import Testing
         #expect(claude(line) == [.textDelta("ello there")])
     }
 
-    @Test func claudeIgnoresThinkingToolInputAndTheRepeatedAssistantText() {
+    @Test func claudeKeepsOnlyTheToolNameFromThinkingToolInputAndRepeatedText() {
         let lines = [
             #"{"type":"stream_event","event":{"type":"content_block_delta","delta":"#
                 + #"{"type":"thinking_delta","thinking":""}}}"#,
@@ -39,7 +39,7 @@ import Testing
             #"{"type":"result","subtype":"success","is_error":false,"result":"hello there"}"#,
             #"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}"#,
         ]
-        #expect(lines.flatMap { claude($0) }.isEmpty)
+        #expect(lines.flatMap { claude($0) } == [.toolStart("Bash")])
     }
 
     @Test func claudeTextBlockStartIsMarked() {
@@ -163,7 +163,7 @@ import Testing
 
     @Test func codexReadOnlyWithoutShellAndPromptOnStdin() {
         let workspace = URL(fileURLWithPath: "/tmp/chat ws")
-        let first = ChatCommand.codexArguments(threadID: nil, model: nil, workspace: workspace)
+        let first = ChatCommand.codexArguments(threadID: nil, model: nil, directory: workspace)
         #expect(first.first == "exec")
         #expect(first.last == "-")
         #expect(!first.contains("resume"))
@@ -172,7 +172,7 @@ import Testing
         #expect(first.joined(separator: " ").contains("--disable shell_tool"))
 
         let next = ChatCommand.codexArguments(
-            threadID: "t1", model: "gpt-5.5", workspace: workspace)
+            threadID: "t1", model: "gpt-5.5", directory: workspace)
         #expect(next.suffix(5) == ["-m", "gpt-5.5", "resume", "t1", "-"])
     }
 
@@ -180,11 +180,11 @@ import Testing
         var chat = Chat(agent: .claude, model: nil, createdAt: .now)
         let workspace = URL(
             fileURLWithPath: "/Users/me/Library/Application Support/X/chat-workspace")
-        #expect(ChatCommand.terminalCommand(for: chat, workspace: workspace) == nil)
+        #expect(ChatCommand.terminalCommand(for: chat, directory: workspace) == nil)
         chat.sessionStarted = true
         let sessionID = chat.sessionID ?? ""
         #expect(
-            ChatCommand.terminalCommand(for: chat, workspace: workspace)
+            ChatCommand.terminalCommand(for: chat, directory: workspace)
                 == "cd '/Users/me/Library/Application Support/X/chat-workspace' && "
                 + "claude --resume '\(sessionID)'")
     }

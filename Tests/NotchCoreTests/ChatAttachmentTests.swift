@@ -296,9 +296,9 @@ import UniformTypeIdentifiers
         let workspace = URL(fileURLWithPath: "/tmp/ws")
         let images = [URL(fileURLWithPath: "/a/1.png"), URL(fileURLWithPath: "/a/2.png")]
         let first = ChatCommand.codexArguments(
-            threadID: nil, model: nil, workspace: workspace, images: images)
+            threadID: nil, model: nil, directory: workspace, images: images)
         let next = ChatCommand.codexArguments(
-            threadID: "t1", model: "gpt-5.5", workspace: workspace, images: images)
+            threadID: "t1", model: "gpt-5.5", directory: workspace, images: images)
 
         #expect(first.suffix(3) == ["--image=/a/1.png", "--image=/a/2.png", "-"])
         #expect(next.suffix(5) == ["--image=/a/1.png", "--image=/a/2.png", "resume", "t1", "-"])

@@ -32,7 +32,14 @@ struct ChatThreadView: View {
                     }
                 }
                 if let activity {
-                    StreamingAnswer(text: activity.text) { model.chat.stop(chat.id) }
+                    StreamingAnswer(activity: activity) { model.stopChat(chat.id) }
+                }
+                // The same card as the Inbox's, without its keyboard shortcuts: Return here
+                // belongs to the chat field.
+                if let approval = model.pendingApproval(forChat: chat.id) {
+                    ApprovalRow(approval: approval, isFirst: false) {
+                        model.decide(id: $0, decision: $1)
+                    }
                 }
             }
             composer
@@ -49,7 +56,8 @@ struct ChatThreadView: View {
             if let queued = activity?.queued { QueuedNote(draft: queued) }
             ChatField(
                 model: model, chatID: chat.id, text: draft,
-                placeholder: "Message \(chat.agent.displayName)",
+                placeholder: "Message \(chat.agent.displayName)"
+                    + (chat.project.map { " about \($0.lastPathComponent)" } ?? ""),
                 sendTitle: activity == nil ? "Send" : "Queue",
                 fill: Theme.surfaceCard
             ) { model.sendChat(chat.id) }
@@ -75,9 +83,9 @@ private struct ChatThreadHeader: View {
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(2)
                 HStack(spacing: 4) {
-                    Text(chat.agent.displayName)
-                    Text("·").foregroundStyle(Theme.textTertiary)
-                    Text(model.chatModelLabel(chat.model, agent: chat.agent))
+                    Text(
+                        ChatLabels.subtitle(
+                            chat, modelLabel: model.chatModelLabel(chat.model, agent: chat.agent)))
                     Text("·").foregroundStyle(Theme.textTertiary)
                     if isAnswering {
                         Text("Answering").foregroundStyle(Theme.statusWorkingText)
@@ -88,6 +96,7 @@ private struct ChatThreadHeader: View {
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textSecondary)
                 .lineLimit(1)
+                .help(chat.projectPath ?? "")
             }
             .padding(.horizontal, 8)
         }
@@ -95,7 +104,11 @@ private struct ChatThreadHeader: View {
 
     private var actions: some View {
         HStack(spacing: 2) {
-            IconButton(symbol: "apple.terminal", help: "Continue in Terminal") {
+            // The interactive CLI runs with the user's full setup, whatever mode the chat had.
+            IconButton(
+                symbol: "apple.terminal",
+                help: "Continue in Terminal, as a full \(chat.agent.displayName) session"
+            ) {
                 model.continueChatInTerminal(chat.id)
             }
             // While an answer streams the CLI is writing the session; two writers would clash.
@@ -242,8 +255,18 @@ private struct AnswerText: View {
 }
 
 private struct StreamingAnswer: View {
-    let text: String
+    let activity: ChatActivity
     let onStop: () -> Void
+
+    private var text: String { activity.text }
+
+    private var status: (String, Color) {
+        if let tool = activity.awaitingApproval {
+            return ("\(tool) is waiting for your OK", Theme.statusInput)
+        }
+        if let tool = activity.tool { return ("Using \(tool)", Theme.statusWorkingText) }
+        return ("Answering", Theme.statusWorkingText)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -259,9 +282,10 @@ private struct StreamingAnswer: View {
             }
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
-                Text("Answering")
+                Text(status.0)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.statusWorkingText)
+                    .foregroundStyle(status.1)
+                    .lineLimit(1)
                 Spacer(minLength: 8)
                 Button(action: onStop) {
                     Label("Stop", systemImage: "stop.fill")

@@ -35,6 +35,8 @@
         case finished
         case error
         case attached
+        case ask
+        case code
 
         var canvasSize: CGSize {
             switch self {
@@ -42,6 +44,8 @@
             case .list: CGSize(width: 960, height: 430)
             case .streaming, .finished, .error: CGSize(width: 960, height: 470)
             case .attached: CGSize(width: 960, height: 520)
+            case .ask: CGSize(width: 960, height: 520)
+            case .code: CGSize(width: 960, height: 520)
             }
         }
 
@@ -57,6 +61,8 @@
                 case .finished: [fixtures.finished]
                 case .error: [fixtures.codexFailed]
                 case .attached: [fixtures.attached]
+                case .ask: [fixtures.asked, fixtures.finished, fixtures.older]
+                case .code: [fixtures.coding]
                 }
             for chat in chats { try store.save(chat) }
 
@@ -66,7 +72,25 @@
                     store: store, workspace: folder.appendingPathComponent("workspace-\(rawValue)"),
                     environment: [:], resolveExecutable: { _ in nil }))
             model.panelTab = .chat
-            model.selectedChatID = self == .empty || self == .list ? nil : chats.first?.id
+            let showsList: Set<ChatShotScene> = [.empty, .list, .ask]
+            model.selectedChatID = showsList.contains(self) ? nil : chats.first?.id
+            if self == .ask {
+                model.chatMode = .ask
+                model.chatProjects = ChatShotFixtures.projects.map {
+                    ChatProject(path: $0, lastUsed: now)
+                }
+                model.chatProject = model.chatProjects.first?.url
+            }
+            if self == .code, let chat = chats.first {
+                model.stagedChatActivities[chat.id] = ChatActivity(
+                    text: "The retry delay doubles after each failure. I'll cap it at 30 s "
+                        + "and add a test for the cap.",
+                    tool: "Edit", awaitingApproval: "Edit")
+                model.chatDrafts[chat.id] = ""
+                model.stage(
+                    StagedState(approvals: [fixtures.edit(sessionID: chat.sessionID ?? "")]),
+                    now: now)
+            }
             if self == .streaming, let id = chats.first?.id {
                 model.stagedChatActivities[id] = fixtures.streamingActivity
                 model.chatDrafts[id] = ""
@@ -159,6 +183,48 @@
 
         private func answer(_ text: String, minutesAgo: Double) -> ChatMessage {
             ChatMessage(role: .assistant, text: text, at: now.addingTimeInterval(-minutesAgo * 60))
+        }
+
+        static let projects = ["/Users/you/code/webapp", "/Users/you/code/api"]
+
+        var asked: Chat {
+            var chat = Chat(
+                agent: .claude, model: "sonnet", mode: .ask,
+                project: URL(fileURLWithPath: Self.projects[0]),
+                createdAt: now.addingTimeInterval(-60))
+            chat.messages = [
+                user("Where do we set the session cookie's lifetime?", minutesAgo: 1),
+                answer(
+                    "In `server/session.ts`: `maxAge` is 14 days, read from "
+                        + "`SESSION_DAYS` in `config/env.ts`.",
+                    minutesAgo: 0.5),
+            ]
+            chat.sessionStarted = true
+            chat.updatedAt = now.addingTimeInterval(-30)
+            return chat
+        }
+
+        var coding: Chat {
+            var chat = Chat(
+                agent: .claude, model: nil, mode: .code,
+                project: URL(fileURLWithPath: Self.projects[1]),
+                createdAt: now.addingTimeInterval(-120))
+            chat.messages = [user("Cap the retry backoff at 30 seconds", minutesAgo: 1)]
+            chat.sessionStarted = true
+            chat.updatedAt = now.addingTimeInterval(-60)
+            return chat
+        }
+
+        func edit(sessionID: String) -> PendingApproval {
+            let input: JSONValue = .object([
+                "file_path": .string(Self.projects[1] + "/src/retry.ts"),
+                "old_string": .string("delay * 2"),
+                "new_string": .string("Math.min(delay * 2, 30_000)"),
+            ])
+            return PendingApproval(
+                id: UUID(), sessionId: sessionID, cwd: Self.projects[1], toolName: "Edit",
+                summary: ApprovalFormatter.summary(toolName: "Edit", toolInput: input),
+                createdAt: now.addingTimeInterval(-4), deadline: now.addingTimeInterval(100))
         }
 
         var finished: Chat {

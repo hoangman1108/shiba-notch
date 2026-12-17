@@ -21,11 +21,22 @@ struct ChatSection: View {
                 ChatList(model: model)
             }
         }
+        .task { await model.refreshChatProjects() }
     }
 }
 
 private struct NewChatCard: View {
     let model: AppModel
+
+    private var projectName: String { model.chatProject?.lastPathComponent ?? "the project" }
+
+    private var placeholder: String {
+        switch model.chatMode {
+        case .chat: "Ask \(model.chatAgent.displayName) a quick question"
+        case .ask: "Ask about \(projectName)"
+        case .code: "Tell Claude what to do in \(projectName)"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -38,15 +49,96 @@ private struct NewChatCard: View {
                 Spacer(minLength: 8)
                 ModelMenu(model: model)
             }
+            HStack(spacing: 2) {
+                ForEach(ChatMode.allCases, id: \.self) { mode in
+                    let blocker = mode == .code ? model.codeModeBlocker : nil
+                    ChoiceChip(title: mode.displayName, isSelected: model.chatMode == mode) {
+                        model.selectChatMode(mode)
+                    }
+                    .disabled(blocker != nil)
+                    .help(blocker ?? ModeNote.summary(mode))
+                }
+                Spacer(minLength: 8)
+                if model.chatMode.needsProject { ProjectMenu(model: model) }
+            }
+            if let note = ModeNote.text(
+                mode: model.chatMode, agent: model.chatAgent, project: projectName)
+            {
+                Text(note)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+            }
             ChatField(
                 model: model, chatID: nil,
                 text: Binding(get: { model.newChatDraft }, set: { model.newChatDraft = $0 }),
-                placeholder: "Ask \(model.chatAgent.displayName) a quick question",
-                sendTitle: "Ask"
+                placeholder: placeholder,
+                sendTitle: model.chatMode == .code ? "Start" : "Ask"
             ) { model.startChat() }
         }
         .padding(8)
         .background(CardBackground())
+    }
+}
+
+/// What a mode may do, said where the user picks it.
+enum ModeNote {
+    static func summary(_ mode: ChatMode) -> String {
+        switch mode {
+        case .chat: "Answers from what the model knows, with no access to your files"
+        case .ask: "Reads a project's files to answer, and changes nothing"
+        case .code: "A full Claude Code session in a project; edits wait for your OK"
+        }
+    }
+
+    static func text(mode: ChatMode, agent: ChatAgent, project: String) -> String? {
+        switch (mode, agent) {
+        case (.chat, _):
+            nil
+        case (.ask, .claude):
+            "Claude can read and search files in \(project). It can't change them or run "
+                + "commands, and can't read outside the folder."
+        case (.ask, .codex):
+            "Codex reads with its shell, so it can also read files outside \(project). Its "
+                + "sandbox blocks every change."
+        case (.code, _):
+            "Runs with your Claude Code settings in \(project). Each edit or command your "
+                + "settings don't already allow waits for your OK in the notch."
+        }
+    }
+}
+
+private struct ProjectMenu: View {
+    let model: AppModel
+
+    var body: some View {
+        Menu {
+            ForEach(model.chatProjects, id: \.path) { project in
+                Button(project.name) { model.chatProject = project.url }
+                    .help(project.path)
+            }
+            if !model.chatProjects.isEmpty { Divider() }
+            Button("Choose Folder…") { model.pickChatProject() }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "folder").font(.system(size: 10, weight: .semibold))
+                Text(model.chatProject?.lastPathComponent ?? "Choose project")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Theme.textSecondary)
+            .frame(maxWidth: 200)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .help(model.chatProject?.path ?? "Folder for new Ask and Code chats")
+        .accessibilityLabel("Project, \(model.chatProject?.lastPathComponent ?? "none")")
     }
 }
 
@@ -55,12 +147,18 @@ private struct ChoiceChip: View {
     let title: String
     let isSelected: Bool
     let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var color: Color {
+        if !isEnabled { return Theme.textTertiary }
+        return isSelected ? Theme.textPrimary : Theme.textSecondary
+    }
 
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
+                .foregroundStyle(color)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
                 .background(Capsule().fill(isSelected ? Theme.surfaceControl : Theme.surfaceNone))
@@ -182,12 +280,13 @@ private struct ChatEmptyState: View {
             PixelSpriteView(sprite: .dachshundRun, isAnimating: false)
                 .frame(width: 48, height: 24)
                 .accessibilityHidden(true)
-            Text("Ask without opening a project")
+            Text("Ask a quick question, or about a project")
                 .font(.system(size: 13, weight: .semibold))
             Text(
-                "The reply comes from the Claude or Codex command line tool already installed "
-                    + "on this Mac, started in an empty folder. Claude runs with no tools; Codex "
-                    + "runs read-only with its shell off. Chats are kept in a folder on this Mac."
+                "Replies come from the Claude or Codex command line tool already installed on "
+                    + "this Mac. Chat runs in an empty folder with no tools. Ask reads the "
+                    + "project you pick and changes nothing. Code is a full Claude Code session "
+                    + "in it. Chats are kept in a folder on this Mac."
             )
             .font(.system(size: 11))
             .foregroundStyle(Theme.textSecondary)
@@ -234,7 +333,7 @@ private struct ChatRow: View {
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                     HStack(spacing: 4) {
-                        Text("\(chat.agent.displayName) · \(modelLabel)")
+                        Text(ChatLabels.subtitle(chat, modelLabel: modelLabel))
                             .foregroundStyle(Theme.textSecondary)
                         if isAnswering {
                             Text("·").foregroundStyle(Theme.textTertiary)
@@ -261,5 +360,17 @@ private struct ChatRow: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the chat")
+    }
+}
+
+enum ChatLabels {
+    /// "Ask · shiba-notch · Claude · Opus"; a plain chat leaves out the mode and folder.
+    static func subtitle(_ chat: Chat, modelLabel: String) -> String {
+        var parts = [chat.agent.displayName, modelLabel]
+        if chat.effectiveMode != .chat {
+            parts.insert(chat.effectiveMode.displayName, at: 0)
+            if let project = chat.project { parts.insert(project.lastPathComponent, at: 1) }
+        }
+        return parts.joined(separator: " · ")
     }
 }

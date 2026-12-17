@@ -9,6 +9,8 @@ import Observation
 final class AgentHooksModel {
     /// Nil until the first `refresh()`, so nothing offers to connect before the file was read.
     private(set) var status: HookStatus?
+    /// Set by `refresh()`: some ShibaNotch hook, current or not, answers permission requests.
+    private(set) var asksTheNotchForPermission = false
     private(set) var lastError: String?
     private(set) var lastBackup: URL?
     @ObservationIgnored let installer: HookInstaller
@@ -50,6 +52,7 @@ final class AgentHooksModel {
 
     func refresh() {
         status = installer.status()
+        asksTheNotchForPermission = installer.asksTheNotchForPermission()
         lastBackup = installer.backups().last
     }
 

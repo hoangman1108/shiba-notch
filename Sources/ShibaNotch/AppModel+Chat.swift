@@ -35,6 +35,72 @@ extension AppModel {
         guard agent != chatAgent else { return }
         chatAgent = agent
         chatModel = nil
+        if !chatMode.isAvailable(for: agent) { chatMode = .ask }
+    }
+
+    /// Why Code can't be picked for the next chat, or nil when it can.
+    var codeModeBlocker: String? {
+        if chatAgent != .claude {
+            return "Codex can't ask before it edits, so Code is Claude only."
+        }
+        if !agentHooks.asksTheNotchForPermission {
+            return "Code asks you in the notch before each edit or command. Connect Claude "
+                + "Code's hooks in Settings → Agents first."
+        }
+        return nil
+    }
+
+    func selectChatMode(_ mode: ChatMode) {
+        guard mode != .code || codeModeBlocker == nil else { return }
+        chatMode = mode
+        if mode.needsProject, chatProject == nil { chatProject = chatProjects.first?.url }
+    }
+
+    /// Reading every transcript folder took 0.6–0.9 s for about 550 folders, so the Chat tab
+    /// rescans at most this often.
+    static let chatProjectsRescanInterval: TimeInterval = 5 * 60
+
+    /// Reads the project candidates off the main actor; the Chat tab calls this when it opens.
+    func refreshChatProjects(now: Date = .now) async {
+        agentHooks.refresh()
+        if let scanned = chatProjectsScannedAt,
+            now.timeIntervalSince(scanned) < Self.chatProjectsRescanInterval
+        {
+            return
+        }
+        chatProjectsScannedAt = now
+        let picked = chat.chats.compactMap { chat in chat.projectPath.map { ($0, chat.updatedAt) } }
+        let live = sessions.map { ($0.cwd, $0.lastEventAt) }
+        let excluded = ChatProjects.temporaryFolders
+        let projectsFolder = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude/projects")
+        let found = await Task.detached(priority: .utility) {
+            let transcripts = ChatProjects.transcriptFolders(in: projectsFolder)
+            return ChatProjects.list(
+                candidates: picked + live + transcripts, excluding: excluded)
+        }.value
+        chatProjects = found
+        if chatMode.needsProject, chatProject == nil { chatProject = found.first?.url }
+    }
+
+    func pickChatProject() {
+        onPinForTyping?()
+        rememberFrontApp()
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose the folder this chat can read"
+        panel.prompt = "Choose"
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
+        panel.begin { [weak self] response in
+            let url = response == .OK ? panel.url : nil
+            Task { @MainActor in
+                self?.onPickerClosed?()
+                if let url { self?.chatProject = url }
+            }
+        }
     }
 
     func startChat() {
@@ -42,10 +108,18 @@ extension AppModel {
             chatNotice = problem.message
             return
         }
+        if chatMode.needsProject, chatProject == nil {
+            chatNotice = "Pick a project folder for \(chatMode.displayName) first."
+            return
+        }
+        if chatMode == .code, let blocker = codeModeBlocker {
+            chatNotice = blocker
+            return
+        }
         guard
             let id = chat.startChat(
-                agent: chatAgent, model: chatModel, text: newChatDraft,
-                attachments: newChatAttachments)
+                agent: chatAgent, model: chatModel, mode: chatMode, project: chatProject,
+                text: newChatDraft, attachments: newChatAttachments)
         else { return }
         newChatDraft = ""
         newChatAttachments = []
@@ -278,7 +352,45 @@ extension AppModel {
         chatFieldFocusRequest += 1
     }
 
+    /// In `-p` a timed-out approval is a denial, so a Code chat gets longer than the default
+    /// window to answer; still under notch-hook.sh's 120 s wait.
+    static let codeChatApprovalWindow: Duration = .seconds(110)
+
+    func approvalWindow(forSession sessionID: String) -> Duration? {
+        chat.codeChat(owning: sessionID) == nil ? nil : Self.codeChatApprovalWindow
+    }
+
+    /// The approval a Code chat is waiting on, if the notch has it.
+    func pendingApproval(forChat id: UUID) -> PendingApproval? {
+        guard let session = chat.chat(id)?.sessionID, chat.codeChat(owning: session)?.id == id
+        else { return nil }
+        return approvals.first { $0.sessionId == session && $0.question == nil }
+    }
+
+    /// Shows a chat's thread in an open, pinned panel.
+    func openChat(_ id: UUID) {
+        panelTab = .chat
+        selectedChatID = id
+        onPinForTyping?()
+    }
+
+    /// Stopping kills the CLI; an approval it waited on would otherwise sit in the notch
+    /// until its deadline.
+    func stopChat(_ id: UUID) {
+        chat.stop(id)
+        dropApprovals(ofChat: id)
+    }
+
+    private func dropApprovals(ofChat id: UUID) {
+        guard let session = chat.chat(id)?.sessionID, chat.codeChat(owning: session)?.id == id
+        else { return }
+        for approval in approvals where approval.sessionId == session {
+            decide(id: approval.id, decision: .passthrough)
+        }
+    }
+
     func deleteChat(_ id: UUID) {
+        dropApprovals(ofChat: id)
         chat.delete(id)
         chat.attachmentStore.discard(chatAttachments(for: id))
         chatDraftAttachments[id] = nil
@@ -291,10 +403,15 @@ extension AppModel {
     /// script that resumes this chat in the interactive CLI. A script file avoids the
     /// Automation permission that scripting a terminal would need.
     func continueChatInTerminal(_ id: UUID) {
-        guard let chat = chat.chat(id),
-            let command = ChatCommand.terminalCommand(
-                for: chat, workspace: ChatStore.defaultWorkspace)
-        else {
+        guard let chat = chat.chat(id) else { return }
+        let directory: URL
+        do {
+            directory = try self.chat.directory(for: chat)
+        } catch {
+            chatNotice = (error as? ChatFailure)?.message ?? error.localizedDescription
+            return
+        }
+        guard let command = ChatCommand.terminalCommand(for: chat, directory: directory) else {
             chatNotice = "This chat has no CLI session yet. Send a message first."
             return
         }

@@ -36,11 +36,14 @@ public enum HookServerError: Error, Equatable, CustomStringConvertible {
 public final class HookServer: Sendable {
     public typealias EventHandler = @Sendable (HookEvent) async -> Void
     public typealias SnapshotProvider = @Sendable () async -> Data
+    /// A session's own approval window, or nil for the default one.
+    public typealias WindowOverride = @Sendable (String) async -> Duration?
     typealias Summarizer = @Sendable (String, JSONValue?) -> String
 
     private let socketURL: URL
     private let broker: ApprovalBroker
     private let approvalWindow: Duration
+    private let windowOverride: WindowOverride
     private let onEvent: EventHandler
     private let snapshot: SnapshotProvider
     private let summarize: Summarizer
@@ -54,6 +57,7 @@ public final class HookServer: Sendable {
         socketURL: URL,
         broker: ApprovalBroker,
         approvalWindow: Duration,
+        windowOverride: @escaping WindowOverride = { _ in nil },
         onEvent: @escaping EventHandler,
         snapshot: @escaping SnapshotProvider,
         agentRoutes: AgentRoutes? = nil
@@ -62,6 +66,7 @@ public final class HookServer: Sendable {
             socketURL: socketURL,
             broker: broker,
             approvalWindow: approvalWindow,
+            windowOverride: windowOverride,
             onEvent: onEvent,
             snapshot: snapshot,
             summarize: ApprovalFormatter.summary(toolName:toolInput:),
@@ -73,6 +78,7 @@ public final class HookServer: Sendable {
         socketURL: URL,
         broker: ApprovalBroker,
         approvalWindow: Duration,
+        windowOverride: @escaping WindowOverride = { _ in nil },
         onEvent: @escaping EventHandler,
         snapshot: @escaping SnapshotProvider,
         summarize: @escaping Summarizer,
@@ -81,6 +87,7 @@ public final class HookServer: Sendable {
         self.socketURL = socketURL
         self.broker = broker
         self.approvalWindow = approvalWindow
+        self.windowOverride = windowOverride
         self.onEvent = onEvent
         self.snapshot = snapshot
         self.summarize = summarize
@@ -354,7 +361,7 @@ public final class HookServer: Sendable {
             toolName: toolName,
             summary: summarize(toolName, event.toolInput),
             createdAt: now,
-            deadline: now.addingTimeInterval(windowSeconds),
+            deadline: now.addingTimeInterval(await windowSeconds(for: event.sessionId)),
             repoRule: RepoAllowRule.from(suggestions: event.permissionSuggestions)
         )
         let decision = await broker.request(approval)
@@ -381,16 +388,17 @@ public final class HookServer: Sendable {
             toolName: "AskUserQuestion",
             summary: asked.question,
             createdAt: now,
-            deadline: now.addingTimeInterval(windowSeconds),
+            deadline: now.addingTimeInterval(await windowSeconds(for: event.sessionId)),
             question: asked
         )
         let decision = await broker.request(approval)
         return .json(200, Self.questionResponse(for: decision, toolInput: toolInput))
     }
 
-    private var windowSeconds: TimeInterval {
-        TimeInterval(approvalWindow.components.seconds)
-            + TimeInterval(approvalWindow.components.attoseconds) / 1e18
+    private func windowSeconds(for sessionId: String) async -> TimeInterval {
+        let window = await windowOverride(sessionId) ?? approvalWindow
+        return TimeInterval(window.components.seconds)
+            + TimeInterval(window.components.attoseconds) / 1e18
     }
 }
 
