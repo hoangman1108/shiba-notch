@@ -5,14 +5,14 @@ import Observation
 public struct ChatActivity: Equatable, Sendable {
     public var text = ""
     /// A message typed while this answer streams; it is sent when the answer finishes.
-    public var queued: String?
+    public var queued: ChatDraft?
     fileprivate var needsBreak = false
     fileprivate var failure: ChatFailure?
     /// An error line that may be followed by a finished turn; it counts only on a failed exit.
     fileprivate var warning: ChatFailure?
     fileprivate var stopRequested = false
 
-    public init(text: String = "", queued: String? = nil) {
+    public init(text: String = "", queued: ChatDraft? = nil) {
         self.text = text
         self.queued = queued
     }
@@ -38,18 +38,24 @@ public struct ChatActivity: Equatable, Sendable {
 public final class ChatRunner {
     public struct Configuration: Sendable {
         public var store: ChatStore
+        public var attachments: ChatAttachmentStore
         public var workspace: URL
         public var environment: [String: String]
         public var resolveExecutable: @Sendable (ChatAgent) async -> String?
         public var codexDefaultModel: @Sendable () -> String?
 
         public init(
-            store: ChatStore, workspace: URL,
+            store: ChatStore, attachments: ChatAttachmentStore? = nil, workspace: URL,
             environment: [String: String] = ProcessInfo.processInfo.environment,
             resolveExecutable: @escaping @Sendable (ChatAgent) async -> String?,
             codexDefaultModel: @escaping @Sendable () -> String? = { nil }
         ) {
             self.store = store
+            self.attachments =
+                attachments
+                ?? ChatAttachmentStore(
+                    directory: store.directory.deletingLastPathComponent()
+                        .appendingPathComponent("chat-attachments", isDirectory: true))
             self.workspace = workspace
             self.environment = environment
             self.resolveExecutable = resolveExecutable
@@ -61,10 +67,12 @@ public final class ChatRunner {
     public private(set) var activities: [UUID: ChatActivity] = [:]
     /// A queued message that was not sent (Stop, or the answer failed), handed back to the
     /// composer once. See `takeReturnedDraft`.
-    public private(set) var returnedDrafts: [UUID: String] = [:]
+    public private(set) var returnedDrafts: [UUID: ChatDraft] = [:]
     public private(set) var unreadableFiles: [URL] = []
     public private(set) var saveError: String?
 
+    /// Sendable, so views can import a picked file off the main actor.
+    public nonisolated let attachmentStore: ChatAttachmentStore
     @ObservationIgnored private let configuration: Configuration
     @ObservationIgnored private var processes: [UUID: ChatProcess] = [:]
     /// Found once per agent; a login-shell lookup costs a shell start.
@@ -72,40 +80,66 @@ public final class ChatRunner {
 
     public init(configuration: Configuration) {
         self.configuration = configuration
+        attachmentStore = configuration.attachments
         let loaded = configuration.store.loadAll()
         chats = loaded.chats
         unreadableFiles = loaded.unreadable
+    }
+
+    /// Removes attachment files no chat refers to. Only the app's own launch calls this, after
+    /// other copies have quit: a second runner (a screenshot run) would otherwise delete the
+    /// files of a draft in the running app. An unreadable chat file may still refer to files,
+    /// so nothing is pruned then.
+    public func pruneAttachments() {
+        guard unreadableFiles.isEmpty else { return }
+        attachmentStore.prune(keeping: Set(chats.flatMap(Self.storedNames)))
+    }
+
+    private static func storedNames(_ chat: Chat) -> [String] {
+        chat.messages.flatMap { $0.attachments ?? [] }.map(\.storedName)
     }
 
     public func chat(_ id: UUID) -> Chat? { chats.first { $0.id == id } }
 
     public func isAnswering(_ id: UUID) -> Bool { activities[id] != nil }
 
-    /// Starts a chat with its first message. Returns `nil` for blank text.
+    /// Starts a chat with its first message. Returns `nil` for a message with no text or files.
     @discardableResult
-    public func startChat(agent: ChatAgent, model: String?, text: String, now: Date = .now) -> UUID?
-    {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    public func startChat(
+        agent: ChatAgent, model: String?, text: String, attachments: [ChatAttachment] = [],
+        now: Date = .now
+    ) -> UUID? {
+        let draft = ChatDraft(text: text, attachments: attachments)
+        guard !draft.isEmpty else { return nil }
         let chat = Chat(agent: agent, model: model, createdAt: now)
         chats.insert(chat, at: 0)
-        send(text, to: chat.id, now: now)
+        send(draft, to: chat.id, now: now)
         return chat.id
     }
 
     /// Sends now, or queues behind the answer that is streaming.
-    public func send(_ text: String, to id: UUID, now: Date = .now) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, chat(id) != nil else { return }
-        if var activity = activities[id] {
-            activity.queued = activity.queued.map { $0 + "\n\n" + trimmed } ?? trimmed
-            activities[id] = activity
+    public func send(
+        _ text: String, attachments: [ChatAttachment] = [], to id: UUID, now: Date = .now
+    ) {
+        send(ChatDraft(text: text, attachments: attachments), to: id, now: now)
+    }
+
+    private func send(_ draft: ChatDraft, to id: UUID, now: Date) {
+        let draft = ChatDraft(
+            text: draft.text.trimmingCharacters(in: .whitespacesAndNewlines),
+            attachments: draft.attachments)
+        guard !draft.isEmpty, chat(id) != nil else { return }
+        if let activity = activities[id] {
+            let queued = activity.queued?.appending(draft) ?? draft
+            activities[id]?.queued = queued
             return
         }
-        update(id, now: now) {
-            $0.messages.append(ChatMessage(role: .user, text: trimmed, at: now))
-        }
+        let message = ChatMessage(
+            role: .user, text: draft.text,
+            attachments: draft.attachments.isEmpty ? nil : draft.attachments, at: now)
+        update(id, now: now) { $0.messages.append(message) }
         activities[id] = ChatActivity()
-        Task { await run(id, prompt: trimmed, allowRestart: true) }
+        Task { await run(id, message: draft, allowRestart: true) }
     }
 
     public func stop(_ id: UUID) {
@@ -128,8 +162,14 @@ public final class ChatRunner {
     }
 
     public func delete(_ id: UUID) {
+        // Files of a queued or handed-back message belong to this chat too.
+        let unsent =
+            (activities[id]?.queued?.attachments ?? []) + (returnedDrafts[id]?.attachments ?? [])
         stop(id)
         activities[id] = nil
+        if let chat = chat(id) {
+            attachmentStore.discard(chat.messages.flatMap { $0.attachments ?? [] } + unsent)
+        }
         returnedDrafts[id] = nil
         chats.removeAll { $0.id == id }
         do {
@@ -139,16 +179,26 @@ public final class ChatRunner {
         }
     }
 
-    public func takeReturnedDraft(_ id: UUID) -> String? {
+    public func takeReturnedDraft(_ id: UUID) -> ChatDraft? {
         returnedDrafts.removeValue(forKey: id)
     }
 
     // MARK: Running
 
-    private func run(_ id: UUID, prompt: String, allowRestart: Bool) async {
+    private func run(_ id: UUID, message: ChatDraft, allowRestart: Bool) async {
         guard let chat = chat(id) else { return }
         guard let executable = await executable(for: chat.agent) else {
             fail(id, .binaryMissing(chat.agent))
+            return
+        }
+        let input: (stdin: Data, images: [URL])
+        do {
+            input = try await Self.input(for: chat.agent, message, store: attachmentStore)
+        } catch let error as ChatAttachmentError {
+            fail(id, .attachment(error))
+            return
+        } catch {
+            fail(id, .other(error.localizedDescription))
             return
         }
         guard activities[id]?.stopRequested == false else {
@@ -158,9 +208,9 @@ public final class ChatRunner {
         let process: ChatProcess
         do {
             process = try ChatProcess.launch(
-                executable: executable, arguments: arguments(for: chat),
+                executable: executable, arguments: arguments(for: chat, images: input.images),
                 directory: try workspace(), environment: environment(executable: executable),
-                input: Data(prompt.utf8))
+                input: input.stdin)
         } catch ChatProcessError.spawnFailed(_, let code) where code == ENOENT {
             executables[chat.agent] = nil
             fail(id, .binaryMissing(chat.agent))
@@ -184,7 +234,7 @@ public final class ChatRunner {
             // The CLI lost the session file; start it again under the same id.
             update(id) { $0.sessionStarted = false }
             activities[id]?.failure = nil
-            await run(id, prompt: prompt, allowRestart: false)
+            await run(id, message: message, allowRestart: false)
             return
         }
         if activities[id]?.failure == nil, activities[id]?.stopRequested == false, exit.status != 0
@@ -204,7 +254,25 @@ public final class ChatRunner {
         return found
     }
 
-    private func arguments(for chat: Chat) -> [String] {
+    /// Reads and base64-encodes the files away from the main actor.
+    private nonisolated static func input(
+        for agent: ChatAgent, _ message: ChatDraft, store: ChatAttachmentStore
+    ) async throws -> (stdin: Data, images: [URL]) {
+        try await Task.detached(priority: .userInitiated) {
+            switch agent {
+            case .claude:
+                let line = try ChatPayload.claudeLine(
+                    text: message.text, attachments: message.attachments, store: store)
+                return (line, [])
+            case .codex:
+                let codex = try ChatPayload.codexInput(
+                    text: message.text, attachments: message.attachments, store: store)
+                return (Data(codex.prompt.utf8), codex.images)
+            }
+        }.value
+    }
+
+    private func arguments(for chat: Chat, images: [URL]) -> [String] {
         switch chat.agent {
         case .claude:
             ChatCommand.claudeArguments(
@@ -214,7 +282,7 @@ public final class ChatRunner {
             ChatCommand.codexArguments(
                 threadID: chat.sessionStarted ? chat.sessionID : nil,
                 model: chat.model ?? configuration.codexDefaultModel(),
-                workspace: configuration.workspace)
+                workspace: configuration.workspace, images: images)
         }
     }
 
@@ -252,10 +320,19 @@ public final class ChatRunner {
         case .message(let text):
             activities[id]?.appendMessage(text)
         case .failure(let failure):
-            if activities[id]?.failure == nil { activities[id]?.failure = failure }
+            if activities[id]?.failure == nil { activities[id]?.failure = explained(failure, id) }
         case .warning(let failure):
             if activities[id]?.warning == nil { activities[id]?.warning = failure }
         }
+    }
+
+    /// A refused request only means a refused file when the chat has files; otherwise the
+    /// API's own words (such as "Prompt is too long") say more.
+    private func explained(_ failure: ChatFailure, _ id: UUID) -> ChatFailure {
+        guard case .fileRejected(_, let detail) = failure,
+            chat(id)?.messages.contains(where: { $0.attachments?.isEmpty == false }) != true
+        else { return failure }
+        return .other(detail)
     }
 
     private func fail(_ id: UUID, _ failure: ChatFailure) {

@@ -138,7 +138,10 @@ import Testing
 @Suite struct ChatCommandTests {
     @Test func claudeStartsWithoutToolsHooksOrMCP() {
         let arguments = ChatCommand.claudeArguments(sessionID: "s1", resume: false, model: nil)
-        #expect(arguments.starts(with: ["-p", "--output-format", "stream-json"]))
+        #expect(
+            arguments.starts(with: [
+                "-p", "--input-format", "stream-json", "--output-format", "stream-json",
+            ]))
         #expect(arguments.contains("--session-id"))
         #expect(!arguments.contains("--resume"))
         #expect(!arguments.contains("--model"))

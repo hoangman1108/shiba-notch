@@ -63,7 +63,9 @@ final class AppModel {
     var chatAgent: ChatAgent = .claude
     var chatModel: String?
     var newChatDraft = ""
+    var newChatAttachments: [ChatAttachment] = []
     var chatDrafts: [UUID: String] = [:]
+    var chatDraftAttachments: [UUID: [ChatAttachment]] = [:]
     var chatNotice: String?
     @ObservationIgnored let codexModels = ChatModelCatalog.codex()
     #if DEBUG
@@ -81,6 +83,17 @@ final class AppModel {
     @ObservationIgnored let messenger = SessionMessenger()
     @ObservationIgnored var outboxTask: Task<Void, Never>?
     @ObservationIgnored var onPinForTyping: (() -> Void)?
+    /// Makes a notch that is still pinned key again after a file picker, without re-opening one
+    /// the user collapsed meanwhile; gives activation back to `appBeforeActivation` if it closed.
+    @ObservationIgnored var onPickerClosed: (() -> Void)?
+    /// The app in front before the file picker or Quick Look activated ShibaNotch, re-activated
+    /// on collapse.
+    @ObservationIgnored var appBeforeActivation: NSRunningApplication?
+    /// Bumped when the field should take typing again, such as after the picker closes.
+    var chatFieldFocusRequest = 0
+    /// Drafts (`nil` is the new-chat card) whose picked files are still being copied in; Send
+    /// waits for them so a message never leaves without a file the user just picked.
+    var chatImports: Set<UUID?> = []
     /// The banner asks for key status while a deny note or typed answer is being written.
     @ObservationIgnored var onBannerTyping: ((Bool) -> Void)?
     @ObservationIgnored let attachmentStore = ReplyAttachmentStore()

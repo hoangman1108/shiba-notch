@@ -34,12 +34,14 @@
         case streaming
         case finished
         case error
+        case attached
 
         var canvasSize: CGSize {
             switch self {
             case .empty: CGSize(width: 960, height: 400)
             case .list: CGSize(width: 960, height: 430)
             case .streaming, .finished, .error: CGSize(width: 960, height: 470)
+            case .attached: CGSize(width: 960, height: 520)
             }
         }
 
@@ -54,6 +56,7 @@
                 case .streaming: [fixtures.streaming]
                 case .finished: [fixtures.finished]
                 case .error: [fixtures.codexFailed]
+                case .attached: [fixtures.attached]
                 }
             for chat in chats { try store.save(chat) }
 
@@ -68,6 +71,17 @@
                 model.stagedChatActivities[id] = fixtures.streamingActivity
                 model.chatDrafts[id] = ""
             }
+            if self == .attached, let id = chats.first?.id {
+                let draft = [
+                    fixtures.file(.image, "test-run.png", 52_000),
+                    fixtures.file(.text, "Package.swift", 1_204),
+                ]
+                try ShotImages.write(
+                    for: draft + (chats.first?.messages.flatMap { $0.attachments ?? [] } ?? []),
+                    into: model.chat.attachmentStore)
+                model.chatDraftAttachments[id] = draft
+                model.chatDrafts[id] = "And this one?"
+            }
             let layout = NotchLayout()
             layout.mode = .expanded
             return ShotBackdrop(size: size ?? canvasSize) {
@@ -77,6 +91,50 @@
                 )
                 .frame(width: layout.expandedWidth, height: layout.detailMaxHeight)
             }
+        }
+    }
+
+    /// Made-up pictures for the image attachments of a scene: a terminal-like panel with a few
+    /// lines, so a thumbnail reads as a screenshot. Text files get placeholder text.
+    @MainActor private enum ShotImages {
+        static func write(
+            for attachments: [ChatAttachment], into store: ChatAttachmentStore
+        ) throws {
+            try FileManager.default.createDirectory(
+                at: store.directory, withIntermediateDirectories: true)
+            for (index, attachment) in attachments.enumerated() {
+                let url = store.url(for: attachment)
+                guard attachment.kind == .image else {
+                    try Data("placeholder\n".utf8).write(to: url)
+                    continue
+                }
+                try png(accent: index.isMultiple(of: 2) ? .systemRed : .systemGreen)
+                    .write(to: url)
+                ChatThumbnails.warm(attachment, from: store)
+            }
+        }
+
+        private static func png(accent: NSColor) throws -> Data {
+            let size = NSSize(width: 480, height: 300)
+            let image = NSImage(size: size, flipped: true) { rect in
+                NSColor(white: 0.1, alpha: 1).setFill()
+                rect.fill()
+                for (row, width) in [0.72, 0.55, 0.81, 0.4, 0.66, 0.3].enumerated() {
+                    let color = row == 3 ? accent : NSColor(white: 0.75, alpha: 1)
+                    color.setFill()
+                    NSBezierPath(
+                        roundedRect: NSRect(
+                            x: 28, y: 36 + Double(row) * 38, width: (size.width - 56) * width,
+                            height: 14),
+                        xRadius: 4, yRadius: 4
+                    ).fill()
+                }
+                return true
+            }
+            guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+                let data = bitmap.representation(using: .png, properties: [:])
+            else { throw CocoaError(.fileWriteUnknown) }
+            return data
         }
     }
 
@@ -139,7 +197,28 @@
                 text: "Say `feature` was cut from `topic` instead of `main`, and `topic` isn't "
                     + "merged yet. Plain `git rebase main` would bring `topic`'s commits along. "
                     + "With `--onto` you skip them:",
-                queued: "And how do I undo it if it goes wrong?")
+                queued: ChatDraft(text: "And how do I undo it if it goes wrong?"))
+        }
+
+        func file(_ kind: ChatAttachment.Kind, _ name: String, _ bytes: Int) -> ChatAttachment {
+            ChatAttachment(kind: kind, name: name, storedName: name, byteCount: bytes)
+        }
+
+        var attached: Chat {
+            var question = user("Why does this build fail?", minutesAgo: 3)
+            question.attachments = [
+                file(.image, "build-error.png", 48_000), file(.text, "build.log", 9_800),
+            ]
+            return chat(
+                .claude, model: "sonnet", minutesAgo: 3,
+                [
+                    question,
+                    answer(
+                        "The log stops at `ld: symbol(s) not found for architecture arm64`, and "
+                            + "the screenshot shows `Charts` linked only for the app target. Add "
+                            + "it to the test target's dependencies too.",
+                        minutesAgo: 2),
+                ])
         }
 
         var codexFailed: Chat {

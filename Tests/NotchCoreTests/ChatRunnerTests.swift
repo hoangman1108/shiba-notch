@@ -83,7 +83,7 @@ import Testing
         let id = try #require(runner.startChat(agent: .claude, model: nil, text: "slow"))
         runner.send("next one", to: id)
         runner.send("and this", to: id)
-        #expect(runner.activities[id]?.queued == "next one\n\nand this")
+        #expect(runner.activities[id]?.queued?.text == "next one\n\nand this")
 
         try await waitFor { runner.chat(id)?.messages.count == 4 }
         try await waitUntilIdle(runner, id)
@@ -107,7 +107,7 @@ import Testing
         try await waitUntilIdle(runner, id, seconds: 5)
 
         #expect(fake.promptLog == ["hang"])
-        #expect(runner.takeReturnedDraft(id) == "follow-up")
+        #expect(runner.takeReturnedDraft(id)?.text == "follow-up")
         #expect(runner.takeReturnedDraft(id) == nil)
     }
 
@@ -122,7 +122,7 @@ import Testing
         let answer = try #require(runner.chat(id)?.messages.last)
         #expect(answer.status == .failed)
         #expect(answer.errorMessage == ChatFailure.notLoggedIn(.claude).message)
-        #expect(runner.returnedDrafts[id] == "queued")
+        #expect(runner.returnedDrafts[id]?.text == "queued")
     }
 
     @Test func missingBinaryFailsWithoutLaunching() async throws {
