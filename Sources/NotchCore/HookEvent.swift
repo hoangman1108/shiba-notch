@@ -13,6 +13,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
     public let prompt: String?
     public let lastAssistantMessage: String?
     public let reason: String?
+    public let focus: FocusTarget?
 
     enum CodingKeys: String, CodingKey {
         case hookEventName = "hook_event_name"
@@ -25,6 +26,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         case prompt
         case lastAssistantMessage = "last_assistant_message"
         case reason
+        case focus
     }
 
     public init(
@@ -37,7 +39,8 @@ public struct HookEvent: Codable, Sendable, Equatable {
         message: String? = nil,
         prompt: String? = nil,
         lastAssistantMessage: String? = nil,
-        reason: String? = nil
+        reason: String? = nil,
+        focus: FocusTarget? = nil
     ) {
         self.hookEventName = hookEventName
         self.sessionId = sessionId
@@ -49,6 +52,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         self.prompt = prompt
         self.lastAssistantMessage = lastAssistantMessage
         self.reason = reason
+        self.focus = focus
     }
 
     public static func decode(_ data: Data) throws -> HookEvent {

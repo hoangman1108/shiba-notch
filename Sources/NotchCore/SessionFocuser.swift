@@ -1,0 +1,63 @@
+import Foundation
+
+/// An app the notch can bring to the front. Activation goes by bundle id because localized
+/// names differ from TERM_PROGRAM values (iTerm.app runs as "iTerm2").
+public struct FocusApp: Sendable, Equatable {
+    public let name: String
+    public let bundleID: String
+
+    public init(name: String, bundleID: String) {
+        self.name = name
+        self.bundleID = bundleID
+    }
+
+    public static let claude = FocusApp(name: "Claude", bundleID: "com.anthropic.claudefordesktop")
+}
+
+public enum FocusAction: Sendable, Equatable {
+    case openURL(URL)
+    /// `thenActivate` is nil when the terminal around tmux is unknown.
+    case tmux(pane: String, thenActivate: FocusApp?)
+    case activate(FocusApp)
+}
+
+/// Turns hook-reported data into an action. Every value is validated here because it comes
+/// from a hook payload, and it ends up in a URL or a tmux argument.
+public enum SessionFocuser {
+    /// TERM_PROGRAM values of terminals the notch knows how to activate. Inside tmux the value is
+    /// "tmux", which is deliberately absent: it names no app.
+    static let terminals: [String: FocusApp] = [
+        "ghostty": FocusApp(name: "Ghostty", bundleID: "com.mitchellh.ghostty"),
+        "iTerm.app": FocusApp(name: "iTerm", bundleID: "com.googlecode.iterm2"),
+        "Apple_Terminal": FocusApp(name: "Terminal", bundleID: "com.apple.Terminal"),
+        "WezTerm": FocusApp(name: "WezTerm", bundleID: "com.github.wez.wezterm"),
+        "vscode": FocusApp(name: "Visual Studio Code", bundleID: "com.microsoft.VSCode"),
+    ]
+
+    static let desktopEntrypoint = "claude-desktop"
+
+    public static func action(for target: FocusTarget) -> FocusAction {
+        // A CLI started from inside a desktop session can inherit the host id; only a session
+        // the desktop app runs itself should open the desktop app.
+        if target.entrypoint == desktopEntrypoint, let id = target.hostSessionId,
+            isValidHostSessionID(id), let url = URL(string: "claude://code/continue?session=\(id)")
+        {
+            return .openURL(url)
+        }
+        let terminal = target.termProgram.flatMap { terminals[$0] }
+        if let pane = target.tmuxPane, isValidPane(pane) {
+            return .tmux(pane: pane, thenActivate: terminal)
+        }
+        return .activate(terminal ?? .claude)
+    }
+
+    // wholeMatch, not an anchored NSRegularExpression: there `$` also matches before a trailing
+    // newline, which would let "local_x\n" into the URL.
+    static func isValidHostSessionID(_ id: String) -> Bool {
+        id.wholeMatch(of: /local_[A-Za-z0-9-]{1,64}/) != nil
+    }
+
+    static func isValidPane(_ pane: String) -> Bool {
+        pane.wholeMatch(of: /%[0-9]+/) != nil
+    }
+}

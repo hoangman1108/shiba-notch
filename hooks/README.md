@@ -10,6 +10,14 @@
   is not running, times out or errors, it prints `{}` and Claude Code shows its own terminal
   prompt as usual. If nobody clicks in the notch within `approvalWindowSeconds` (default 30,
   set in `~/.config/shiba-notch/config.json`), the app answers `{}` the same way.
+- Both modes add a `focus` object to the payload with `host_session_id`, `entrypoint`,
+  `term_program` and `tmux_pane`, read from `CLAUDE_CODE_HOST_SESSION_ID`,
+  `CLAUDE_CODE_ENTRYPOINT`, `TERM_PROGRAM` and `TMUX_PANE`; unset ones are left out. Clicking a
+  session row uses it to switch the Claude desktop app to that session, or to switch the tmux
+  pane, or to bring the terminal forward. The merge uses `jq`, then `python3`; with neither the
+  payload is posted unchanged and click-to-focus falls back to activating Claude. On a Mac
+  without the Command Line Tools, `/usr/bin/python3` is a stub that offers to install them, so
+  keep `jq` (shipped in `/usr/bin` since macOS 15) on PATH.
 - The app treats end-of-input on an approval connection as the hook having gone away and answers
   `{}` at once. A custom client must keep its write side open until the reply arrives; curl does.
 

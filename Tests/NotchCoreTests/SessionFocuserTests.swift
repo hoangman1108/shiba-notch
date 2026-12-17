@@ -1,0 +1,97 @@
+import Foundation
+import Testing
+
+@testable import NotchCore
+
+@Suite struct SessionFocuserTests {
+    private let ghostty = FocusApp(name: "Ghostty", bundleID: "com.mitchellh.ghostty")
+
+    @Test func desktopSessionOpensTheContinueURL() throws {
+        let id = "local_0259fd01-51f9-40d0-9f78-1067df784ff6"
+        let action = SessionFocuser.action(for: FocusTarget(
+            hostSessionId: id,
+            entrypoint: "claude-desktop",
+            termProgram: "ghostty",
+            tmuxPane: "%3"
+        ))
+        let url = try #require(URL(string: "claude://code/continue?session=\(id)"))
+        #expect(action == .openURL(url))
+    }
+
+    @Test(arguments: [
+        "local_",
+        "local_abc\n",
+        "local_abc def",
+        "local_abc&session=x",
+        "local_abc/../x",
+        "cse_abc",
+        "LOCAL_abc",
+        " local_abc",
+        "local_" + String(repeating: "a", count: 65),
+    ])
+    func invalidHostSessionIDFallsThroughToTmux(id: String) {
+        let target = FocusTarget(hostSessionId: id, entrypoint: "claude-desktop", tmuxPane: "%3")
+        #expect(SessionFocuser.action(for: target) == .tmux(pane: "%3", thenActivate: nil))
+    }
+
+    @Test(arguments: [nil, "cli", "sdk-ts", "", "Claude-Desktop"] as [String?])
+    func hostSessionIDOutsideTheDesktopAppFallsThrough(entrypoint: String?) {
+        let target = FocusTarget(
+            hostSessionId: "local_0259fd01-51f9-40d0-9f78-1067df784ff6",
+            entrypoint: entrypoint,
+            termProgram: "ghostty"
+        )
+        #expect(SessionFocuser.action(for: target) == .activate(ghostty))
+    }
+
+    @Test func longestValidHostSessionIDIsAccepted() throws {
+        let id = "local_" + String(repeating: "a", count: 64)
+        let url = try #require(URL(string: "claude://code/continue?session=\(id)"))
+        let target = FocusTarget(hostSessionId: id, entrypoint: "claude-desktop")
+        #expect(SessionFocuser.action(for: target) == .openURL(url))
+    }
+
+    @Test func tmuxPaneSwitchesThenActivatesTheOuterTerminal() {
+        let target = FocusTarget(termProgram: "ghostty", tmuxPane: "%12")
+        let action = SessionFocuser.action(for: target)
+        #expect(action == .tmux(pane: "%12", thenActivate: ghostty))
+    }
+
+    /// tmux sets TERM_PROGRAM=tmux in its panes, which names no app to activate.
+    @Test func tmuxPaneInsideTmuxTermProgramActivatesNothing() {
+        let action = SessionFocuser.action(for: FocusTarget(termProgram: "tmux", tmuxPane: "%0"))
+        #expect(action == .tmux(pane: "%0", thenActivate: nil))
+    }
+
+    @Test(arguments: ["3", "%", "%3 ", "%3\n", "%3;kill-server", "-t%3", "%a", "%-1"])
+    func invalidPaneFallsThroughToTermProgram(pane: String) {
+        let action = SessionFocuser.action(for: FocusTarget(termProgram: "ghostty", tmuxPane: pane))
+        #expect(action == .activate(ghostty))
+    }
+
+    @Test(arguments: [
+        ("ghostty", "com.mitchellh.ghostty"),
+        ("iTerm.app", "com.googlecode.iterm2"),
+        ("Apple_Terminal", "com.apple.Terminal"),
+        ("WezTerm", "com.github.wez.wezterm"),
+        ("vscode", "com.microsoft.VSCode"),
+    ])
+    func knownTermProgramActivatesItsApp(termProgram: String, bundleID: String) {
+        let action = SessionFocuser.action(for: FocusTarget(termProgram: termProgram))
+        guard case let .activate(app) = action else {
+            Issue.record("expected .activate, got \(action)")
+            return
+        }
+        #expect(app.bundleID == bundleID)
+    }
+
+    @Test(arguments: ["tmux", "Hyper", "", "GHOSTTY"])
+    func unknownTermProgramActivatesClaude(termProgram: String) {
+        let action = SessionFocuser.action(for: FocusTarget(termProgram: termProgram))
+        #expect(action == .activate(.claude))
+    }
+
+    @Test func emptyTargetActivatesClaude() {
+        #expect(SessionFocuser.action(for: FocusTarget()) == .activate(.claude))
+    }
+}

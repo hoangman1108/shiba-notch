@@ -185,3 +185,40 @@ import Testing
         #expect(sessions.isEmpty)
     }
 }
+
+@Suite struct SessionReducerFocusTests {
+    let now = Date(timeIntervalSince1970: 1_000_000)
+
+    func event(_ name: String, focus: FocusTarget?) -> HookEvent {
+        HookEvent(hookEventName: name, sessionId: "s1", cwd: "/tmp/p", focus: focus)
+    }
+
+    @Test func focusPersistsAcrossEventsWithoutIt() throws {
+        var sessions: [String: AgentSession] = [:]
+        let first = FocusTarget(hostSessionId: "local_a", entrypoint: "claude-desktop")
+        SessionReducer.apply(event("UserPromptSubmit", focus: first), to: &sessions, now: now)
+        SessionReducer.apply(event("PreToolUse", focus: nil), to: &sessions, now: now)
+        SessionReducer.apply(event("Stop", focus: FocusTarget()), to: &sessions, now: now)
+        #expect(try #require(sessions["s1"]).focus == first)
+    }
+
+    @Test func emptyFieldsKeepOldValuesAndNewValuesReplaceThem() throws {
+        var sessions: [String: AgentSession] = [:]
+        let first = FocusTarget(hostSessionId: "local_a", termProgram: "ghostty", tmuxPane: "%1")
+        let second = FocusTarget(hostSessionId: "", entrypoint: "cli", tmuxPane: "%2")
+        SessionReducer.apply(event("UserPromptSubmit", focus: first), to: &sessions, now: now)
+        SessionReducer.apply(event("PreToolUse", focus: second), to: &sessions, now: now)
+        #expect(try #require(sessions["s1"]).focus == FocusTarget(
+            hostSessionId: "local_a",
+            entrypoint: "cli",
+            termProgram: "ghostty",
+            tmuxPane: "%2"
+        ))
+    }
+
+    @Test func sessionWithoutFocusEventsHasEmptyTarget() throws {
+        var sessions: [String: AgentSession] = [:]
+        SessionReducer.apply(event("UserPromptSubmit", focus: nil), to: &sessions, now: now)
+        #expect(try #require(sessions["s1"]).focus == FocusTarget())
+    }
+}
