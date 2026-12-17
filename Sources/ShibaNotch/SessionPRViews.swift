@@ -55,7 +55,9 @@ private struct SessionPRButton: View {
             NSWorkspace.shared.open(pr.url)
         } label: {
             HStack(spacing: 4) {
-                Circle().fill(ciColor).frame(width: 6, height: 6)
+                Image(systemName: pr.ciState.symbol)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(ciColor)
                 Text(verbatim: "#\(pr.number)").monospacedDigit()
                 if pr.state != .open {
                     Text(pr.state.rawValue).foregroundStyle(Theme.textSecondary)

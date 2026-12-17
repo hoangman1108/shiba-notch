@@ -67,7 +67,7 @@ chips you can click.
       your PRs, newest first.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/panel-prs.png" alt="The PRs tab: open and draft pull requests with green and red CI dots, split into Mine and Need my review.">
+      <img src="docs/images/panel-prs.png" alt="The PRs tab: open and draft pull requests with green check and red cross CI symbols, split into Mine and Need my review.">
       <p><b>PRs</b> lists your open pull requests and the ones waiting for your review, with CI
       state and unresolved threads, refreshed through <code>gh</code>.</p>
     </td>
