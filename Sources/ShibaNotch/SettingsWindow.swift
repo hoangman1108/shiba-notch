@@ -1,0 +1,113 @@
+import AppKit
+import NotchCore
+import SwiftUI
+
+/// One reusable Settings window. The app is an accessory with no Dock icon, so showing it must
+/// also activate the app, or the window opens behind whatever is in front.
+@MainActor
+final class SettingsWindowController {
+    private let model: AppModel
+    private var window: NSWindow?
+
+    init(model: AppModel) {
+        self.model = model
+    }
+
+    func show() {
+        let window = window ?? makeWindow()
+        self.window = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(
+            rootView: SettingsView(model: model)
+        ))
+        window.title = "ShibaNotch Settings"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
+    }
+}
+
+struct SettingsView: View {
+    let model: AppModel
+    @AppStorage(AvatarStyle.defaultsKey) private var avatarStyle: AvatarStyle = .pixel
+
+    private static let previewPhases: [AgentPhase] = [
+        .idle, .working, .waitingForApproval, .needsInput,
+    ]
+
+    var body: some View {
+        Form {
+            Section("Avatars") {
+                Picker("Style", selection: $avatarStyle) {
+                    Text("Pixel").tag(AvatarStyle.pixel)
+                    Text("Dots").tag(AvatarStyle.dots)
+                }
+                .pickerStyle(.segmented)
+                avatarPreview
+            }
+            Section("Config file") {
+                LabeledContent("Path") {
+                    Text(NotchConfig.fileURL.path)
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                if let error = model.configError {
+                    Text(error).foregroundStyle(Theme.statusDanger)
+                }
+                HStack {
+                    Button("Open folder") { ConfigFolder.open() }
+                    Button("Reload") { model.reloadConfig() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 440)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var avatarPreview: some View {
+        HStack(spacing: 20) {
+            ForEach(Self.previewPhases, id: \.self) { phase in
+                VStack(spacing: 6) {
+                    PixelSpriteView(sprite: phase.sprite, isAnimating: true, style: avatarStyle)
+                        .frame(width: 48, height: 48)
+                        .background(Theme.notchBackground, in: .rect(cornerRadius: 8))
+                        .accessibilityHidden(true)
+                    Text(phase.label).font(.caption)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+@MainActor
+enum ConfigFolder {
+    static func open() {
+        let folder = NotchConfig.fileURL.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            showError("Could not create \(folder.path)", error)
+            return
+        }
+        if !NSWorkspace.shared.open(folder) {
+            showError("Could not open \(folder.path)", nil)
+        }
+    }
+
+    private static func showError(_ message: String, _ error: (any Error)?) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = message
+        alert.informativeText = error?.localizedDescription ?? "Finder refused to open the folder."
+        NSApp.activate()
+        alert.runModal()
+    }
+}
