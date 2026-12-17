@@ -148,6 +148,10 @@ private enum SpriteFrameCache {
         else { return nil }
         context.translateBy(x: 0, y: CGFloat(sprite.height * scale))
         context.scaleBy(x: 1, y: -1)
+        if dots && !sprite.halftone.isEmpty {
+            fillHalftone(sprite.frames[index], of: sprite, scale: CGFloat(scale), in: context)
+            return context.makeImage()
+        }
         let dotInset = CGFloat(scale) / 6
         let rows = dots ? sprite.outline(of: index) : sprite.frames[index]
         for (y, row) in rows.enumerated() {
@@ -165,6 +169,27 @@ private enum SpriteFrameCache {
             }
         }
         return context.makeImage()
+    }
+
+    /// Every pixel becomes a white dot sized by its key's weight, so tone reads as dot density
+    /// the way a printed halftone does.
+    private static func fillHalftone(
+        _ frame: [String], of sprite: PixelSprite, scale: CGFloat, in context: CGContext
+    ) {
+        guard let white = sprite.palette[PixelSprite.dotKey], let space = context.colorSpace
+        else { return }
+        context.setFillColor(white.cgColor(in: space))
+        for (y, row) in frame.enumerated() {
+            for (x, key) in row.enumerated() {
+                guard let weight = sprite.halftone[key] else { continue }
+                let diameter = scale * weight
+                context.fillEllipse(in: CGRect(
+                    x: (CGFloat(x) + 0.5) * scale - diameter / 2,
+                    y: (CGFloat(y) + 0.5) * scale - diameter / 2,
+                    width: diameter,
+                    height: diameter))
+            }
+        }
     }
 }
 

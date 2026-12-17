@@ -13,7 +13,7 @@ enum PanelTab: Hashable, CaseIterable {
     case cleaner
     case device
 
-    static let shipped: [PanelTab] = [.inbox, .agents, .prs, .cleaner]
+    static let shipped: [PanelTab] = [.inbox, .agents, .prs, .chat, .cleaner]
 
     var isShipped: Bool { Self.shipped.contains(self) }
 

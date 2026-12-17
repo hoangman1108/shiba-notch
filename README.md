@@ -76,6 +76,13 @@ chips you can click.
   open its detail and send it a message from the notch.
 - **Cleaner** finds worktrees and developer caches you can safely reclaim, shows what each would
   cost to delete and asks before it removes anything.
+- **Chat** asks Claude or Codex a quick question without opening a project. The answer streams
+  from the CLI already on your Mac, started in an empty folder with its tools off, and Continue
+  in Terminal picks the chat up in a full session.
+
+<p align="center">
+  <img src="docs/images/panel-chat.png" width="960" alt="The Chat tab: a question about Swift actors and a finished answer from Claude Sonnet, with Copy, Continue in Terminal, New chat and Delete.">
+</p>
 
 ## Meet the cast
 
@@ -91,8 +98,22 @@ The label always repeats the state, so color and motion are never the only signa
   </tr>
 </table>
 
+A finished turn gets a drink of its own. **Dark** (the default) is a martini with bobbing
+olives; **Bright** is a pink lily swaying on its stem. Up in the header, the dachshund chases an
+iced matcha by day and a beer from 4 pm to 9 am; Settings › Header drink changes both hours.
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/images/sprite-martini-olive.gif" height="64" alt=""><br><sub>Finished, Dark</sub></td>
+    <td align="center"><img src="docs/images/sprite-lily-bloom.gif" height="64" alt=""><br><sub>Finished, Bright</sub></td>
+    <td align="center"><img src="docs/images/sprite-matcha-cup.png" height="64" alt=""><br><sub>Day</sub></td>
+    <td align="center"><img src="docs/images/sprite-beer-mug.png" height="64" alt=""><br><sub>Evening</sub></td>
+  </tr>
+</table>
+
 Settings (<kbd>⌘</kbd><kbd>,</kbd> from the paw menu) switch the avatars between **Pixel** and
-**Dots**, and Reduce Motion keeps them still.
+**Dots** and the Finished mood between **Dark** and **Bright**. In Dots, the martini and the
+lily draw as a halftone. Reduce Motion keeps every avatar still.
 
 ## Requirements
 
@@ -100,6 +121,7 @@ Settings (<kbd>⌘</kbd><kbd>,</kbd> from the paw menu) switch the avatars betwe
 - Swift 6.2 (Xcode 26) to build
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) with the ShibaNotch hooks installed
 - [`gh`](https://cli.github.com), logged in, for the PRs tab
+- The `claude` or `codex` CLI, signed in, for the Chat tab
 - `jq` for click-to-focus (it ships in `/usr/bin` since macOS 15)
 
 ## Install and update
@@ -203,7 +225,9 @@ swift test
 - `scripts/readme-shots.sh` re-renders every image in `docs/images` from the real panel views,
   fed the made-up sessions in `Sources/ShibaNotch/StagedFixtures.swift`. It needs `ffmpeg` for the
   sprite GIFs and leaves a running ShibaNotch alone.
-- Sprites live as JSON in `design/sprites`; `scripts/gen-sprites.py` turns them into Swift.
+- Sprites live as JSON in `design/sprites`; `scripts/gen-sprites.py` turns them into Swift. A
+  sprite with a `halftone` map (palette key to dot size, 0 to 1) draws as a halftone in the Dots
+  style instead of an outline.
 
 ## License
 

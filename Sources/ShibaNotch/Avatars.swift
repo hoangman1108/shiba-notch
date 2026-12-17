@@ -43,6 +43,21 @@ struct MiniAvatar: View {
     }
 }
 
+/// A finished turn's avatar, in the chosen mood (bobbing olives or swaying lily) and the user's
+/// avatar style (a halftone in dots). 24pt draws the 24px sprite at 2 device pixels per pixel
+/// on a 2x display. The row's "Finished" title carries the meaning, so the art stays decorative.
+struct FinishedAvatar: View {
+    @AppStorage(FinishedMood.defaultsKey) private var mood: FinishedMood = .dark
+    @AppStorage(AvatarStyle.defaultsKey) private var style: AvatarStyle = .pixel
+
+    var body: some View {
+        PixelSpriteView(sprite: mood.sprite, isAnimating: true, style: style)
+            .id(mood)
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
+    }
+}
+
 extension AgentPhase {
     var textColor: Color {
         switch self {

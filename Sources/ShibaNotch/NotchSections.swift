@@ -24,10 +24,21 @@ struct ExpandedNotchView: View {
         model.panelTab == .agents ? model.selectedSession : nil
     }
 
-    private var pageKey: String { detail.map { "agent-\($0.id)" } ?? "tabs" }
+    private var chatThread: Chat? {
+        guard model.panelTab == .chat, let id = model.selectedChatID else { return nil }
+        return model.chat.chat(id)
+    }
+
+    private var isPushed: Bool { detail != nil || chatThread != nil }
+
+    private var pageKey: String {
+        if let detail { return "agent-\(detail.id)" }
+        if let chatThread { return "chat-\(chatThread.id)" }
+        return "tabs"
+    }
 
     private var visibleHeight: CGFloat {
-        let cap = detail == nil ? tabMaxHeight : detailMaxHeight
+        let cap = isPushed ? detailMaxHeight : tabMaxHeight
         return max(0, min(contentHeight, cap - notchHeight))
     }
 
@@ -52,7 +63,13 @@ struct ExpandedNotchView: View {
             if contentHeight > 0 { onHeightChange(height) }
         }
         .onExitCommand {
-            if detail != nil { model.selectedAgentID = nil } else { onCollapse() }
+            if detail != nil {
+                model.selectedAgentID = nil
+            } else if chatThread != nil {
+                model.selectedChatID = nil
+            } else {
+                onCollapse()
+            }
         }
     }
 
@@ -61,6 +78,8 @@ struct ExpandedNotchView: View {
             Group {
                 if let detail {
                     AgentDetailView(model: model, session: detail)
+                } else if let chatThread {
+                    ChatThreadView(model: model, chat: chatThread)
                 } else {
                     VStack(alignment: .leading, spacing: 16) {
                         PanelTabBar(
@@ -79,6 +98,9 @@ struct ExpandedNotchView: View {
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        // A chat opens on its newest message and follows a streaming answer as it grows.
+        .defaultScrollAnchor(chatThread == nil ? .top : .bottom, for: .initialOffset)
+        .defaultScrollAnchor(chatThread == nil ? .top : .bottom, for: .sizeChanges)
         // With a mouse attached macOS draws wide legacy scrollers; the bottom fade already
         // says more rows sit below, so the panel shows no scroller at all.
         .scrollIndicators(.never)
@@ -98,7 +120,7 @@ struct ExpandedNotchView: View {
 
     /// Push: 12pt from the trailing side and a fade, 200ms strong ease-out; back is 150ms.
     private var pageAnimation: Animation {
-        let duration = detail == nil ? 0.15 : 0.2
+        let duration = isPushed ? 0.2 : 0.15
         if reduceMotion { return .easeOut(duration: duration) }
         return .timingCurve(0.23, 1, 0.32, 1, duration: duration)
     }
@@ -107,7 +129,7 @@ struct ExpandedNotchView: View {
     /// so a direction-dependent removal would slide the wrong way.
     private var pageTransition: AnyTransition {
         if reduceMotion { return .opacity }
-        let offset: CGFloat = detail == nil ? -12 : 12
+        let offset: CGFloat = isPushed ? 12 : -12
         return .asymmetric(
             insertion: .opacity.combined(with: .offset(x: offset)),
             removal: .opacity
@@ -138,7 +160,9 @@ private struct PanelTabContent: View {
                 PullRequestsSection(prs: model.prs)
             case .cleaner:
                 CleanerSection(model: model.cleaner)
-            case .chat, .servers, .usage, .device:
+            case .chat:
+                ChatSection(model: model)
+            case .servers, .usage, .device:
                 EmptyView()
             }
         }

@@ -40,8 +40,24 @@ public struct AskedQuestion: Codable, Sendable, Equatable {
     /// The PreToolUse stdout that answers the question: the tool input echoed back unchanged
     /// with `answers` added. nil when `answer` is not one of the question's own option labels.
     public static func hookResponse(answer: String, toolInput: JSONValue) -> Data? {
-        guard let asked = chipEligible(from: toolInput), asked.options.contains(answer),
-            case .object(var input) = toolInput,
+        guard let asked = chipEligible(from: toolInput), asked.options.contains(answer) else {
+            return nil
+        }
+        return answered(answer, toolInput: toolInput)
+    }
+
+    /// Like `hookResponse(answer:toolInput:)` for text shiba typed under "Something else…":
+    /// Claude Code takes any string as the answer, as it does for its own "Other" option.
+    /// nil for blank text or a question the notch could not show as chips.
+    public static func hookResponse(typedAnswer: String, toolInput: JSONValue) -> Data? {
+        guard chipEligible(from: toolInput) != nil, let text = TypedNote.trimmed(typedAnswer) else {
+            return nil
+        }
+        return answered(text, toolInput: toolInput)
+    }
+
+    private static func answered(_ answer: String, toolInput: JSONValue) -> Data? {
+        guard case .object(var input) = toolInput,
             case .array(let questions)? = input["questions"],
             let rawQuestion = questions.first?["question"]?.stringValue
         else { return nil }
@@ -53,9 +69,6 @@ public struct AskedQuestion: Codable, Sendable, Equatable {
                 "updatedInput": .object(input),
             ])
         ])
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        // Encoding fails only on NaN or infinity, which a decoded JSON payload cannot hold.
-        return try? encoder.encode(output)
+        return JSONValue.sortedData(output)
     }
 }

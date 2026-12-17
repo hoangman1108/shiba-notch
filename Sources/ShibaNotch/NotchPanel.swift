@@ -221,6 +221,7 @@ final class NotchPanelController {
         model.onFocused = { [weak self] in self?.collapse() }
         model.cleaner.onPin = { [weak self] in self?.pinForConfirmation() }
         model.onPinForTyping = { [weak self] in self?.pinForConfirmation() }
+        model.onBannerTyping = { [weak self] typing in self?.setBannerTyping(typing) }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -422,6 +423,20 @@ final class NotchPanelController {
     private func pinForConfirmation() {
         guard layout.isExpanded, expansion != .hotKey else { return }
         expand(.hotKey)
+    }
+
+    /// A deny note or typed answer in the banner needs the keyboard. Only on request, so a
+    /// banner that merely appears never takes key status from the user's app.
+    private func setBannerTyping(_ typing: Bool) {
+        guard expansion == .banner else { return }
+        panel.allowsKey = typing
+        if typing {
+            panel.makeKeyAndOrderFront(nil)
+        } else if panel.isKeyWindow {
+            // Reordering hands key status back to the active app; resignKey() must not be called.
+            panel.orderOut(nil)
+            panel.orderFrontRegardless()
+        }
     }
 
     /// An open panel already lists a new approval, so only a collapsed notch changes. A

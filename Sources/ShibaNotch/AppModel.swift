@@ -34,6 +34,8 @@ final class AppModel {
     @ObservationIgnored var turnPrompts: [String: String] = [:]
     var turnCaptures = TurnCaptures()
     var replyDrafts: [String: String] = [:]
+    /// Images and files waiting in each session's message field, in the order added.
+    var replyAttachments: [String: [ReplyAttachment]] = [:]
     /// One mode for every session, kept while the app runs, as the last one picked.
     var beforeAfterMode: BeforeAfterMode = .split
     @ObservationIgnored var beforeCaptures: [String: Task<Void, Never>] = [:]
@@ -47,6 +49,20 @@ final class AppModel {
     @ObservationIgnored let turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?
     let cleaner = CleanerModel()
+    /// Replaced by the shot run with a runner on a scratch folder.
+    var chat = ChatRunner(configuration: AppModel.chatConfiguration())
+    /// The chat whose thread is pushed inside the Chat tab.
+    var selectedChatID: UUID?
+    var chatAgent: ChatAgent = .claude
+    var chatModel: String?
+    var newChatDraft = ""
+    var chatDrafts: [UUID: String] = [:]
+    var chatNotice: String?
+    @ObservationIgnored let codexModels = ChatModelCatalog.codex()
+    #if DEBUG
+    /// A streaming answer for the shot run, which never launches a CLI.
+    @ObservationIgnored var stagedChatActivities: [UUID: ChatActivity] = [:]
+    #endif
     var agentHooks = AgentHooksModel()
 
     @ObservationIgnored var onNewBanner: (() -> Void)?
@@ -58,6 +74,9 @@ final class AppModel {
     @ObservationIgnored let messenger = SessionMessenger()
     @ObservationIgnored var outboxTask: Task<Void, Never>?
     @ObservationIgnored var onPinForTyping: (() -> Void)?
+    /// The banner asks for key status while a deny note or typed answer is being written.
+    @ObservationIgnored var onBannerTyping: ((Bool) -> Void)?
+    @ObservationIgnored let attachmentStore = ReplyAttachmentStore()
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
@@ -68,6 +87,8 @@ final class AppModel {
 
     private static let pruneInterval: Duration = .seconds(60)
     private static let maxIdle: TimeInterval = 30 * 60
+    /// Reply images left by sessions that ended while the app was not running.
+    private static let attachmentLifetime: TimeInterval = 7 * 24 * 60 * 60
     private static let minimumPRRefreshSeconds = 30
     static let alertsDisabledKey = "completionAlertsDisabled"
     static let hotKeyUsesKey = "hotKeyUses"
@@ -121,6 +142,9 @@ final class AppModel {
             snapshot: { [weak self] in await self?.snapshot() ?? Data() }
         )
         try server.start()
+        let store = attachmentStore
+        let cutoff = Date().addingTimeInterval(-Self.attachmentLifetime)
+        Task.detached(priority: .utility) { store.removeStale(olderThan: cutoff) }
         self.broker = broker
         self.server = server
         serverApprovalWindow = config.approvalWindowSeconds
@@ -138,6 +162,7 @@ final class AppModel {
         outboxTask?.cancel()
         await broker?.cancelAll()
         server?.stop()
+        await chat.stopAll()
     }
 
     func decide(id: UUID, decision: ApprovalDecision) {
@@ -417,7 +442,10 @@ final class AppModel {
         let dropped = before.subtracting(sessionsByID.keys)
         forgetTurnDiffs(sessionIds: dropped)
         forgetCaptures(sessionIds: dropped)
-        for id in dropped { replyDrafts[id] = nil }
+        for id in dropped {
+            replyDrafts[id] = nil
+            replyAttachments[id] = nil
+        }
         pruneGitContexts()
     }
 }
