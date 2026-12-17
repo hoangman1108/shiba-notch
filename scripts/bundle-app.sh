@@ -16,6 +16,9 @@ fi
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/ShibaNotch"
+# Settings > Agents > Connect points Claude Code's hooks at this copy, so they keep working
+# when the repo moves.
+install -m 755 "$root/hooks/notch-hook.sh" "$app/Contents/Resources/notch-hook.sh"
 
 cat >"$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

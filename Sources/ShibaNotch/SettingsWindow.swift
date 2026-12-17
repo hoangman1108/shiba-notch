@@ -7,13 +7,15 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController {
     private let model: AppModel
+    private let selection = SettingsSelection()
     private var window: NSWindow?
 
     init(model: AppModel) {
         self.model = model
     }
 
-    func show() {
+    func show(tab: SettingsTab = .general) {
+        selection.tab = tab
         let window = window ?? makeWindow()
         self.window = window
         NSApp.activate()
@@ -22,7 +24,7 @@ final class SettingsWindowController {
 
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentViewController: NSHostingController(
-            rootView: SettingsView(model: model)
+            rootView: SettingsView(model: model, selection: selection)
         ))
         window.title = "ShibaNotch Settings"
         window.styleMask = [.titled, .closable]
@@ -32,8 +34,20 @@ final class SettingsWindowController {
     }
 }
 
+enum SettingsTab: Hashable {
+    case general
+    case agents
+}
+
+@MainActor
+@Observable
+final class SettingsSelection {
+    var tab: SettingsTab = .general
+}
+
 struct SettingsView: View {
     let model: AppModel
+    @Bindable var selection: SettingsSelection
     @AppStorage(AvatarStyle.defaultsKey) private var avatarStyle: AvatarStyle = .pixel
     @State private var loginItem = LoginItem()
     @Environment(\.appearsActive) private var appearsActive
@@ -43,6 +57,25 @@ struct SettingsView: View {
     ]
 
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("Section", selection: $selection.tab) {
+                Text("General").tag(SettingsTab.general)
+                Text("Agents").tag(SettingsTab.agents)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, 12)
+            switch selection.tab {
+            case .general: general
+            case .agents: AgentsSettingsView(hooks: model.agentHooks)
+            }
+        }
+        .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var general: some View {
         Form {
             loginSection
             Section("Avatars") {
@@ -76,8 +109,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
-        .fixedSize(horizontal: false, vertical: true)
         .onChange(of: appearsActive) { _, active in
             if active { loginItem.refresh() }
         }
@@ -105,7 +136,7 @@ struct SettingsView: View {
         }
     }
 
-    private static var isInstalled: Bool {
+    static var isInstalled: Bool {
         let parent = Bundle.main.bundleURL.deletingLastPathComponent().lastPathComponent
         return parent == "Applications"
     }
