@@ -14,6 +14,9 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     public var phase: AgentPhase
     public var lastEventAt: Date
     public var lastMessage: String?
+    /// The latest PreToolUse label, such as "Editing Navigation.swift"; cleared on Stop.
+    public var activity: String?
+    public var activityAt: Date?
     public var focus: FocusTarget
 
     public var projectName: String {
@@ -26,6 +29,8 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         phase: AgentPhase,
         lastEventAt: Date,
         lastMessage: String? = nil,
+        activity: String? = nil,
+        activityAt: Date? = nil,
         focus: FocusTarget = FocusTarget()
     ) {
         self.id = id
@@ -33,6 +38,8 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         self.phase = phase
         self.lastEventAt = lastEventAt
         self.lastMessage = lastMessage
+        self.activity = activity
+        self.activityAt = activityAt
         self.focus = focus
     }
 }

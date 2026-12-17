@@ -30,6 +30,7 @@ public enum SessionReducer {
         if let message = displayMessage(for: event) {
             session.lastMessage = message
         }
+        updateActivity(&session, for: event, phase: nextPhase, now: now)
         if let focus = event.focus {
             session.focus = session.focus.merged(with: focus)
         }
@@ -65,6 +66,29 @@ public enum SessionReducer {
         maxIdle: TimeInterval
     ) {
         sessions = sessions.filter { now.timeIntervalSince($0.value.lastEventAt) <= maxIdle }
+    }
+
+    private static func updateActivity(
+        _ session: inout AgentSession,
+        for event: HookEvent,
+        phase: AgentPhase?,
+        now: Date
+    ) {
+        if event.hookEventName == "PreToolUse" {
+            guard let toolName = event.toolName, !toolName.isEmpty else { return }
+            let input = event.toolInput
+            session.activity = ActivityFormatter.label(toolName: toolName, toolInput: input)
+            session.activityAt = now
+            return
+        }
+        // An interrupted turn sends no Stop, so a new prompt or a wait for the user also ends
+        // the old tool call; otherwise its label would hide the newer message.
+        let endsToolCall = event.hookEventName == "UserPromptSubmit"
+            || phase == .idle || phase == .needsInput
+        if endsToolCall {
+            session.activity = nil
+            session.activityAt = nil
+        }
     }
 
     private static func displayMessage(for event: HookEvent) -> String? {
@@ -104,7 +128,22 @@ public enum ApprovalFormatter {
         return TextClip.truncate(TextClip.collapseWhitespace(text), limit: summaryLimit)
     }
 
-    private static func nonEmptyString(_ value: JSONValue?) -> String? {
+    /// The approval banner's question, phrased with the tool's verb.
+    public static func prompt(toolName: String) -> String {
+        switch toolName {
+        case "Bash": return "Run this command?"
+        case "Edit", "MultiEdit", "NotebookEdit": return "Edit this file?"
+        case "Write": return "Write this file?"
+        case "Read": return "Read this file?"
+        case "WebFetch": return "Fetch this page?"
+        case "WebSearch": return "Search the web?"
+        default: break
+        }
+        let name = mcpParts(toolName).map { String($0.tool) } ?? toolName
+        return "Use \(name)?"
+    }
+
+    static func nonEmptyString(_ value: JSONValue?) -> String? {
         guard let string = value?.stringValue else { return nil }
         let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
@@ -143,6 +182,12 @@ public enum ApprovalFormatter {
     }
 
     private static func mcpSummary(_ toolName: String) -> String? {
+        guard let parts = mcpParts(toolName) else { return nil }
+        return "\(parts.server): \(parts.tool)"
+    }
+
+    /// Splits `mcp__server__tool`; nil for built-in tools and malformed names.
+    static func mcpParts(_ toolName: String) -> (server: Substring, tool: Substring)? {
         let prefix = "mcp__"
         guard toolName.hasPrefix(prefix) else { return nil }
         let rest = toolName.dropFirst(prefix.count)
@@ -150,7 +195,7 @@ public enum ApprovalFormatter {
         let server = rest[..<separator.lowerBound]
         let tool = rest[separator.upperBound...]
         guard !server.isEmpty, !tool.isEmpty else { return nil }
-        return "\(server): \(tool)"
+        return (server, tool)
     }
 
     private static func genericSummary(toolName: String, input: JSONValue?) -> String {
@@ -167,7 +212,7 @@ public enum ApprovalFormatter {
     }
 }
 
-private enum TextClip {
+enum TextClip {
     static let ellipsis = "…"
 
     static func collapseWhitespace(_ text: String) -> String {
