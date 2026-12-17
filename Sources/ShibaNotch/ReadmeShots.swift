@@ -94,7 +94,9 @@ enum ShotScene: String, CaseIterable {
         layout.bannerHeight = NotchGeometry.fallbackNotch.height
             + NotchGeometry.bannerContentHeight
         return ShotBackdrop(size: canvasSize) {
-            NotchRootView(model: model, layout: layout, onCollapse: {}, onOpenApprovals: {})
+            NotchRootView(
+                model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
+                onShowChanges: { _ in })
                 .frame(width: layout.expandedWidth, height: layout.detailMaxHeight)
         }
     }

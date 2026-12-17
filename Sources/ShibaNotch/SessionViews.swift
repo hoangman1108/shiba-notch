@@ -112,7 +112,7 @@ struct SessionRow: View {
 
     private var titleLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(session.projectName)
+            Text(session.displayName)
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
                 .layoutPriority(1)

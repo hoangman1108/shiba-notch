@@ -6,6 +6,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
     public let hookEventName: String
     public let sessionId: String
     public let cwd: String
+    public let transcriptPath: String?
     public let toolName: String?
     public let toolInput: JSONValue?
     public let notificationType: String?
@@ -21,6 +22,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         case hookEventName = "hook_event_name"
         case sessionId = "session_id"
         case cwd
+        case transcriptPath = "transcript_path"
         case toolName = "tool_name"
         case toolInput = "tool_input"
         case notificationType = "notification_type"
@@ -36,6 +38,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         hookEventName: String,
         sessionId: String,
         cwd: String,
+        transcriptPath: String? = nil,
         toolName: String? = nil,
         toolInput: JSONValue? = nil,
         notificationType: String? = nil,
@@ -49,6 +52,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         self.hookEventName = hookEventName
         self.sessionId = sessionId
         self.cwd = cwd
+        self.transcriptPath = transcriptPath
         self.toolName = toolName
         self.toolInput = toolInput
         self.notificationType = notificationType
