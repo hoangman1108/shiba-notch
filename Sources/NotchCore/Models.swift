@@ -85,6 +85,9 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
     public let isDraft: Bool
     public let role: PRRole
     public var ciState: CIState
+    /// Checks that finished green (success, skipped or neutral) out of all reported checks.
+    public var checksPassed: Int
+    public var checksTotal: Int
     public var reviewDecision: String?
     public var updatedAt: Date?
     /// Empty until known: search hits get it from the GraphQL enrichment.
@@ -100,6 +103,8 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
         isDraft: Bool,
         role: PRRole,
         ciState: CIState = .none,
+        checksPassed: Int = 0,
+        checksTotal: Int = 0,
         reviewDecision: String? = nil,
         updatedAt: Date? = nil,
         headRefName: String = "",
@@ -112,6 +117,8 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
         self.isDraft = isDraft
         self.role = role
         self.ciState = ciState
+        self.checksPassed = checksPassed
+        self.checksTotal = checksTotal
         self.reviewDecision = reviewDecision
         self.updatedAt = updatedAt
         self.headRefName = headRefName

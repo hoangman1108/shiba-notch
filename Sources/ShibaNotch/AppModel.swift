@@ -39,9 +39,7 @@ final class AppModel {
             .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
     }
 
-    var hasActiveSessions: Bool {
-        sessionsByID.values.contains { $0.phase != .ended }
-    }
+    var wingActivity: WingActivity? { WingActivity.current(for: sessions) }
 
     private static func rank(_ phase: AgentPhase) -> Int {
         switch phase {
@@ -83,22 +81,25 @@ final class AppModel {
 
     func decide(id: UUID, decision: ApprovalDecision) {
         guard let broker else { return }
-        if decision != .passthrough, let approval = approvals.first(where: { $0.id == id }) {
-            markAnswered(approval)
+        let approval = approvals.first { $0.id == id }
+        Task {
+            // A request the deadline already passed back to Claude's own prompt is not ours
+            // to answer, and its session must keep reading as waiting.
+            let accepted = await broker.resolve(id: id, decision: decision)
+            guard accepted, decision != .passthrough, let approval else { return }
+            // Asked of the broker, not of `approvals`, which can lag one update behind.
+            let stillWaiting = await broker.pending().contains {
+                $0.sessionId == approval.sessionId
+            }
+            if !stillWaiting { markAnswered(approval) }
         }
-        Task { await broker.resolve(id: id, decision: decision) }
     }
 
     /// Claude Code sends no hook event between the answer and its next tool call, so without
     /// this the session would read "Waiting for approval" after the user already answered.
     /// Claude continues after a deny too, hence .working for both answers.
     private func markAnswered(_ approval: PendingApproval) {
-        let stillWaiting = approvals.contains {
-            $0.id != approval.id && $0.sessionId == approval.sessionId
-        }
-        guard !stillWaiting, sessionsByID[approval.sessionId]?.phase == .waitingForApproval else {
-            return
-        }
+        guard sessionsByID[approval.sessionId]?.phase == .waitingForApproval else { return }
         sessionsByID[approval.sessionId]?.phase = .working
     }
 

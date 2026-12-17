@@ -11,15 +11,24 @@ enum Theme {
     static let surfaceHover = Color.white.opacity(0.10)
     static let surfaceNone = Color.clear
     static let surfaceControl = Color.white.opacity(0.12)
-    static let surfaceBadge = Color.white.opacity(0.15)
+    // Black over the card composites to #0B0B0B; textCode reads 14.12:1 on it.
+    static let surfaceCode = Color.black.opacity(0.45)
+    static let surfaceAvatar = Color.white.opacity(0.10)
+    // Decorative track (1.44-1.64:1); state always rides on the colored arc drawn over it.
+    static let progressTrack = Color.white.opacity(0.16)
     static let separator = Color.white.opacity(0.08)
 
     static let textPrimary = Color.white
     // Composites to #B2B2B2 9.96:1 on black, #B9B9B9 9.32:1 on the card, 9.03:1 on hover.
     static let textSecondary = Color.white.opacity(0.70)
+    // #808080 5.28:1 on black, 5.30:1 on the card, 5.22:1 on hover.
+    static let textTertiary = Color.white.opacity(0.50)
+    static let textCode = Color.white.opacity(0.85)
 
     static let statusWorking = Color(nsColor: .systemBlue)
     static let statusAttention = Color(nsColor: .systemOrange)
+    // Same value as statusWarning today; a separate role so either can move on its own.
+    static let statusInput = Color(nsColor: .systemYellow)
     static let statusNeutral = Color(nsColor: .systemGray)
     static let statusSuccess = Color(nsColor: .systemGreen)
     static let statusDanger = Color(nsColor: .systemRed)

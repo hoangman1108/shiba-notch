@@ -58,7 +58,7 @@ struct NotchRootView: View {
             content.clipShape(reduceMotion ? expandedShape : currentShape)
         }
         .frame(width: layout.expandedWidth, height: layout.maxExpandedHeight, alignment: .top)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.hasActiveSessions)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.wingActivity)
         .animation(
             reduceMotion ? nil : .spring(duration: 0.3, bounce: 0),
             value: layout.expandedHeight
@@ -85,9 +85,9 @@ struct NotchRootView: View {
     private var content: some View {
         ZStack(alignment: .top) {
             CollapsedNotchView(
+                activity: model.wingActivity,
                 sessions: model.sessions,
-                notchWidth: layout.notchSize.width,
-                isHidden: isExpanded
+                notchWidth: layout.notchSize.width
             )
             .frame(height: layout.notchSize.height)
             .opacity(isExpanded ? 0 : 1)
@@ -97,6 +97,7 @@ struct NotchRootView: View {
                 ExpandedNotchView(
                     model: model,
                     notchHeight: layout.notchSize.height,
+                    notchWidth: layout.notchSize.width,
                     maxHeight: layout.maxExpandedHeight,
                     onHeightChange: { layout.expandedHeight = $0 }
                 )
@@ -110,7 +111,7 @@ struct NotchRootView: View {
     }
 
     private var collapsedShape: NotchShape {
-        let wings = model.hasActiveSessions ? 2 * NotchGeometry.wingWidth : 0
+        let wings = model.wingActivity != nil ? 2 * NotchGeometry.wingWidth : 0
         return NotchShape(
             width: layout.notchSize.width + wings,
             height: layout.notchSize.height,
@@ -148,113 +149,65 @@ struct NotchRootView: View {
     }
 }
 
+/// Stays mounted at opacity 0 while expanded, so it runs no repeating effect: one would keep
+/// drawing behind the expanded panel, and a dismissed notch must not nag. Each wing holds one
+/// item of the current `WingActivity`: the leading wing its glyph, the trailing wing a count.
 struct CollapsedNotchView: View {
+    let activity: WingActivity?
     let sessions: [AgentSession]
     let notchWidth: CGFloat
-    let isHidden: Bool
 
-    private static let dotsPerWing = 3
+    private static let outerInset: CGFloat = 9
 
     var body: some View {
-        let wings = Self.split(sessions)
         HStack(spacing: 0) {
-            wing(wings.left, overflow: 0)
-                .padding(.trailing, 6)
-                .frame(width: NotchGeometry.wingWidth, alignment: .trailing)
-            Color.clear.frame(width: notchWidth)
-            wing(wings.right, overflow: wings.overflow)
-                .padding(.leading, 6)
+            // Pinned to the outer edges: the hardware notch's shoulders curve out past the
+            // auxiliary-area bounds, so a glyph centered in the wing gets clipped by them.
+            leading
+                .padding(.leading, Self.outerInset)
                 .frame(width: NotchGeometry.wingWidth, alignment: .leading)
+            Color.clear.frame(width: notchWidth)
+            trailing
+                .padding(.trailing, Self.outerInset)
+                .frame(width: NotchGeometry.wingWidth, alignment: .trailing)
         }
-        .animation(.easeOut(duration: 0.15), value: wings.left.map(\.id) + wings.right.map(\.id))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(sessions.isEmpty ? "No Claude sessions" : "\(sessions.count) sessions")
+        .animation(.easeOut(duration: 0.15), value: activity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spokenSummary(sessions))
     }
 
-    /// Stable id order so a dot keeps its slot while its session works, filled alternately so
-    /// both wings stay balanced. Past six sessions the right wing ends in a "+N" count.
-    private static func split(
-        _ sessions: [AgentSession]
-    ) -> (left: [AgentSession], right: [AgentSession], overflow: Int) {
-        let ordered = sessions.sorted { $0.id < $1.id }
-        let capacity = 2 * dotsPerWing
-        guard ordered.count > capacity else {
-            let indices = Array(ordered.indices)
-            return (
-                indices.filter { $0.isMultiple(of: 2) }.map { ordered[$0] },
-                indices.filter { !$0.isMultiple(of: 2) }.map { ordered[$0] },
-                0
-            )
-        }
-        let left = Array(ordered.prefix(dotsPerWing))
-        let right = [ordered[dotsPerWing]]
-        return (left, right, ordered.count - left.count - right.count)
-    }
-
-    private func wing(_ items: [AgentSession], overflow: Int) -> some View {
-        HStack(spacing: 4) {
-            ForEach(items) { session in
-                PhaseDot(phase: session.phase, size: 5, pulses: !isHidden)
-                    .transition(.opacity)
-                    .accessibilityLabel("\(session.projectName): \(session.phase.label)")
-            }
-            if overflow > 0 {
-                // Two digits would run past the 30pt wing into the corner curve.
-                Text(overflow > 9 ? "9+" : "+\(overflow)")
-                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize()
-                    .accessibilityLabel("\(overflow) more")
-            }
-        }
-    }
-}
-
-struct PhaseDot: View {
-    let phase: AgentPhase
-    let size: CGFloat
-    var pulses = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if pulses, phase == .waitingForApproval, !reduceMotion {
-            dot.phaseAnimator([1.0, 0.45]) { view, opacity in
-                view.opacity(opacity)
-            } animation: { _ in .easeInOut(duration: 0.7) }
-        } else {
-            dot
+    @ViewBuilder private var leading: some View {
+        switch activity {
+        case .session(let phase, _):
+            MiniAvatar(phase: phase).transition(.opacity)
+        case nil:
+            EmptyView()
         }
     }
 
-    private var dot: some View {
-        Circle().fill(phase.color).frame(width: size, height: size)
-    }
-}
-
-extension AgentPhase {
-    var color: Color {
-        switch self {
-        case .working: Theme.statusWorking
-        case .waitingForApproval, .needsInput: Theme.statusAttention
-        case .idle, .ended: Theme.statusNeutral
+    /// A count of 1 says nothing the glyph does not, so the wing stays empty.
+    @ViewBuilder private var trailing: some View {
+        switch activity {
+        case .session(let phase, let count) where count > 1:
+            Text(count > 9 ? "9+" : "\(count)")
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundStyle(phase.textColor)
+                .fixedSize()
+                .transition(.opacity)
+        case .session, nil:
+            EmptyView()
         }
     }
 
-    var textColor: Color {
-        switch self {
-        case .working: Theme.statusWorkingText
-        case .waitingForApproval, .needsInput: Theme.statusAttention
-        case .idle, .ended: Theme.statusNeutral
+    /// Built from every session: the wings show only the highest-priority one.
+    static func spokenSummary(_ sessions: [AgentSession]) -> String {
+        guard !sessions.isEmpty else { return "No Claude sessions" }
+        var parts = [sessions.count == 1 ? "1 session" : "\(sessions.count) sessions"]
+        let phases: [AgentPhase] = [.waitingForApproval, .needsInput, .working]
+        for phase in phases {
+            let count = sessions.filter { $0.phase == phase }.count
+            if count > 0 { parts.append("\(count) \(phase.label.lowercased())") }
         }
-    }
-
-    var label: String {
-        switch self {
-        case .working: "Working"
-        case .waitingForApproval: "Waiting for approval"
-        case .needsInput: "Needs input"
-        case .idle: "Idle"
-        case .ended: "Ended"
-        }
+        return parts.joined(separator: ", ")
     }
 }
