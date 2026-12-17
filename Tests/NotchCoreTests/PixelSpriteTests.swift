@@ -85,3 +85,28 @@ struct PixelOutlineTests {
         }
     }
 }
+
+struct ShibaMarkTests {
+    @Test func everyPolygonIsClosedAndInsideTheMarkBounds() {
+        #expect(!ShibaMark.outline.isEmpty)
+        #expect(!ShibaMark.markings.isEmpty)
+        for polygon in ShibaMark.outline + ShibaMark.markings {
+            #expect(polygon.count >= 3)
+            for point in polygon {
+                #expect((0...ShibaMark.width).contains(point.x), "x \(point.x)")
+                #expect((0...1).contains(point.y), "y \(point.y)")
+            }
+        }
+    }
+
+    @Test(arguments: [
+        (MenuBarIcon.shiba, true, false),
+        (.silhouette, false, false),
+        (.shibaTile, true, true),
+        (.silhouetteTile, false, true),
+    ])
+    func everyIconPicksItsMarkingsAndTile(icon: MenuBarIcon, showsMarkings: Bool, isTile: Bool) {
+        #expect(icon.showsMarkings == showsMarkings)
+        #expect(icon.isTile == isTile)
+    }
+}
