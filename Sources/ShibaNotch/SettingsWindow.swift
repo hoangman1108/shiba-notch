@@ -35,6 +35,7 @@ final class SettingsWindowController {
 struct SettingsView: View {
     let model: AppModel
     @AppStorage(AvatarStyle.defaultsKey) private var avatarStyle: AvatarStyle = .pixel
+    @AppStorage(FinishedMood.defaultsKey) private var finishedMood: FinishedMood = .dark
     @State private var loginItem = LoginItem()
     @Environment(\.appearsActive) private var appearsActive
 
@@ -52,6 +53,14 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 avatarPreview
+            }
+            Section("Finished") {
+                Picker("Mood", selection: $finishedMood) {
+                    Text("Dark · martini").tag(FinishedMood.dark)
+                    Text("Bright · lily").tag(FinishedMood.bright)
+                }
+                .pickerStyle(.segmented)
+                finishedPreview
             }
             Section("Completion alerts") {
                 Toggle("Show a banner when a turn of 20 s or more finishes", isOn: Binding(
@@ -120,6 +129,19 @@ struct SettingsView: View {
                         .accessibilityHidden(true)
                     Text(phase.label).font(.caption)
                 }
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var finishedPreview: some View {
+        HStack(spacing: 20) {
+            ForEach(FinishedMood.allCases, id: \.self) { mood in
+                PixelSpriteView(sprite: mood.sprite, isAnimating: true, style: avatarStyle)
+                    .frame(width: 48, height: 48)
+                    .background(Theme.notchBackground, in: .rect(cornerRadius: 8))
+                    .opacity(mood == finishedMood ? 1 : 0.4)
+                    .accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity)

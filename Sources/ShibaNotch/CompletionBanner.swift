@@ -15,7 +15,7 @@ struct CompletionBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            doneTile
+            FinishedAvatar()
             VStack(alignment: .leading, spacing: 2) {
                 titleLine
                 if let summary = completion.summary {
@@ -58,17 +58,6 @@ struct CompletionBanner: View {
         } else {
             CaptureThumbnails(turn: turn)
         }
-    }
-
-    private var doneTile: some View {
-        Image(systemName: "checkmark")
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(Theme.statusSuccess)
-            .frame(width: 24, height: 24)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.surfaceControl)
-            )
-            .accessibilityHidden(true)
     }
 
     private var titleLine: some View {

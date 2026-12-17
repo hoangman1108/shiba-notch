@@ -33,6 +33,12 @@ struct PixelSpriteTests {
         #expect(phase.sprite.name == name)
     }
 
+    @Test(arguments: [(FinishedMood.bright, "lily-bloom"), (.dark, "martini-olive")])
+    func everyFinishedMoodHasAHalftoneSprite(mood: FinishedMood, name: String) {
+        #expect(mood.sprite.name == name)
+        #expect(!mood.sprite.halftone.isEmpty)
+    }
+
     @Test func frameIndexLoopsAtTheSpriteRate() {
         let rabbit = PixelSprite.rabbitRun
         #expect(rabbit.frameIndex(at: 0) == 0)

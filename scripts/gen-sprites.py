@@ -4,7 +4,8 @@
 Usage: python3 -I scripts/gen-sprites.py
 
 Every sprite must share one palette, so the set stays consistent; the "." key is transparent.
-See scripts/render-sprites.py for the JSON format.
+See scripts/render-sprites.py for the JSON format. An optional "halftone" map weights palette
+keys from 0 to 1: the dots style then draws every pixel as a dot that size instead of an outline.
 """
 
 import json
@@ -40,6 +41,10 @@ def load_all():
             unknown = set("".join(frame)) - set(palette)
             if unknown:
                 sys.exit(f"{sprite['name']}: frame {index} has unknown keys {unknown}")
+    for sprite in sprites:
+        weights = sprite.get("halftone", {})
+        if set(weights) - set(palette) or not all(0 < w <= 1 for w in weights.values()):
+            sys.exit(f"{sprite['name']}: halftone keys must be palette keys weighted (0, 1]")
     if palette.get(TRANSPARENT, "missing") is not None:
         sys.exit(f'palette must map "{TRANSPARENT}" to null')
     nulls = [key for key, value in palette.items() if value is None and key != TRANSPARENT]
@@ -82,7 +87,12 @@ def render(sprites, palette):
         ]
         for frame in sprite["frames"]:
             lines += render_frame(frame, sprite["width"])
-        lines += ["        ]", "    )"]
+        lines.append("        ]" + ("," if "halftone" in sprite else ""))
+        if "halftone" in sprite:
+            lines.append("        halftone: [")
+            lines += [f'            "{key}": {weight},' for key, weight in sprite["halftone"].items()]
+            lines.append("        ]")
+        lines.append("    )")
     lines += ["", "    public static let all: [PixelSprite] = ["]
     lines += [f"        {swift_name(sprite['name'])}," for sprite in sprites]
     lines += ["    ]", "}", ""]
