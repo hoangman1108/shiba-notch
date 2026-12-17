@@ -96,6 +96,22 @@ private let permissionRequest = #"""
         ))
     }
 
+    @Test func aDenyNoteReachesClaudeThroughTheHookScriptUnchanged() async throws {
+        let app = try App()
+        defer { app.cleanUp() }
+        let script = Task {
+            try await HookScript.run(["approval"], stdin: permissionRequest, home: app.home)
+        }
+        let pending = try await app.waitForOnePending()
+        let note = "use \"git clean -n\" first\nthen ask me"
+
+        await app.broker.resolve(id: pending.id, decision: .denyWithNote(note))
+
+        let result = try await script.value
+        let expected = String(decoding: DenyNote.hookResponse(note: note), as: UTF8.self) + "\n"
+        #expect(result == HookScript.Result(status: 0, stdout: expected))
+    }
+
     @Test func quittingWithAWaitingHookPrintsEmptyObject() async throws {
         let app = try App()
         defer { app.cleanUp() }

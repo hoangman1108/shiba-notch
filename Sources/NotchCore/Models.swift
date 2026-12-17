@@ -122,8 +122,12 @@ public enum ApprovalDecision: Codable, Sendable, Equatable {
     /// Allow, and have Claude Code save the approval's `RepoAllowRule` for this repo.
     case allowInRepo
     case deny
+    /// Deny and tell Claude why; the note becomes the tool result Claude reads.
+    case denyWithNote(String)
     /// The option label picked for an AskUserQuestion; ignored for permission requests.
     case answer(String)
+    /// Free text typed under a question's "Something else…"; ignored for permission requests.
+    case typedAnswer(String)
     /// No answer from the notch: Claude Code falls back to its own terminal prompt.
     case passthrough
 }
