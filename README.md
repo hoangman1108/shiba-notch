@@ -115,8 +115,10 @@ in). Run it again from any checkout to update.
 
 `~/Applications` needs no admin password, and Spotlight, Raycast and the Apps view index it.
 
-Then add the hooks to `~/.claude/settings.json`: [hooks/README.md](hooks/README.md) has the
-snippet and explains what each hook sends.
+Then open Settings → **Agents** and click **Connect** next to Claude Code. It adds ShibaNotch's
+hooks to `~/.claude/settings.json`, pointing at the copy of `notch-hook.sh` inside the installed
+app, after saving a backup beside the file. [hooks/README.md](hooks/README.md) lists exactly
+what it writes and explains what each hook sends.
 
 While ShibaNotch is quitting, hooks get no answer and Claude Code falls back to its own
 permission prompts.

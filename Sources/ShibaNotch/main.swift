@@ -72,6 +72,12 @@ if let index = CommandLine.arguments.firstIndex(of: ReadmeShots.flag) {
     ReadmeShots.run(outputDirectory: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
     exit(0)
 }
+if let index = CommandLine.arguments.firstIndex(of: AgentsShots.flag),
+   CommandLine.arguments.indices.contains(index + 1) {
+    app.setActivationPolicy(.accessory)
+    AgentsShots.run(outputDirectory: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
+    exit(0)
+}
 #endif
 let delegate = AppDelegate()
 app.delegate = delegate
