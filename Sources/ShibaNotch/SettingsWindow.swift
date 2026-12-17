@@ -9,6 +9,7 @@ final class SettingsWindowController {
     private let model: AppModel
     private let selection = SettingsSelection()
     private var window: NSWindow?
+    private var resizeObserver: (any NSObjectProtocol)?
 
     init(model: AppModel) {
         self.model = model
@@ -18,6 +19,7 @@ final class SettingsWindowController {
         selection.tab = tab
         let window = window ?? makeWindow()
         self.window = window
+        fit(window)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }
@@ -30,7 +32,28 @@ final class SettingsWindowController {
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.center()
+        resizeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResizeNotification, object: window, queue: .main
+        ) { [weak self, weak window] _ in
+            MainActor.assumeIsolated {
+                guard let self, let window else { return }
+                self.fit(window)
+            }
+        }
         return window
+    }
+
+    /// Caps the content at the screen's height, and moves a window that grew past the screen's
+    /// edge back onto it.
+    private func fit(_ window: NSWindow) {
+        guard let visible = (window.screen ?? .main)?.visibleFrame else { return }
+        let titleBar = window.frame.height - window.contentLayoutRect.height
+        selection.maxHeight = visible.height - titleBar
+        let top = min(window.frame.maxY, visible.maxY)
+        let originY = max(top - window.frame.height, visible.minY)
+        if originY != window.frame.minY {
+            window.setFrameOrigin(NSPoint(x: window.frame.minX, y: originY))
+        }
     }
 }
 
@@ -43,6 +66,27 @@ enum SettingsTab: Hashable {
 @Observable
 final class SettingsSelection {
     var tab: SettingsTab = .general
+    var maxHeight = CGFloat.infinity
+}
+
+/// As tall as its content up to `maxHeight`. Past that the content gets less height than it
+/// asked for, which is what makes a Form scroll; `fixedSize` never lets that happen.
+private struct CappedHeight: Layout {
+    let maxHeight: CGFloat
+
+    func sizeThatFits(
+        proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let ideal = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: ideal.width, height: min(ideal.height, maxHeight))
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
 }
 
 struct SettingsView: View {
@@ -60,6 +104,11 @@ struct SettingsView: View {
     ]
 
     var body: some View {
+        CappedHeight(maxHeight: selection.maxHeight) { content }
+            .frame(width: 480)
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Picker("Section", selection: $selection.tab) {
                 Text("General").tag(SettingsTab.general)
@@ -74,8 +123,6 @@ struct SettingsView: View {
             case .agents: AgentsSettingsView(hooks: model.agentHooks)
             }
         }
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var general: some View {
@@ -153,6 +200,7 @@ struct SettingsView: View {
                 set: { loginItem.setOn($0) }
             ))
             LabeledContent("Status", value: loginItem.statusText)
+                .background(ThinScroller())
             if let error = loginItem.lastError {
                 Text(error).foregroundStyle(Theme.statusDanger)
             }
@@ -213,6 +261,32 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Put behind a row, gives the scroll view around it the thin overlay scroller even when System
+/// Settings always shows scroll bars, which are wide.
+struct ThinScroller: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ScrollerStyler() }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class ScrollerStyler: NSView {
+        private var styleObservation: NSKeyValueObservation?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // AppKit puts the system's style back when that setting changes.
+            styleObservation = enclosingScrollView?.observe(
+                \.scrollerStyle, options: .initial
+            ) { scrollView, _ in
+                MainActor.assumeIsolated {
+                    guard scrollView.scrollerStyle != .overlay else { return }
+                    scrollView.scrollerStyle = .overlay
+                }
+            }
+            enclosingScrollView?.verticalScroller?.controlSize = .small
+        }
     }
 }
 
