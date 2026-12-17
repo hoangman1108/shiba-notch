@@ -42,7 +42,7 @@ extension AppModel {
         if chatAgent != .claude {
             return "Codex can't ask before it edits, so Code is Claude only."
         }
-        if agentHooks.status != .connected {
+        if !agentHooks.asksTheNotchForPermission {
             return "Code asks you in the notch before each edit or command. Connect Claude "
                 + "Code's hooks in Settings → Agents first."
         }

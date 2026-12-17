@@ -184,6 +184,19 @@ import Testing
         #expect(try commands() == expectedCommands)
     }
 
+    @Test func anOutdatedCopyStillAsksTheNotchForPermission() throws {
+        #expect(!installer().asksTheNotchForPermission())
+        let old = "/Users/someone/shiba-notch/hooks/notch-hook.sh"
+        try installer(script: old).connect()
+        #expect(installer().status() == .outdated(paths: [old]))
+        #expect(installer().asksTheNotchForPermission())
+
+        let onlyEvents = #"{"hooks":{"Stop":[{"hooks":[{"type":"command","#
+            + #""command":"\#(script) event"}]}]}}"#
+        try write(onlyEvents)
+        #expect(!installer().asksTheNotchForPermission())
+    }
+
     @Test func oldRepoPathIsOutdatedAndConnectMigratesItInPlace() throws {
         let old = "/Users/someone/shiba-notch/hooks/notch-hook.sh"
         try installer(script: old).connect()

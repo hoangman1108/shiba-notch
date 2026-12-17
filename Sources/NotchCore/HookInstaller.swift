@@ -122,6 +122,16 @@ public struct HookInstaller: Sendable {
         return missing.isEmpty ? .connected : .partial(missing: missing)
     }
 
+    /// Whether a ShibaNotch hook answers permission requests, whatever copy of the script it
+    /// runs: every copy reaches the same socket, so an outdated or partial setup still asks
+    /// the notch. A Code chat needs this, or each edit is refused with no one asked.
+    public func asksTheNotchForPermission() -> Bool {
+        guard let settings = try? read().json else { return false }
+        return Self.ourHooks(in: settings).contains {
+            $0.event == "PermissionRequest" && $0.mode == "approval"
+        }
+    }
+
     @discardableResult
     public func connect() throws(HookInstallerError) -> HookWriteResult {
         let original = try read()
