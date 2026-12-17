@@ -1,0 +1,164 @@
+import Foundation
+import Synchronization
+
+/// Runs git in a directory an agent may control, without letting that repo's config make git
+/// run a program. Every git call in NotchCore goes through `run`.
+///
+/// Two layers, since a repo can name a program in more places than can be listed:
+/// - Config overrides, passed as `GIT_CONFIG_COUNT` pairs: they beat every config file
+///   (local, worktree, included) and reach the child gits that `status` and
+///   `worktree remove` start. They turn off fsmonitor, hooks and signature checks, and, for a
+///   command that reads file content, blank every filter driver the worktree's config names,
+///   so a repo with filters (git-lfs included) behaves as if it had none. Pairs, not `-c`:
+///   a filter name may contain `=`, which `-c` would split at.
+/// - `sandbox-exec` with a profile that lets git start only git itself. It covers what the
+///   overrides cannot name: a filter defined after the names were read, a submodule's own
+///   filters, and settings not listed here.
+///
+/// System and global config stay read: they are the user's own, and `--exclude-standard`
+/// needs the global excludes file.
+struct GitCommand: Sendable {
+    static let envPath = "/usr/bin/env"
+    static let sandboxExecPath = "/usr/bin/sandbox-exec"
+
+    static let fixedOverrides: [(key: String, value: String)] = [
+        ("core.fsmonitor", "false"),
+        ("core.hooksPath", "/dev/null"),
+        ("log.showSignature", "false"),
+    ]
+
+    let runner: any CommandRunner
+    let gitPath: String
+    private let profile = ProfileCache()
+
+    init(runner: any CommandRunner, gitPath: String) {
+        self.runner = runner
+        self.gitPath = gitPath
+    }
+
+    /// `git -C directory arguments…`. Pass `readingContentOf` for commands that hash or compare
+    /// file content (`add`, `status`, `write-tree`, `worktree remove`): the checkout git reads,
+    /// whose own `config.worktree` may define filters the repo's config does not.
+    func run(
+        in directory: String, _ arguments: [String], environment: [String: String] = [:],
+        readingContentOf worktree: String? = nil
+    ) async throws -> Data {
+        var overrides = Self.fixedOverrides
+        if let worktree { overrides += try await filterBlanks(worktree) }
+        let assignments = Self.assignments(overrides)
+            + environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        let launch = [Self.sandboxExecPath, "-p", try await sandboxProfile(), gitPath]
+        let gitArguments = ["-C", directory] + arguments
+        do {
+            return try await runner.run(Self.envPath, assignments + launch + gitArguments)
+        } catch let error as ProcessRunnerError {
+            throw Self.naming(error, command: ([gitPath] + gitArguments).joined(separator: " "))
+        }
+    }
+
+    /// Errors name the git command, not the env and sandbox wrapper around it, since they
+    /// reach the UI.
+    private static func naming(_ error: ProcessRunnerError, command: String) -> ProcessRunnerError {
+        switch error {
+        case let .launchFailed(_, reason):
+            return .launchFailed(command: command, reason: reason)
+        case let .nonZeroExit(_, code, stderr, stdout):
+            return .nonZeroExit(command: command, code: code, stderr: stderr, stdout: stdout)
+        case let .timedOut(_, seconds):
+            return .timedOut(command: command, seconds: seconds)
+        }
+    }
+
+    static func assignments(_ overrides: [(key: String, value: String)]) -> [String] {
+        var result = ["GIT_CONFIG_COUNT=\(overrides.count)"]
+        for (index, override) in overrides.enumerated() {
+            result.append("GIT_CONFIG_KEY_\(index)=\(override.key)")
+            result.append("GIT_CONFIG_VALUE_\(index)=\(override.value)")
+        }
+        return result
+    }
+
+    /// `git config` reads files and runs nothing. Exit 1 means no key matched.
+    private func filterBlanks(_ worktree: String) async throws -> [(key: String, value: String)] {
+        let output: Data
+        do {
+            output = try await run(
+                in: worktree, ["config", "-z", "--name-only", "--get-regexp", #"^filter\."#])
+        } catch let ProcessRunnerError.nonZeroExit(_, code, _, _) where code == 1 {
+            return []
+        }
+        return Self.filterNames(output).flatMap { name in
+            [
+                ("filter.\(name).clean", ""), ("filter.\(name).smudge", ""),
+                ("filter.\(name).process", ""), ("filter.\(name).required", "false"),
+            ]
+        }
+    }
+
+    /// Drivers named in `filter.<name>.<key>` entries. The name may hold dots; the key never.
+    static func filterNames(_ output: Data) -> [String] {
+        var names: [String] = []
+        for entry in output.split(separator: 0) {
+            let key = String(decoding: entry, as: UTF8.self)
+            guard key.hasPrefix("filter."), let dot = key.lastIndex(of: ".") else { continue }
+            let name = String(key[key.index(key.startIndex, offsetBy: 7)..<dot])
+            if !name.isEmpty, !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+
+    private func sandboxProfile() async throws -> String {
+        if let cached = profile.value.withLock({ $0 }) { return cached }
+        let built = try await buildProfile()
+        profile.value.withLock { $0 = built }
+        return built
+    }
+
+    /// `--exec-path` is answered before git looks for a repository, so this one call runs
+    /// outside the sandbox and reads no repo config.
+    private func buildProfile() async throws -> String {
+        let output = try await runner.run(gitPath, ["--exec-path"])
+        let execPath = String(decoding: output, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard execPath.hasPrefix("/") else {
+            throw ProcessRunnerError.launchFailed(
+                command: "\(gitPath) --exec-path",
+                reason: "printed \(execPath.debugDescription), not an absolute path")
+        }
+        return Self.profile(gitPath: gitPath, execPath: execPath)
+    }
+
+    /// The git binary may be a shim (`/usr/bin/git` runs Xcode's git through `xcrun`) or a
+    /// symlink, so both the given path and the real ones are allowed. Nothing else may be
+    /// started: no shell, so no filter, hook, fsmonitor, pager, editor or credential helper.
+    static func profile(gitPath: String, execPath: String) -> String {
+        let execDirectory = resolved(execPath)
+        let realGit = resolved(execDirectory + "/../../bin/git")
+        var literals = [gitPath, resolved(gitPath), realGit]
+        if gitPath == "/usr/bin/git" { literals.append("/usr/bin/xcrun") }
+        var unique: [String] = []
+        for path in literals where !unique.contains(path) { unique.append(path) }
+        let allowed = unique.map { "(literal \(quoted($0)))" }.joined(separator: " ")
+        return "(version 1)(allow default)(deny process-exec)"
+            + "(allow process-exec \(allowed) (subpath \(quoted(execDirectory))))"
+    }
+
+    /// realpath, not `resolvingSymlinksInPath`: Foundation maps /private/var back to /var, and
+    /// the sandbox matches the real path.
+    private static func resolved(_ path: String) -> String {
+        guard let real = realpath(path, nil) else { return path }
+        defer { free(real) }
+        return String(cString: real)
+    }
+
+    private static func quoted(_ path: String) -> String {
+        let escaped = path.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\""
+    }
+
+    /// One `--exec-path` lookup per owner (tracker, scanner, Cleaner, resolver), not per call.
+    private final class ProfileCache: Sendable {
+        let value = Mutex<String?>(nil)
+    }
+}

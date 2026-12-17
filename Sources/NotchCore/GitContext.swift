@@ -104,8 +104,7 @@ public actor GitContextResolver {
 
     public static let minimumRefreshInterval: TimeInterval = 10
 
-    private let runner: any CommandRunner
-    private let gitPath: String
+    private let git: GitCommand
     private let now: @Sendable () -> Date
     private var cache: [String: Entry] = [:]
     private var inFlight: [String: Task<GitContext?, Never>] = [:]
@@ -115,8 +114,7 @@ public actor GitContextResolver {
         gitPath: String = "/usr/bin/git",
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
-        self.runner = runner
-        self.gitPath = gitPath
+        git = GitCommand(runner: runner, gitPath: gitPath)
         self.now = now
     }
 
@@ -151,9 +149,8 @@ public actor GitContextResolver {
     private func resolve(_ cwd: String) async -> GitContext? {
         let revParse: RevParse
         do {
-            let data = try await runner.run(gitPath, [
-                "-C", cwd, "rev-parse", "--show-toplevel", "--git-common-dir", "--abbrev-ref",
-                "HEAD",
+            let data = try await git.run(in: cwd, [
+                "rev-parse", "--show-toplevel", "--git-common-dir", "--abbrev-ref", "HEAD",
             ])
             guard let parsed = RevParse(output: String(decoding: data, as: UTF8.self), cwd: cwd)
             else { return nil }
@@ -171,13 +168,13 @@ public actor GitContextResolver {
 
     // No origin is a normal repo state, so it yields a nil slug rather than a nil context.
     private func originSlug(_ cwd: String) async -> String? {
-        guard let data = try? await runner.run(gitPath, ["-C", cwd, "remote", "get-url", "origin"])
+        guard let data = try? await git.run(in: cwd, ["remote", "get-url", "origin"])
         else { return nil }
         return RemoteURL.slug(from: String(decoding: data, as: UTF8.self))
     }
 
     private func shortSHA(_ cwd: String) async -> String? {
-        guard let data = try? await runner.run(gitPath, ["-C", cwd, "rev-parse", "--short", "HEAD"])
+        guard let data = try? await git.run(in: cwd, ["rev-parse", "--short", "HEAD"])
         else { return nil }
         let sha = String(decoding: data, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
