@@ -56,7 +56,13 @@ struct ReplySection: View {
                 model: model, items: model.outbox.items(for: session.id), phase: session.phase)
         }
         .onAppear {
-            pasteMonitor.start(isActive: { fieldFocused && canSend }, onPaste: add)
+            pasteMonitor.start {
+                guard fieldFocused, canSend,
+                    let results = AttachmentSources.pasted(from: .general)
+                else { return false }
+                add(results)
+                return true
+            }
         }
         .onDisappear { pasteMonitor.stop() }
     }

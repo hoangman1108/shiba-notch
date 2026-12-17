@@ -32,6 +32,31 @@ final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
 
+    /// With no main menu nothing maps Command-X/C/V/A/Z to the edit actions, so the panel
+    /// sends them along the responder chain to the focused field.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags
+        if let shortcut = EditShortcut.matching(
+            key: event.charactersIgnoringModifiers ?? "",
+            command: flags.contains(.command), shift: flags.contains(.shift),
+            option: flags.contains(.option), control: flags.contains(.control)),
+           NSApp.sendAction(Self.selector(for: shortcut), to: nil, from: self) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    private static func selector(for shortcut: EditShortcut) -> Selector {
+        switch shortcut {
+        case .cut: #selector(NSText.cut(_:))
+        case .copy: #selector(NSText.copy(_:))
+        case .paste: #selector(NSText.paste(_:))
+        case .selectAll: #selector(NSText.selectAll(_:))
+        case .undo: Selector(("undo:"))
+        case .redo: Selector(("redo:"))
+        }
+    }
+
     /// AppKit decides on mouse-down whether a click makes the panel key, before any SwiftUI
     /// gesture runs, so a hover-opened panel is pinned here and the same click then places
     /// the caret. SwiftUI's hosting view answers needsPanelToBecomeKey for the field under it.

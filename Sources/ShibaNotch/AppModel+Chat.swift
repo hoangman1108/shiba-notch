@@ -1,5 +1,6 @@
 import AppKit
 import NotchCore
+import UniformTypeIdentifiers
 
 extension AppModel {
     static func chatConfiguration() -> ChatRunner.Configuration {
@@ -143,12 +144,109 @@ extension AppModel {
         }
     }
 
+    /// Command-V with files or a copied image on the pasteboard attaches them to the draft of
+    /// `id`; text is left to the field. Returns whether the paste was taken.
+    func pasteChatAttachments(for id: UUID?) -> Bool {
+        let pasteboard = NSPasteboard.general
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options)
+            as? [URL] ?? []
+        let image = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
+        let action = AttachmentIntake.pasteAction(
+            hasFileURLs: !urls.isEmpty, hasImage: image != nil,
+            hasText: pasteboard.string(forType: .string) != nil)
+        guard action == .attach else { return false }
+        beginChatImport(id)
+        Task {
+            defer { endChatImport(id) }
+            if urls.isEmpty, let image {
+                await importChatImages([image], named: "Pasted image", for: id)
+            } else {
+                await importChatAttachments(urls, for: id)
+            }
+        }
+        return true
+    }
+
+    /// Files and pictures dropped on the chat field join the draft of `id`, as a paste does.
+    func dropChatAttachments(_ providers: [NSItemProvider], for id: UUID?) async {
+        beginChatImport(id)
+        defer { endChatImport(id) }
+        var files: [URL] = []
+        var images: [Data] = []
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                if let url = await Self.fileURL(from: provider) { files.append(url) }
+            } else if let data = await Self.imageData(from: provider) {
+                images.append(data)
+            }
+        }
+        await importChatAttachments(files, for: id)
+        await importChatImages(images, named: "Dropped image", for: id)
+    }
+
+    func isImportingChatAttachments(for id: UUID?) -> Bool {
+        chatImports[id, default: 0] > 0
+    }
+
+    /// Counted, not flagged: a paste and a drop can import into one draft at once, and Send
+    /// must wait for the last of them.
+    private func beginChatImport(_ id: UUID?) {
+        chatImports[id, default: 0] += 1
+    }
+
+    private func endChatImport(_ id: UUID?) {
+        let remaining = chatImports[id, default: 1] - 1
+        chatImports[id] = remaining > 0 ? remaining : nil
+    }
+
+    /// The store imports files, so picture bytes go through temporary ones; it reads the kind
+    /// from the bytes, not the name.
+    private func importChatImages(_ images: [Data], named name: String, for id: UUID?) async {
+        guard !images.isEmpty else { return }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ShibaNotch-images-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var files: [URL] = []
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for (index, data) in images.enumerated() {
+                let file = folder.appendingPathComponent(index == 0 ? name : "\(name) \(index + 1)")
+                try data.write(to: file)
+                files.append(file)
+            }
+        } catch {
+            chatNotice = "Could not read the image: \(error.localizedDescription)"
+            return
+        }
+        await importChatAttachments(files, for: id)
+    }
+
+    private static func fileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                continuation.resume(returning: url)
+            }
+        }
+    }
+
+    private static func imageData(from provider: NSItemProvider) async -> Data? {
+        guard provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else {
+            return nil
+        }
+        return await withCheckedContinuation { continuation in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) {
+                data, _ in continuation.resume(returning: data)
+            }
+        }
+    }
+
     /// Copies the files in off the main actor (an image may be converted to PNG), keeping the
     /// message under the per-message total; each file that can't be attached gets a line.
     func importChatAttachments(_ urls: [URL], for id: UUID?) async {
         guard !urls.isEmpty else { return }
-        chatImports.insert(id)
-        defer { chatImports.remove(id) }
+        beginChatImport(id)
+        defer { endChatImport(id) }
         let store = chat.attachmentStore
         let results = await Task.detached(priority: .userInitiated) {
             urls.map { url in Result { try store.importFile(url) } }
