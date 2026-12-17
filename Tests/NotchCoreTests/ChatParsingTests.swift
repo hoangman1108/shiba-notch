@@ -195,18 +195,45 @@ import Testing
         #expect(ChatCommand.desktopHandoff(for: chat, directory: project, claude: "c") == nil)
         chat.sessionStarted = true
         let sessionID = chat.sessionID ?? ""
+        let launch =
+            ChatCommand.desktopHandoff(for: chat, directory: project, claude: "/bin/claude") ?? []
+        #expect(launch.prefix(5) == ["/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c"])
         #expect(
-            ChatCommand.desktopHandoff(for: chat, directory: project, claude: "/bin/claude")
-                == [
-                    "/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c",
-                    "cd '/Users/me/my app' && "
-                        + "exec '/bin/claude' --desktop --resume '\(sessionID)'",
-                ])
+            launch.last?.hasSuffix(
+                "cd '/Users/me/my app' && exec '/bin/claude' --desktop --resume '\(sessionID)'")
+                == true)
 
         var codex = Chat(agent: .codex, model: nil, createdAt: .now)
         codex.sessionStarted = true
         codex.sessionID = "thread"
         #expect(ChatCommand.desktopHandoff(for: codex, directory: project, claude: "c") == nil)
+    }
+
+    @Test func desktopHandoffFindsToolsBesideTheCLI() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("handoff-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let interpreter = folder.appendingPathComponent("fakenode")
+        let claude = folder.appendingPathComponent("claude")
+        try "#!/bin/sh\necho \"ran $2 $3 ${CLAUDECODE:-clean}\"\n"
+            .write(to: interpreter, atomically: true, encoding: .utf8)
+        try "#!/usr/bin/env fakenode\n".write(to: claude, atomically: true, encoding: .utf8)
+        for file in [interpreter, claude] {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        var chat = Chat(agent: .claude, model: nil, createdAt: .now)
+        chat.sessionStarted = true
+        let launch = try #require(
+            ChatCommand.desktopHandoff(for: chat, directory: folder, claude: claude.path))
+
+        setenv("CLAUDECODE", "1", 1)
+        defer { unsetenv("CLAUDECODE") }
+        let output = try await ProcessRunner().run(launch[0], Array(launch.dropFirst()))
+        #expect(
+            ChatCommand.desktopHandoffMessage(output)
+                == "ran --desktop --resume clean")
     }
 
     @Test func desktopHandoffMessageDropsTerminalCodes() {

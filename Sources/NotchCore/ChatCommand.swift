@@ -142,13 +142,18 @@ public enum ChatCommand {
 
     /// `script` and its arguments for Open in Claude Desktop: `claude --desktop --resume`, which
     /// refuses to run unless stdin and stdout are a terminal, so `script` gives it a pseudo-tty
-    /// instead of a Terminal window. Claude only; Codex has no desktop handoff.
+    /// instead of a Terminal window. Claude only; Codex has no desktop handoff. Like a chat run,
+    /// the CLI's own folder leads PATH (an npm install needs its `node`) and the launching
+    /// session's variables are dropped.
     public static func desktopHandoff(for chat: Chat, directory: URL, claude: String) -> [String]? {
         guard chat.agent == .claude, let sessionID = chat.sessionID, chat.sessionStarted else {
             return nil
         }
+        let folder = (claude as NSString).deletingLastPathComponent
         let line =
-            "cd \(shellQuote(directory.path)) && "
+            "unset \(hostSessionVariables.sorted().joined(separator: " ")); "
+            + "PATH=\(shellQuote(folder)):\"$PATH\"; export PATH; "
+            + "cd \(shellQuote(directory.path)) && "
             + "exec \(shellQuote(claude)) --desktop --resume \(shellQuote(sessionID))"
         return ["/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c", line]
     }
