@@ -70,6 +70,8 @@ struct QuestionBannerContent: View {
     let othersCount: Int
     let decide: (UUID, ApprovalDecision) -> Void
     let onOpen: () -> Void
+    let appName: String?
+    let openSession: () -> Void
 
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
 
@@ -87,6 +89,7 @@ struct QuestionBannerContent: View {
                         .help(question.question)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if let appName { openInButton(appName) }
                 CountdownRing(createdAt: approval.createdAt, deadline: approval.deadline)
             }
             ViewThatFits(in: .horizontal) {
@@ -96,6 +99,22 @@ struct QuestionBannerContent: View {
                     .help("Show the whole question")
             }
         }
+    }
+
+    private func openInButton(_ appName: String) -> some View {
+        Button(action: openSession) {
+            HStack(spacing: 3) {
+                Text("Open in \(appName)")
+                Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .semibold))
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(Theme.textSecondary)
+            .fixedSize()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .pointerStyle(.link)
+        .help("Answer in \(appName) instead")
     }
 
     private var titleLine: some View {

@@ -2,11 +2,6 @@ import Foundation
 import NotchCore
 import Observation
 
-enum PanelTab: Hashable {
-    case now
-    case cleaner
-}
-
 /// What the confirmation card is asking about. Detached removal has two steps: the commit list,
 /// then the final confirm (with the typed name when any commit exists only there).
 enum CleanerConfirmation: Equatable {
@@ -46,7 +41,6 @@ typealias UsageMap = [String: DiskUsage?]
 @MainActor
 @Observable
 final class CleanerModel {
-    var tab: PanelTab = .now
     var selection: CleanerSelection?
     private(set) var repos: [RepoScan] = []
     private(set) var usage: UsageMap = [:]

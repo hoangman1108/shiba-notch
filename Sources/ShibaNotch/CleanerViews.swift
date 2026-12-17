@@ -11,37 +11,6 @@ enum SizeText {
     }
 }
 
-/// Now / Cleaner switch. A pending approval or question pins the panel to Now, so the switch
-/// is disabled.
-struct PanelTabBar: View {
-    @Binding var selection: PanelTab
-    let isLocked: Bool
-
-    var body: some View {
-        HStack(spacing: 4) {
-            tab("Now", .now)
-            tab("Cleaner", .cleaner)
-            Spacer()
-        }
-        .padding(.horizontal, 8)
-        .disabled(isLocked)
-        .help(isLocked ? "Answer what's waiting first" : "")
-    }
-
-    private func tab(_ title: String, _ value: PanelTab) -> some View {
-        let isSelected = (isLocked ? .now : selection) == value
-        return Button(title) { selection = value }
-            .buttonStyle(.plain)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(isSelected ? Theme.surfaceControl : Theme.surfaceNone))
-            .contentShape(Capsule())
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
 /// What cleaning an item would cost, carried by the tile's color and its legend.
 enum TileTone: CaseIterable {
     case safe
