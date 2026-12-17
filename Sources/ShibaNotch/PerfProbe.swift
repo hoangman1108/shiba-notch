@@ -74,7 +74,9 @@ enum PerfProbe {
                 proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0)
             }
         }
-        guard status == 0 else { fail("proc_pid_rusage failed: \(String(cString: strerror(errno)))") }
+        guard status == 0 else {
+            fail("proc_pid_rusage failed: \(String(cString: strerror(errno)))")
+        }
         return info
     }
 
