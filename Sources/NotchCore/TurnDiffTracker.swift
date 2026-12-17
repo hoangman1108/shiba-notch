@@ -39,12 +39,24 @@ struct TreeSnapshotter: Sendable {
             try FileManager.default.copyItem(
                 at: URL(fileURLWithPath: location.index), to: scratch)
         }
-        _ = try await git(location.root, ["add", "-A"], index: scratch.path)
+        try await addAll(location.root, index: scratch.path)
         let output = try await git(location.root, ["write-tree"], index: scratch.path)
         let tree = String(decoding: output, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tree.isEmpty else { throw TurnDiffError.unexpectedOutput(command: "write-tree") }
         return TreeSnapshot(worktreeRoot: location.root, tree: tree)
+    }
+
+    /// A nested repo with no commit checked out makes plain `add -A` abort, so errors are
+    /// skipped and the exit code 1 they leave is accepted; the rest of the tree is still added.
+    private func addAll(_ root: String, index: String) async throws {
+        do {
+            _ = try await git(
+                root, ["-c", "advice.addEmbeddedRepo=false", "add", "-A", "--ignore-errors"],
+                index: index)
+        } catch let ProcessRunnerError.nonZeroExit(_, code, _, _) where code == 1 {
+            return
+        }
     }
 
     func diff(from base: TreeSnapshot, to head: TreeSnapshot) async throws -> TurnDiff {
@@ -81,8 +93,11 @@ struct TreeSnapshotter: Sendable {
     }
 
     /// Fixed so a user's git config (external diff, colour, rename detection) cannot change
-    /// what is parsed.
-    private static let diffFlags = ["-r", "-z", "--no-renames", "--no-color", "--no-ext-diff"]
+    /// what is parsed. Gitlinks are left out: `add -A` records every nested repo (another
+    /// worktree, a vendored clone) as one, and its commits are not this turn's edits.
+    private static let diffFlags = [
+        "-r", "-z", "--no-renames", "--no-color", "--no-ext-diff", "--ignore-submodules=all",
+    ]
 
     private struct Location {
         let root: String
@@ -127,6 +142,8 @@ public actor TurnDiffTracker {
     private let snapshotter: TreeSnapshotter
     private var pending: [String: Task<Result<TreeSnapshot?, any Error>, Never>] = [:]
     private var latest: [String: TurnDiff] = [:]
+    /// The Stop still diffing for each session; SessionEnd clears it so the result is dropped.
+    private var stopping: [String: UUID] = [:]
 
     public init(
         runner: any CommandRunner = ProcessRunner(timeout: TurnDiffLimits.gitTimeout),
@@ -165,10 +182,14 @@ public actor TurnDiffTracker {
     public func stopped(sessionId: String) async throws -> TurnDiff? {
         guard let task = pending.removeValue(forKey: sessionId) else { return nil }
         latest[sessionId] = nil
+        let token = UUID()
+        stopping[sessionId] = token
+        defer { if stopping[sessionId] == token { stopping[sessionId] = nil } }
         guard let base = try await task.value.get() else { return nil }
         guard let head = try await snapshotter.snapshot(base.worktreeRoot) else { return nil }
         let diff = try await snapshotter.diff(from: base, to: head)
-        latest[sessionId] = diff
+        // SessionEnd often lands while git runs; storing then would outlive the session.
+        if stopping[sessionId] == token { latest[sessionId] = diff }
         return diff
     }
 
@@ -176,8 +197,10 @@ public actor TurnDiffTracker {
         latest[sessionId]
     }
 
+    /// Also call it when a session is dropped for being idle, or its entries stay.
     public func sessionEnded(sessionId: String) {
         pending.removeValue(forKey: sessionId)?.cancel()
+        stopping[sessionId] = nil
         latest[sessionId] = nil
     }
 

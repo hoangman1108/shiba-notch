@@ -40,6 +40,7 @@ import Testing
         try await git("init", "-q", "-b", "main")
         try await git("config", "user.email", "t@e.st")
         try await git("config", "user.name", "t")
+        try await git("config", "commit.gpgsign", "false")
         guard commit else { return }
         try write("a.txt", "one\ntwo\nthree\n")
         try write("gone.txt", "x\ny\n")
@@ -189,6 +190,43 @@ import Testing
         await #expect(throws: expected) { try await tracker.stopped(sessionId: "s") }
     }
 
+    /// A nested repo with no commit makes plain `add -A` fail; one with commits becomes a
+    /// gitlink that changes whenever something commits there. Neither is the turn's edit.
+    @Test func nestedReposNeitherFailNorShowUp() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let nested = repo + "/vendor/lib"
+        try await git("init", "-q", nested, in: repo)
+        try await git("-c", "user.email=t@e.st", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+                      "commit", "-q", "--allow-empty", "-m", "one", in: nested)
+        try await git("init", "-q", repo + "/empty", in: repo)
+        try write("empty/z.txt", "z\n")
+        let diff = try #require(try await turn {
+            try await git("-c", "user.email=t@e.st", "-c", "user.name=t",
+                          "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty",
+                          "-m", "two", in: nested)
+            try write("a.txt", "changed\n")
+        })
+        #expect(diff.files.map(\.path) == ["a.txt"])
+    }
+
+    @Test func sessionEndDuringStopDropsTheDiff() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let gate = Gate()
+        let gated = TurnDiffTracker(
+            runner: GatedRunner(inner: runner, gate: gate), temporaryDirectory: root)
+        await gated.promptSubmitted(sessionId: "s", cwd: repo)
+        try write("b.txt", "b\n")
+        await gate.arm()
+        let stop = Task { try await gated.stopped(sessionId: "s") }
+        await gate.waitUntilBlocked()
+        await gated.sessionEnded(sessionId: "s")
+        await gate.release()
+        #expect(try await stop.value?.files.map(\.path) == ["b.txt"])
+        #expect(await gated.latestDiff(for: "s") == nil)
+    }
+
     @Test func sessionEndForgetsTheDiff() async throws {
         defer { cleanUp() }
         try await initRepo()
@@ -315,5 +353,44 @@ import Testing
         #expect(!CleanWorktree.isEligible(sessionEnded: true, pr: merged, row: nil, inUse: false))
         #expect(!CleanWorktree.isEligible(
             sessionEnded: true, pr: nil, row: safeRow(), inUse: false))
+    }
+}
+
+/// Holds the next command once armed, so a test can act while git is mid-run.
+private actor Gate {
+    private var armed = false
+    private var held: CheckedContinuation<Void, Never>?
+    private var watcher: CheckedContinuation<Void, Never>?
+
+    func arm() { armed = true }
+
+    func pass() async {
+        guard armed else { return }
+        armed = false
+        await withCheckedContinuation { continuation in
+            held = continuation
+            watcher?.resume()
+            watcher = nil
+        }
+    }
+
+    func waitUntilBlocked() async {
+        guard held == nil else { return }
+        await withCheckedContinuation { watcher = $0 }
+    }
+
+    func release() {
+        held?.resume()
+        held = nil
+    }
+}
+
+private struct GatedRunner: CommandRunner {
+    let inner: any CommandRunner
+    let gate: Gate
+
+    func run(_ executable: String, _ arguments: [String]) async throws -> Data {
+        await gate.pass()
+        return try await inner.run(executable, arguments)
     }
 }
