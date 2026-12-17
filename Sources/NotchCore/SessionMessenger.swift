@@ -61,8 +61,11 @@ public actor SessionMessenger {
     /// notch as the session's own child and drop the peer-message framing.
     public static func wireLine(for text: String) -> Data {
         let line = WireMessage(type: "user", message: .init(role: "user", content: text))
+        // JSONEncoder's key order varies between runs; sorted keys keep the bytes stable.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
         // Encoding a struct of strings cannot fail.
-        var data = (try? JSONEncoder().encode(line)) ?? Data()
+        var data = (try? encoder.encode(line)) ?? Data()
         data.append(UInt8(ascii: "\n"))
         return data
     }
