@@ -6,6 +6,14 @@ struct TreeSnapshot: Sendable, Equatable {
     let worktreeRoot: String
     let tree: String
     let objects: TurnObjects
+    /// Untracked files over `TurnDiffLimits.maxUntrackedFileBytes`, left out of `tree`.
+    let skippedLargeFiles: [String: FileStamp]
+}
+
+/// Enough to tell whether a skipped file changed between two snapshots without reading it.
+struct FileStamp: Sendable, Equatable {
+    let size: Int
+    let modified: Date?
 }
 
 /// Reads worktrees into trees without touching the working tree, the real index or the stash.
@@ -28,10 +36,11 @@ struct TreeSnapshotter: Sendable {
         let untracked = try await run(location.root, [
             "ls-files", "--others", "--exclude-standard", "-z",
         ])
-        let untrackedCount = untracked.split(separator: 0).count
-        guard untrackedCount <= TurnDiffLimits.maxUntrackedFiles else {
-            throw TurnDiffError.tooManyUntracked(count: untrackedCount, root: location.root)
+        let untrackedPaths = TurnDiffParser.nulFields(untracked)
+        guard untrackedPaths.count <= TurnDiffLimits.maxUntrackedFiles else {
+            throw TurnDiffError.tooManyUntracked(count: untrackedPaths.count, root: location.root)
         }
+        let large = Self.largeFiles(untrackedPaths, in: location.root)
         let scratch = temporaryDirectory
             .appendingPathComponent("shiba-notch-turn-\(UUID().uuidString).index")
         defer {
@@ -43,7 +52,9 @@ struct TreeSnapshotter: Sendable {
                 at: URL(fileURLWithPath: location.index), to: scratch)
         }
         let filters = try await git.filterBlanks(of: location.root)
-        try await addAll(location.root, objects: objects, index: scratch.path, filters: filters)
+        try await addAll(
+            location.root, objects: objects, index: scratch.path, filters: filters,
+            excluding: Array(large.keys))
         // write-tree hashes racily clean entries again, through their filters.
         let output = try await run(
             location.root, ["write-tree"], objects: objects, index: scratch.path,
@@ -51,18 +62,45 @@ struct TreeSnapshotter: Sendable {
         let tree = String(decoding: output, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tree.isEmpty else { throw TurnDiffError.unexpectedOutput(command: "write-tree") }
-        return TreeSnapshot(worktreeRoot: location.root, tree: tree, objects: objects)
+        return TreeSnapshot(
+            worktreeRoot: location.root, tree: tree, objects: objects, skippedLargeFiles: large)
+    }
+
+    /// Regular files only: a symlink is stored as its target path, and a nested repo shows as
+    /// a directory.
+    private static func largeFiles(_ paths: [String], in root: String) -> [String: FileStamp] {
+        var result: [String: FileStamp] = [:]
+        for path in paths {
+            let full = URL(fileURLWithPath: root).appendingPathComponent(path).path
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: full),
+                attributes[.type] as? FileAttributeType == .typeRegular,
+                let size = attributes[.size] as? Int,
+                size > TurnDiffLimits.maxUntrackedFileBytes
+            else { continue }
+            result[path] = FileStamp(
+                size: size, modified: attributes[.modificationDate] as? Date)
+        }
+        return result
     }
 
     /// A nested repo with no commit checked out makes plain `add -A` abort, so errors are
     /// skipped and the exit code 1 they leave is accepted; the rest of the tree is still added.
+    /// Excluded paths go through a pathspec file, so their count never hits the argument limit.
     private func addAll(
-        _ root: String, objects: TurnObjects, index: String, filters: GitCommand.FilterBlanks
+        _ root: String, objects: TurnObjects, index: String, filters: GitCommand.FilterBlanks,
+        excluding excluded: [String]
     ) async throws {
+        var arguments = ["-c", "advice.addEmbeddedRepo=false", "add", "-A", "--ignore-errors"]
+        let pathspecs = temporaryDirectory
+            .appendingPathComponent("shiba-notch-turn-\(UUID().uuidString).pathspec")
+        defer { try? FileManager.default.removeItem(at: pathspecs) }
+        if !excluded.isEmpty {
+            let specs = ["."] + excluded.map { ":(exclude,literal)\($0)" }
+            try Data(specs.joined(separator: "\0").utf8).write(to: pathspecs)
+            arguments += ["--pathspec-from-file=\(pathspecs.path)", "--pathspec-file-nul"]
+        }
         do {
-            _ = try await run(
-                root, ["-c", "advice.addEmbeddedRepo=false", "add", "-A", "--ignore-errors"],
-                objects: objects, index: index, filters: filters)
+            _ = try await run(root, arguments, objects: objects, index: index, filters: filters)
         } catch let ProcessRunnerError.nonZeroExit(_, code, _, _) where code == 1 {
             return
         }
@@ -73,13 +111,19 @@ struct TreeSnapshotter: Sendable {
         let range = Self.diffFlags + [base.tree, head.tree]
         async let numstat = run(root, ["diff-tree", "--numstat"] + range, objects: base.objects)
         async let names = run(root, ["diff-tree", "--name-status"] + range, objects: base.objects)
-        let counts = TurnDiffParser.counts(try await numstat)
+        // A file over the cap on one side only would show as added or deleted.
+        let skipped = Set(base.skippedLargeFiles.keys).union(head.skippedLargeFiles.keys)
+        let counts = TurnDiffParser.counts(try await numstat).filter { !skipped.contains($0.key) }
         let statuses = TurnDiffParser.statuses(try await names)
+            .filter { !skipped.contains($0.path) }
         var insertions = 0
         var deletions = 0
         for count in counts.values {
             insertions += count.insertions ?? 0
             deletions += count.deletions ?? 0
+        }
+        let changedSkipped = skipped.filter {
+            base.skippedLargeFiles[$0] != head.skippedLargeFiles[$0]
         }
         let files = statuses.prefix(TurnDiffLimits.maxFiles).map { entry in
             let count = counts[entry.path]
@@ -91,7 +135,8 @@ struct TreeSnapshotter: Sendable {
             worktreeRoot: base.worktreeRoot, baseTree: base.tree, headTree: head.tree,
             objects: base.objects,
             summary: TurnDiffSummary(
-                filesChanged: statuses.count, insertions: insertions, deletions: deletions),
+                filesChanged: statuses.count, insertions: insertions, deletions: deletions,
+                largeFilesSkipped: changedSkipped.count),
             files: Array(files))
     }
 

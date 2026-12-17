@@ -31,11 +31,15 @@ public struct TurnDiffSummary: Codable, Sendable, Equatable {
     public let filesChanged: Int
     public let insertions: Int
     public let deletions: Int
+    /// Untracked files over `TurnDiffLimits.maxUntrackedFileBytes` that the turn added,
+    /// changed or removed; they are left out of `filesChanged` and the line counts.
+    public let largeFilesSkipped: Int
 
-    public init(filesChanged: Int, insertions: Int, deletions: Int) {
+    public init(filesChanged: Int, insertions: Int, deletions: Int, largeFilesSkipped: Int = 0) {
         self.filesChanged = filesChanged
         self.insertions = insertions
         self.deletions = deletions
+        self.largeFilesSkipped = largeFilesSkipped
     }
 
     public var isEmpty: Bool { filesChanged == 0 }
@@ -43,6 +47,15 @@ public struct TurnDiffSummary: Codable, Sendable, Equatable {
     public var label: String {
         let files = filesChanged == 1 ? "1 file" : "\(filesChanged) files"
         return "\(files) +\(insertions) \u{2212}\(deletions)"
+    }
+
+    /// "2 large files skipped", or nil when none were.
+    public var skippedLabel: String? {
+        switch largeFilesSkipped {
+        case 0: nil
+        case 1: "1 large file skipped"
+        default: "\(largeFilesSkipped) large files skipped"
+        }
     }
 }
 
@@ -101,6 +114,9 @@ public enum TurnDiffLimits {
     /// A repo without a .gitignore for its build output would copy all of it into the object
     /// store on every prompt, so the snapshot is skipped past this many untracked files.
     public static let maxUntrackedFiles = 2000
+    /// Hashing and compressing a few large untracked files (a dump, a video, a build
+    /// artifact) can outlast `gitTimeout`, and a patch past `maxPatchBytes` is cut anyway.
+    public static let maxUntrackedFileBytes = 1024 * 1024
     public static let gitTimeout: Duration = .seconds(5)
 }
 

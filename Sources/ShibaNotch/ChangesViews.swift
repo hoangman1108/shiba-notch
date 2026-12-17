@@ -85,6 +85,12 @@ private struct TurnChangesCard: View {
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
+            if let skipped = diff.summary.skippedLabel {
+                Text(skipped)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.textTertiary)
+                    .help("Untracked files over 1 MB are left out of the turn diff")
+            }
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)

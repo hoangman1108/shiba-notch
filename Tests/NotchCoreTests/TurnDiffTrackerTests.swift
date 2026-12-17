@@ -220,6 +220,51 @@ import Testing
         await #expect(throws: expected) { try await tracker.stopped(sessionId: "s") }
     }
 
+    /// Sparse, so the size is real but nothing is written.
+    private func writeLarge(_ name: String) throws {
+        let path = repo + "/" + name
+        FileManager.default.createFile(atPath: path, contents: nil)
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: UInt64(TurnDiffLimits.maxUntrackedFileBytes + 1))
+    }
+
+    /// The glob characters check the exclude is literal: as a glob, `big[1]*.bin` would also
+    /// drop `big1x.bin`.
+    @Test func largeUntrackedFileIsSkippedAndCounted() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try #require(try await turn {
+            try writeLarge("big[1]*.bin")
+            try write("big1x.bin", "small\n")
+        })
+        #expect(diff.files.map(\.path) == ["big1x.bin"])
+        #expect(diff.summary.filesChanged == 1)
+        #expect(diff.summary.largeFilesSkipped == 1)
+        #expect(diff.summary.skippedLabel == "1 large file skipped")
+    }
+
+    @Test func unchangedLargeFileFromBeforeThePromptIsNotCounted() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        try writeLarge("dump.sql")
+        let diff = try #require(try await turn { try write("a.txt", "changed\n") })
+        #expect(diff.files.map(\.path) == ["a.txt"])
+        #expect(diff.summary.largeFilesSkipped == 0)
+        #expect(diff.summary.skippedLabel == nil)
+    }
+
+    /// In the base tree but over the cap at Stop: without the skip on both sides it would
+    /// read as deleted.
+    @Test func fileGrowingPastTheCapIsCountedNotDeleted() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        try write("app.log", "start\n")
+        let diff = try #require(try await turn { try writeLarge("app.log") })
+        #expect(diff.files.isEmpty)
+        #expect(diff.summary.largeFilesSkipped == 1)
+    }
+
     /// A nested repo with no commit makes plain `add -A` fail; one with commits becomes a
     /// gitlink that changes whenever something commits there. Neither is the turn's edit.
     @Test func nestedReposNeitherFailNorShowUp() async throws {
@@ -350,6 +395,10 @@ import Testing
             == "4 files +38 \u{2212}12")
         #expect(TurnDiffSummary(filesChanged: 1, insertions: 0, deletions: 2).label
             == "1 file +0 \u{2212}2")
+        let skipped = TurnDiffSummary(
+            filesChanged: 1, insertions: 0, deletions: 2, largeFilesSkipped: 3)
+        #expect(skipped.label == "1 file +0 \u{2212}2")
+        #expect(skipped.skippedLabel == "3 large files skipped")
     }
 }
 
