@@ -2,7 +2,7 @@ import NotchCore
 import SwiftUI
 
 /// The slim strip under the notch for the oldest pending approval. Answering here never opens
-/// the full panel; "…" does, with this approval as its first card. No keyboard shortcuts: the
+/// the full panel; the "…" menu does (on Inbox), or brings up the session's own app. No keyboard shortcuts: the
 /// banner never takes key status from the user's app, so they could not fire. The hot-key panel
 /// keeps Command-Return and Command-Delete.
 struct ApprovalBanner: View {
@@ -10,6 +10,9 @@ struct ApprovalBanner: View {
     let waitingCount: Int
     let decide: (UUID, ApprovalDecision) -> Void
     let onOpen: () -> Void
+    /// "Ghostty" when the session is known; nil hides "Open in …".
+    let appName: String?
+    let openSession: () -> Void
 
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
     private var othersCount: Int { max(0, waitingCount - 1) }
@@ -22,7 +25,9 @@ struct ApprovalBanner: View {
                     question: question,
                     othersCount: othersCount,
                     decide: decide,
-                    onOpen: onOpen
+                    onOpen: onOpen,
+                    appName: appName,
+                    openSession: openSession
                 )
             } else {
                 permissionContent
@@ -78,16 +83,24 @@ struct ApprovalBanner: View {
     }
 
     private var moreButton: some View {
-        Button(action: onOpen) {
+        Menu {
+            Button("Show everything waiting", action: onOpen)
+            if let appName {
+                Button("Open in \(appName)", action: openSession)
+            }
+        } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
         .buttonStyle(PressScaleStyle())
-        .help("Show everything waiting")
-        .accessibilityLabel("Show everything waiting")
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More actions")
     }
 
     private var allowButton: some View {
