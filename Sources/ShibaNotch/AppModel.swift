@@ -26,6 +26,7 @@ final class AppModel {
         didSet { UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsDisabledKey) }
     }
     var gitContexts: [String: GitContext] = [:]
+    var outbox = Outbox()
     var prLookups: [String: PRLinkState] = [:]
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
     @ObservationIgnored let turnDiffs = TurnDiffTracker()
@@ -38,6 +39,9 @@ final class AppModel {
     @ObservationIgnored var completionExpiryTask: Task<Void, Never>?
     @ObservationIgnored var onFocused: (() -> Void)?
     @ObservationIgnored var onOpenSettings: (() -> Void)?
+    @ObservationIgnored let messenger = SessionMessenger()
+    @ObservationIgnored var outboxTask: Task<Void, Never>?
+    @ObservationIgnored var onPinForTyping: (() -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
@@ -115,6 +119,7 @@ final class AppModel {
         prTask?.cancel()
         pruneTask?.cancel()
         completionExpiryTask?.cancel()
+        outboxTask?.cancel()
         await broker?.cancelAll()
         server?.stop()
     }
@@ -159,6 +164,10 @@ final class AppModel {
             activate(app)
         }
         onFocused?()
+    }
+
+    func messagingSocket(for sessionID: String) -> String? {
+        sessionsByID[sessionID]?.focus.messagingSocket
     }
 
     func openSettings() {
@@ -243,6 +252,7 @@ final class AppModel {
             selectedAgentID = nil
         }
         noteCompletion(for: event, before: before, now: now)
+        noteOutbox(for: event)
         Task { await refreshGitContext(for: event) }
         await trackTurnDiff(for: event)
     }

@@ -58,24 +58,29 @@ public struct FocusTarget: Codable, Sendable, Equatable {
     public var entrypoint: String?
     public var termProgram: String?
     public var tmuxPane: String?
+    /// `CLAUDE_CODE_MESSAGING_SOCKET`: the session's inbox socket, used to send it a reply.
+    public var messagingSocket: String?
 
     enum CodingKeys: String, CodingKey {
         case hostSessionId = "host_session_id"
         case entrypoint
         case termProgram = "term_program"
         case tmuxPane = "tmux_pane"
+        case messagingSocket = "messaging_socket"
     }
 
     public init(
         hostSessionId: String? = nil,
         entrypoint: String? = nil,
         termProgram: String? = nil,
-        tmuxPane: String? = nil
+        tmuxPane: String? = nil,
+        messagingSocket: String? = nil
     ) {
         self.hostSessionId = hostSessionId
         self.entrypoint = entrypoint
         self.termProgram = termProgram
         self.tmuxPane = tmuxPane
+        self.messagingSocket = messagingSocket
     }
 
     /// Fields that `newer` leaves empty keep their old value, so an event from a hook that
@@ -85,7 +90,8 @@ public struct FocusTarget: Codable, Sendable, Equatable {
             hostSessionId: Self.nonEmpty(newer.hostSessionId) ?? hostSessionId,
             entrypoint: Self.nonEmpty(newer.entrypoint) ?? entrypoint,
             termProgram: Self.nonEmpty(newer.termProgram) ?? termProgram,
-            tmuxPane: Self.nonEmpty(newer.tmuxPane) ?? tmuxPane
+            tmuxPane: Self.nonEmpty(newer.tmuxPane) ?? tmuxPane,
+            messagingSocket: Self.nonEmpty(newer.messagingSocket) ?? messagingSocket
         )
     }
 

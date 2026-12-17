@@ -78,6 +78,8 @@ private let focusEnv = [
     "CLAUDE_CODE_ENTRYPOINT": "claude-desktop",
     "TERM_PROGRAM": "ghostty",
     "TMUX_PANE": "%7",
+    "CLAUDE_CODE_MESSAGING_SOCKET": "/tmp/cc-socks/4242.sock",
+    "CLAUDE_CODE_MESSAGING_TOKEN": "tok-e2e",
 ]
 
 private let prompt = #"""
@@ -100,9 +102,32 @@ private let prompt = #"""
             hostSessionId: "local_0259fd01-51f9-40d0-9f78-1067df784ff6",
             entrypoint: "claude-desktop",
             termProgram: "ghostty",
-            tmuxPane: "%7"
+            tmuxPane: "%7",
+            messagingSocket: "/tmp/cc-socks/4242.sock"
         ))
         #expect(session.lastMessage == "hi")
+    }
+
+    /// The token marks a sender as the session's own child; the notch must never hold it.
+    @Test(arguments: MergeTool.allCases)
+    func messagingTokenNeverLeavesTheHook(tool: MergeTool) async throws {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("tok-" + UUID().uuidString.prefix(6))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let server = try OneShotSocketServer(path: directory.appendingPathComponent("n.sock").path)
+        defer { server.closeListener() }
+        let home = try HookScript.home(linkingTo: server.path, in: directory)
+        let bin = try tool.binDirectory(in: directory)
+        let env = focusEnv.merging(["PATH": bin.path]) { $1 }
+
+        async let request = server.receiveOne()
+        _ = try await HookScript.run(["event"], stdin: prompt, home: home, env: env)
+
+        let text = String(decoding: await request, as: UTF8.self)
+        #expect(text.contains("POST /event"))
+        #expect(!text.contains("tok-e2e"))
+        #expect(!text.contains("messaging_token"))
     }
 
     @Test(arguments: [MergeTool.jq, .python3])

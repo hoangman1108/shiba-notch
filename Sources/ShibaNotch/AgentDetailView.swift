@@ -1,8 +1,8 @@
 import NotchCore
 import SwiftUI
 
-/// One agent, pushed over the Agents tab: who it is, where it stands, and its recent tool
-/// calls. Phase 1's message field and "Sent from the notch" go between the header and Activity.
+/// One agent, pushed over the Agents tab: who it is, where it stands, a field to message it,
+/// what the notch sent it, and its recent tool calls.
 struct AgentDetailView: View {
     let model: AppModel
     let session: AgentSession
@@ -17,6 +17,7 @@ struct AgentDetailView: View {
                 ) { model.focus(sessionID: session.id) }
                 if let message = session.lastMessage { lastMessage(message) }
             }
+            ReplySection(model: model, session: session)
             ActivitySection(entries: Array(model.activityLog.recent(for: session.id).reversed()))
         }
     }
