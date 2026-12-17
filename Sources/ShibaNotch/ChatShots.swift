@@ -113,7 +113,9 @@
                     model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
                     onShowChanges: { _ in }
                 )
-                .frame(width: layout.expandedWidth, height: layout.detailMaxHeight)
+                .frame(
+                    width: layout.geometry.panelFrame().width,
+                    height: layout.geometry.panelFrame().height)
             }
         }
     }

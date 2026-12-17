@@ -85,11 +85,11 @@ enum ShotScene: String, CaseIterable {
     }
 
     var view: some View {
-        ShotBackdrop(size: canvasSize) { notchView }
+        ShotBackdrop(size: canvasSize) { notchView() }
     }
 
     /// The staged notch alone, without the made-up desktop behind it.
-    var notchView: some View {
+    func notchView(geometry: NotchGeometry = .placeholder) -> some View {
         let model = AppModel()
         let now = Date()
         model.stage(StagedFixtures.state(for: self, now: now), now: now)
@@ -101,12 +101,13 @@ enum ShotScene: String, CaseIterable {
         case .approval, .finished, .wings: break
         }
         layout.mode = mode
-        layout.bannerHeight = NotchGeometry.fallbackNotch.height
-            + NotchGeometry.bannerContentHeight
+        layout.geometry = geometry
         return NotchRootView(
             model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
             onShowChanges: { _ in })
-            .frame(width: layout.expandedWidth, height: layout.detailMaxHeight)
+            .frame(
+                width: layout.geometry.panelFrame().width,
+                height: layout.geometry.panelFrame().height)
     }
 
     private var mode: NotchMode {
@@ -121,11 +122,17 @@ enum ShotScene: String, CaseIterable {
 /// A made-up desktop: a soft gradient wallpaper and a menu bar, with the notch centered on
 /// top. The outer corners are rounded and transparent, so the image sits well on GitHub's
 /// light and dark themes alike.
+enum ShotTone {
+    case sunset
+    case light
+    case dark
+}
+
 struct ShotBackdrop<Notch: View>: View {
     let size: CGSize
+    var tone = ShotTone.sunset
+    var menuBarHeight = NotchGeometry.placeholder.notchSize.height
     @ViewBuilder let notch: Notch
-
-    private var menuBarHeight: CGFloat { NotchGeometry.fallbackNotch.height }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -133,13 +140,27 @@ struct ShotBackdrop<Notch: View>: View {
             menuBar
             notch
                 .frame(width: size.width, alignment: .top)
-                .shadow(color: .black.opacity(0.28), radius: 24, y: 10)
+                .shadow(color: .black.opacity(tone == .sunset ? 0.28 : 0), radius: 24, y: 10)
         }
         .frame(width: size.width, height: size.height, alignment: .top)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private var wallpaper: some View {
+    @ViewBuilder private var wallpaper: some View {
+        switch tone {
+        case .sunset: sunset
+        case .light:
+            LinearGradient(
+                colors: [Color(white: 0.96), Color(red: 0.84, green: 0.89, blue: 0.97)],
+                startPoint: .top, endPoint: .bottom)
+        case .dark:
+            LinearGradient(
+                colors: [Color(white: 0.16), Color(red: 0.08, green: 0.09, blue: 0.16)],
+                startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    private var sunset: some View {
         MeshGradient(
             width: 3,
             height: 3,
@@ -177,11 +198,21 @@ struct ShotBackdrop<Notch: View>: View {
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
                 .fixedSize()
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(tone == .light ? Color.black.opacity(0.85) : .white)
         .padding(.horizontal, 18)
         .frame(height: menuBarHeight)
-        .background(Color.black.opacity(0.18))
+        .background(menuBarFill)
         .shadow(color: .black.opacity(0.15), radius: 6)
+    }
+}
+
+extension ShotBackdrop {
+    private var menuBarFill: Color {
+        switch tone {
+        case .sunset: Color.black.opacity(0.18)
+        case .light: Color.white.opacity(0.55)
+        case .dark: Color.black.opacity(0.45)
+        }
     }
 }
 

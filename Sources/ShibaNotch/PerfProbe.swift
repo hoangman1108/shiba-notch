@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import Darwin
+import NotchCore
 import SwiftUI
 
 /// Measures what one staged scene of the real notch views costs this process, for
@@ -57,7 +58,7 @@ enum PerfProbe {
     private static func show(_ scene: ShotScene) -> NotchPanel {
         let panel = NotchPanel()
         panel.alphaValue = 0.02
-        let host = FirstMouseHostingView(rootView: scene.notchView)
+        let host = FirstMouseHostingView(rootView: scene.notchView())
         host.sizingOptions = []
         panel.contentView = host
         if let geometry = NotchGeometry.current() {

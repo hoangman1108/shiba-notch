@@ -2,28 +2,40 @@ import AppKit
 import NotchCore
 import SwiftUI
 
-/// The black surface hanging from the notch. Width, height and bottom radius animate on the
-/// render path, so expanding never re-lays out the window or the content inside it.
+/// The black surface hanging from the notch, or grown from the pill. Size and radii animate on
+/// the render path, so expanding never re-lays out the window or the content inside it.
 struct NotchShape: Shape {
     var width: CGFloat
     var height: CGFloat
     var bottomRadius: CGFloat
+    /// Zero under the notch, where the shape meets the screen edge.
+    var topRadius: CGFloat = 0
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
-        get { AnimatablePair(AnimatablePair(width, height), bottomRadius) }
+    var animatableData: AnimatablePair<
+        AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>
+    > {
+        get {
+            AnimatablePair(
+                AnimatablePair(width, height), AnimatablePair(bottomRadius, topRadius))
+        }
         set {
             width = newValue.first.first
             height = newValue.first.second
-            bottomRadius = newValue.second
+            bottomRadius = newValue.second.first
+            topRadius = newValue.second.second
         }
     }
 
     func path(in rect: CGRect) -> Path {
         let surface = CGRect(x: rect.midX - width / 2, y: rect.minY, width: width, height: height)
-        let radius = max(0, min(bottomRadius, width / 2, height / 2))
+        let limit = min(width / 2, height / 2)
+        let bottom = max(0, min(bottomRadius, limit))
+        let top = max(0, min(topRadius, limit))
         return UnevenRoundedRectangle(
-            bottomLeadingRadius: radius,
-            bottomTrailingRadius: radius,
+            topLeadingRadius: top,
+            bottomLeadingRadius: bottom,
+            bottomTrailingRadius: bottom,
+            topTrailingRadius: top,
             style: .continuous
         )
         .path(in: surface)
@@ -55,13 +67,20 @@ struct NotchRootView: View {
 
     private var isExpanded: Bool { layout.isExpanded }
     private var mode: NotchMode { layout.mode }
+    private var geometry: NotchGeometry { layout.geometry }
 
     var body: some View {
         ZStack(alignment: .top) {
             surface
             content.clipShape(reduceMotion ? expandedShape : currentShape)
+            if geometry.isPill {
+                currentShape
+                    .stroke(Theme.pillEdge, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
         }
-        .frame(width: layout.expandedWidth, height: layout.detailMaxHeight, alignment: .top)
+        .frame(width: geometry.expandedWidth, height: geometry.detailMaxHeight, alignment: .top)
+        .padding(.top, geometry.topInset)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.wingActivity)
         .animation(
             reduceMotion ? nil : .spring(duration: 0.3, bounce: 0),
@@ -75,7 +94,12 @@ struct NotchRootView: View {
     }
 
     /// With reduce motion the three sizes crossfade instead of morphing.
-    @ViewBuilder private var surface: some View {
+    private var surface: some View {
+        surfaceFill.shadow(
+            color: geometry.isPill ? Theme.pillShadow : .clear, radius: 6, y: 2)
+    }
+
+    @ViewBuilder private var surfaceFill: some View {
         if reduceMotion {
             ZStack(alignment: .top) {
                 collapsedShape.fill(Theme.notchBackground)
@@ -89,37 +113,44 @@ struct NotchRootView: View {
 
     private var content: some View {
         ZStack(alignment: .top) {
-            CollapsedNotchView(
-                activity: model.wingActivity,
-                sessions: model.sessions,
-                notchWidth: layout.notchSize.width
-            )
-            .frame(height: layout.notchSize.height)
+            collapsedContent.frame(height: geometry.collapsedHeight)
             .opacity(isExpanded ? 0 : 1)
             .animation(.easeOut(duration: 0.15), value: isExpanded)
             .accessibilityHidden(isExpanded)
             if mode == .banner, let banner = model.banner {
                 bannerView(banner)
-                    .padding(.top, layout.notchSize.height)
-                    .frame(width: layout.bannerWidth, height: bannerHeight, alignment: .top)
+                    .padding(.top, geometry.collapsedHeight)
+                    .frame(width: geometry.bannerWidth, height: bannerHeight, alignment: .top)
                     .transition(revealTransition)
             }
             if isExpanded {
                 ExpandedNotchView(
                     model: model,
-                    notchHeight: layout.notchSize.height,
-                    notchWidth: layout.notchSize.width,
-                    tabMaxHeight: layout.maxExpandedHeight,
-                    detailMaxHeight: layout.detailMaxHeight,
+                    notchHeight: geometry.headerHeight,
+                    notchWidth: geometry.cutoutWidth,
+                    tabMaxHeight: geometry.maxExpandedHeight,
+                    detailMaxHeight: geometry.detailMaxHeight,
                     onHeightChange: { layout.expandedHeight = $0 },
                     onCollapse: onCollapse
                 )
-                .frame(width: layout.expandedWidth)
+                .frame(width: geometry.expandedWidth)
                 .transition(revealTransition)
             }
         }
         .animation(revealAnimation, value: mode)
-        .frame(width: layout.expandedWidth, height: layout.detailMaxHeight, alignment: .top)
+        .frame(width: geometry.expandedWidth, height: geometry.detailMaxHeight, alignment: .top)
+    }
+
+    @ViewBuilder private var collapsedContent: some View {
+        if geometry.isPill {
+            CollapsedPillView(activity: model.wingActivity, sessions: model.sessions)
+        } else {
+            CollapsedNotchView(
+                activity: model.wingActivity,
+                sessions: model.sessions,
+                notchWidth: geometry.cutoutWidth
+            )
+        }
     }
 
     @ViewBuilder private func bannerView(_ banner: NotchBanner) -> some View {
@@ -147,32 +178,39 @@ struct NotchRootView: View {
         }
     }
 
+    /// A pill is a capsule: its radius is half its height.
     private var collapsedShape: NotchShape {
-        let wings = model.wingActivity != nil ? 2 * NotchGeometry.wingWidth : 0
-        return NotchShape(
-            width: layout.notchSize.width + wings,
-            height: layout.notchSize.height,
-            bottomRadius: Self.collapsedRadius
+        let radius = geometry.isPill ? geometry.collapsedHeight / 2 : Self.collapsedRadius
+        return shape(
+            width: geometry.collapsedWidth(for: model.wingActivity),
+            height: geometry.collapsedHeight,
+            radius: radius
         )
     }
 
     private var expandedShape: NotchShape {
-        NotchShape(
-            width: layout.expandedWidth,
+        shape(
+            width: geometry.expandedWidth,
             height: layout.expandedHeight,
-            bottomRadius: Self.expandedRadius
+            radius: Self.expandedRadius
         )
     }
 
     private var bannerHeight: CGFloat {
-        model.banner?.isQuestion == true ? layout.questionBannerHeight : layout.bannerHeight
+        geometry.bannerHeight(isQuestion: model.banner?.isQuestion == true)
     }
 
     private var bannerShape: NotchShape {
+        shape(width: geometry.bannerWidth, height: bannerHeight, radius: Self.bannerRadius)
+    }
+
+    /// Under the notch the top corners meet the screen edge; a pill rounds all four.
+    private func shape(width: CGFloat, height: CGFloat, radius: CGFloat) -> NotchShape {
         NotchShape(
-            width: layout.bannerWidth,
-            height: bannerHeight,
-            bottomRadius: Self.bannerRadius
+            width: width,
+            height: height,
+            bottomRadius: radius,
+            topRadius: geometry.isPill ? radius : 0
         )
     }
 
@@ -273,6 +311,56 @@ struct CollapsedNotchView: View {
             if count > 0 { parts.append("\(count) \(phase.label.lowercased())") }
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// The notchless stand-in for the wings: the same glyph and count in a capsule sized to them.
+/// With nothing running it shows a dim paw, so there is always something to hover.
+struct CollapsedPillView: View {
+    let activity: WingActivity?
+    let sessions: [AgentSession]
+
+    var body: some View {
+        HStack(spacing: PillMetrics.spacing) {
+            glyph.frame(width: PillMetrics.glyphSize, height: PillMetrics.glyphSize)
+            if PillMetrics.showsCount(activity) {
+                count.frame(width: PillMetrics.countWidth)
+            }
+        }
+        .padding(.horizontal, PillMetrics.horizontalInset)
+        .frame(width: PillMetrics.width(for: activity))
+        .animation(.easeOut(duration: 0.15), value: activity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            CollapsedNotchView.spokenSummary(sessions, activity: activity))
+    }
+
+    @ViewBuilder private var glyph: some View {
+        switch activity {
+        case .session(let phase, _):
+            MiniAvatar(phase: phase).transition(.opacity)
+        case .done:
+            Image(systemName: "checkmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Theme.statusSuccess)
+                .transition(.opacity)
+        case nil:
+            PawGlyph()
+                .fill(Theme.textTertiary)
+                .frame(width: 11, height: 11)
+                .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder private var count: some View {
+        switch activity {
+        case .session(let phase, let count):
+            WingCount(count: count, color: phase.textColor)
+        case .done(let count):
+            WingCount(count: count, color: Theme.statusSuccess)
+        case nil:
+            EmptyView()
+        }
     }
 }
 
