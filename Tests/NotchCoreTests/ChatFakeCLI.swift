@@ -12,6 +12,10 @@ struct ChatFakeCLI {
     var promptLog: [String] { lines(of: "prompts") }
     /// What each run read on stdin; for Claude one stream-json line per run.
     var stdinLog: [String] { lines(of: "stdin") }
+    /// The folder each run started in.
+    var directoryLog: [String] { lines(of: "cwds") }
+    /// Per run: host session id | Ask's CLAUDE.md variable | a provider setting.
+    var environmentLog: [String] { lines(of: "env") }
     var stubbornPID: pid_t? {
         lines(of: "stubborn").first.flatMap { pid_t($0) }
     }
@@ -31,11 +35,12 @@ struct ChatFakeCLI {
 
     @MainActor
     func runner(
-        executableFound: Bool = true, codexDefault: String? = nil
+        executableFound: Bool = true, codexDefault: String? = nil,
+        environment extra: [String: String] = [:]
     ) -> (ChatRunner, ChatStore) {
         let store = ChatStore(directory: folder.appendingPathComponent("chats"))
         let path = executableFound ? executable.path : nil
-        var environment = ProcessInfo.processInfo.environment
+        var environment = ProcessInfo.processInfo.environment.merging(extra) { $1 }
         environment["FAKE_DIR"] = folder.path
         let configuration = ChatRunner.Configuration(
             store: store, workspace: folder.appendingPathComponent("workspace"),
@@ -60,6 +65,10 @@ struct ChatFakeCLI {
     raw=$(cat)
     printf '%s\n' "$*" >> "$FAKE_DIR/arguments"
     printf '%s\n' "$raw" >> "$FAKE_DIR/stdin"
+    printf '%s\n' "$PWD" >> "$FAKE_DIR/cwds"
+    printf '%s|%s|%s\n' "${CLAUDE_CODE_SESSION_ID-}" \
+      "${CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD-}" "${CLAUDE_CODE_USE_BEDROCK-}" \
+      >> "$FAKE_DIR/env"
     prompt=$raw
     if [[ " $* " == *" --input-format stream-json "* ]]; then
       field() { plutil -extract "$1" raw -o - - <<< "$raw"; }
@@ -89,6 +98,18 @@ struct ChatFakeCLI {
         init; block
         for ((i = 0; i < 5000; i++)); do delta "0123456789"; done
         result ;;
+      approve*)
+        init
+        printf '{"type":"stream_event","event":{"type":"content_block_start","index":0,'
+        printf '"content_block":{"type":"tool_use","id":"t1","name":"Edit","input":{}}}}\n'
+        printf '{"type":"system","subtype":"hook_started","hook_id":"h1",'
+        printf '"hook_name":"PermissionRequest:Edit","hook_event":"PermissionRequest"}\n'
+        sleep 1
+        printf '{"type":"system","subtype":"hook_response","hook_id":"h1",'
+        printf '"hook_name":"PermissionRequest:Edit","hook_event":"PermissionRequest",'
+        printf '"output":"{}","exit_code":0,"outcome":"success"}\n'
+        sleep 0.5
+        block; delta "done"; result ;;
       twoblocks*)
         init; block; delta "first"; block; delta "second"; result ;;
       stubborn*)

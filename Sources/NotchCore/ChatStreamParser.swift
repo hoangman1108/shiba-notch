@@ -11,10 +11,16 @@ public enum ChatStreamEvent: Equatable, Sendable {
     case failure(ChatFailure)
     /// An error line that is fatal only if the run then fails (Codex can retry and finish).
     case warning(ChatFailure)
+    /// A tool began (Claude's Read, Edit, Bash…), shown while no text streams.
+    case toolStart(String)
+    /// Code mode: a tool waits for the user's answer in the notch (a PermissionRequest hook
+    /// began), and then got it (the hook replied).
+    case approvalRequested(String)
+    case approvalAnswered
 }
 
 /// Turns one stdout line into events. Lines that do not parse, and event types the tab does
-/// not show (thinking, tool attempts, hooks, rate-limit status), yield nothing.
+/// not show (thinking, other hooks, rate-limit status), yield nothing.
 public enum ChatStreamParser {
     public static func parse(_ line: String, agent: ChatAgent, model: String?) -> [ChatStreamEvent]
     {
@@ -32,10 +38,7 @@ public enum ChatStreamParser {
     private static func claude(_ object: [String: Any], model: String?) -> [ChatStreamEvent] {
         switch object["type"] as? String {
         case "system":
-            guard object["subtype"] as? String == "init",
-                let id = object["session_id"] as? String
-            else { return [] }
-            return [.session(id)]
+            return claudeSystem(object)
         case "stream_event":
             return claudeStreamEvent(object["event"] as? [String: Any] ?? [:])
         case "assistant":
@@ -52,11 +55,31 @@ public enum ChatStreamParser {
         }
     }
 
+    private static func claudeSystem(_ object: [String: Any]) -> [ChatStreamEvent] {
+        switch object["subtype"] as? String {
+        case "init":
+            return (object["session_id"] as? String).map { [.session($0)] } ?? []
+        case "hook_started" where object["hook_event"] as? String == "PermissionRequest":
+            // hook_name is "PermissionRequest:<Tool>".
+            let name = (object["hook_name"] as? String) ?? ""
+            let tool = name.split(separator: ":", maxSplits: 1).dropFirst().first.map(String.init)
+            return [.approvalRequested(tool ?? "A tool")]
+        case "hook_response" where object["hook_event"] as? String == "PermissionRequest":
+            return [.approvalAnswered]
+        default:
+            return []
+        }
+    }
+
     private static func claudeStreamEvent(_ event: [String: Any]) -> [ChatStreamEvent] {
         switch event["type"] as? String {
         case "content_block_start":
             let block = event["content_block"] as? [String: Any]
-            return block?["type"] as? String == "text" ? [.blockStart] : []
+            switch block?["type"] as? String {
+            case "text": return [.blockStart]
+            case "tool_use": return (block?["name"] as? String).map { [.toolStart($0)] } ?? []
+            default: return []
+            }
         case "content_block_delta":
             let delta = event["delta"] as? [String: Any]
             guard delta?["type"] as? String == "text_delta",

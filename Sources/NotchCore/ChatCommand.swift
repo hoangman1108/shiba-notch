@@ -1,39 +1,103 @@
 import Foundation
 
-/// Argument lists for one chat message. Every launch strips tools, MCP servers, hooks and user
-/// settings, so a quick question can never edit files or run commands (docs/spike-chat.md).
+/// Argument lists and environment for one chat message, per mode (docs/spike-chat.md):
+/// - Chat strips tools, MCP servers, hooks and user settings, in an empty folder.
+/// - Ask keeps only Claude's Read, Grep and Glob, confined to the project, or Codex's
+///   read-only sandbox; no hooks, so an Ask chat never shows up as an agent.
+/// - Code is the user's normal Claude setup in the project, always asking before an edit or
+///   command their rules don't allow; their hooks send that question to the notch.
 /// The prompt goes on stdin, so a prompt that starts with "-" is never read as a flag: for
 /// Claude as one stream-json message (which can carry files), for Codex as plain text.
 public enum ChatCommand {
-    static let claudeSystemPrompt =
+    static let chatSystemPrompt =
         "You are answering a quick question in a chat window. "
         + "You have no tools: no shell, no file access, no web. Answer directly from what you know."
+    static let askSystemPrompt =
+        "You are answering questions about the project in your working directory, in a chat "
+        + "window. You can read and search its files but not change them or run commands."
+
+    /// Claude doesn't load AGENTS.md itself; Ask and Code pass a project's AGENTS.md in the
+    /// system prompt, up to this many bytes, unless its CLAUDE.md already imports it.
+    static let agentsNotesLimit = 32 * 1024
 
     public static func claudeArguments(
-        sessionID: String, resume: Bool, model: String?
+        sessionID: String, resume: Bool, model: String?, mode: ChatMode = .chat,
+        directory: URL? = nil, projectNotes: String? = nil
     ) -> [String] {
         var arguments = [
             "-p", "--input-format", "stream-json",
             "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             resume ? "--resume" : "--session-id", sessionID,
-            "--tools", "", "--strict-mcp-config", "--setting-sources", "",
-            "--permission-prompts", "none",
-            "--append-system-prompt", claudeSystemPrompt,
         ]
+        switch mode {
+        case .chat:
+            arguments += [
+                "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+                "--permission-prompts", "none",
+                "--append-system-prompt", chatSystemPrompt,
+            ]
+        case .ask:
+            // --restricted ignores every settings file and refuses paths outside the folder.
+            arguments += [
+                "--tools", "Read,Grep,Glob", "--restricted",
+                "--add-dir", directory?.path ?? ".", "--strict-mcp-config",
+                "--permission-mode", "manual", "--permission-prompts", "none",
+                "--append-system-prompt", systemPrompt(askSystemPrompt, notes: projectNotes),
+            ]
+        case .code:
+            // manual overrides a defaultMode of auto in the user's settings, which would
+            // approve edits without asking the notch.
+            arguments += [
+                "--setting-sources", "user,project,local",
+                "--permission-mode", "manual", "--permission-prompts", "none",
+                "--include-hook-events",
+            ]
+            if let projectNotes {
+                arguments += ["--append-system-prompt", systemPrompt(nil, notes: projectNotes)]
+            }
+        }
         if let model { arguments += ["--model", model] }
         return arguments
     }
 
+    private static func systemPrompt(_ base: String?, notes: String?) -> String {
+        guard let notes else { return base ?? "" }
+        let section = "The project's AGENTS.md says:\n\n" + notes
+        return base.map { $0 + "\n\n" + section } ?? section
+    }
+
+    /// The project's AGENTS.md for Claude, or nil when there is none, it is empty, or the
+    /// project's CLAUDE.md already pulls it in with `@AGENTS.md`. Reads files.
+    public static func projectNotes(in project: URL) -> String? {
+        let claude = try? String(
+            contentsOf: project.appendingPathComponent("CLAUDE.md"), encoding: .utf8)
+        if claude?.contains("@AGENTS.md") == true { return nil }
+        guard let data = try? Data(contentsOf: project.appendingPathComponent("AGENTS.md"))
+        else { return nil }
+        // A cut can split a character; decoding replaces that one with U+FFFD.
+        let text = String(decoding: data.prefix(agentsNotesLimit), as: UTF8.self)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     /// Images go before `resume` in the `--image=` form: a bare `-i` takes several values and
-    /// would read the trailing `-` as a second image.
+    /// would read the trailing `-` as a second image. Ask keeps the shell, under a sandbox
+    /// that blocks every write, so Codex can read with cat and rg.
     public static func codexArguments(
-        threadID: String?, model: String?, workspace: URL, images: [URL] = []
+        threadID: String?, model: String?, mode: ChatMode = .chat, directory: URL,
+        images: [URL] = []
     ) -> [String] {
         var arguments = [
             "exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
-            "-s", "read-only", "--disable", "shell_tool", "--disable", "unified_exec",
-            "-C", workspace.path,
+            "-s", "read-only",
         ]
+        switch mode {
+        case .chat, .code:
+            arguments += ["--disable", "shell_tool", "--disable", "unified_exec"]
+        case .ask:
+            arguments += ["-c", "skills.include_instructions=false"]
+        }
+        arguments += ["-C", directory.path]
         if let model { arguments += ["-m", model] }
         arguments += images.map { "--image=\($0.path)" }
         if let threadID { arguments += ["resume", threadID] }
@@ -41,16 +105,33 @@ public enum ChatCommand {
         return arguments
     }
 
+    /// Variables that tie a process to the Claude session that launched ShibaNotch (a dev run
+    /// from inside one). Passed on, they would make a chat's hooks focus or reply to that
+    /// session instead of the chat. Provider settings such as Bedrock stay.
+    static let hostSessionVariables: Set<String> = [
+        "CLAUDECODE", "CLAUDE_PID", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID",
+        "CLAUDE_CODE_HOST_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR",
+        "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
+        "CLAUDE_CODE_SESSION_ATTENDED",
+    ]
+
+    public static func environment(_ base: [String: String], mode: ChatMode) -> [String: String] {
+        var environment = base.filter { !hostSessionVariables.contains($0.key) }
+        // With --add-dir, this loads the project's CLAUDE.md, which --restricted would skip.
+        if mode == .ask { environment["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"] = "1" }
+        return environment
+    }
+
     /// The shell line Continue in Terminal runs: the interactive CLI resuming this chat, from
-    /// the chat folder, because both CLIs file sessions by working directory.
-    public static func terminalCommand(for chat: Chat, workspace: URL) -> String? {
+    /// the folder the chat runs in, because both CLIs file sessions by working directory.
+    public static func terminalCommand(for chat: Chat, directory: URL) -> String? {
         guard let sessionID = chat.sessionID, chat.sessionStarted else { return nil }
         let resume =
             switch chat.agent {
             case .claude: "claude --resume \(shellQuote(sessionID))"
             case .codex: "codex resume \(shellQuote(sessionID))"
             }
-        return "cd \(shellQuote(workspace.path)) && \(resume)"
+        return "cd \(shellQuote(directory.path)) && \(resume)"
     }
 
     static func shellQuote(_ text: String) -> String {

@@ -45,7 +45,7 @@ prompt starting with `--` came back answered ("4"), where as an argument it woul
 | Nobody answers prompts | `--permission-prompts none` | anything that would prompt is denied (with no tools nothing prompts; belt and braces) | 2 |
 | Models | `--model` takes an alias (`fable`, `opus`, `sonnet`) or a full name | `--model haiku` ran as `claude-haiku-5-5` | 4 for haiku, 2 for the rest |
 | Stop | `SIGTERM` to the process | exit 143, stream ends mid-answer; the session stays on disk | 4 |
-| Neutral folder | cwd | sessions are stored under `~/.claude/projects/<cwd with dashes>/`, so `claude --resume <uuid>` must run from the same folder | 4 |
+| Neutral folder | cwd | sessions are stored under `~/.claude/projects/<cwd with dashes>/`. In 2.1.301 `claude --resume <uuid>` also finds a session started from another folder, and the resumed run works in the new folder | 4 |
 
 Errors. The assistant line carries an `error` code and the text, and the `result` line has
 `is_error: true` with the same text:
@@ -95,8 +95,9 @@ signed in.
 
 - One process per message. Stop sends `SIGTERM` to the process group, then `SIGKILL` after
   2 s. ShibaNotch spawns the CLI as the leader of its own process group so any helpers go too.
-- The working directory is `~/Library/Application Support/ShibaNotch/chat-workspace`, empty
-  and never a project. "Continue in Terminal" `cd`s there before `claude --resume <uuid>` or
+- A Chat-mode chat runs in `~/Library/Application Support/ShibaNotch/chat-workspace`, empty
+  and never a project; Ask and Code chats run in their project (see "Modes" below).
+  "Continue in Terminal" `cd`s into the same folder before `claude --resume <uuid>` or
   `codex resume <thread_id>`.
 - Claude chats pick their session id up front (`--session-id`), so the id is saved before the
   first reply; once a launch has spawned, later messages use `--resume`. If `--resume` reports
@@ -170,3 +171,45 @@ as above. Each row was rerun by a second agent trying to refute it; all held.
   empty; a prompt starting with `--` worked.
 - Encoding a 12 MB PDF took about 35 ms when run on the main actor; the runner builds the
   payload on a detached task instead (6–12 ms of main-actor gap measured).
+
+## Modes: Chat, Ask and Code
+
+Checked with `claude` 2.1.301 and `codex` 0.141.0 in throwaway projects.
+
+| Mode | Claude | Codex |
+| --- | --- | --- |
+| Chat | as above: `--tools ""`, `--setting-sources ""`, empty folder | as above: read-only sandbox, shell off, empty folder |
+| Ask | `--tools "Read,Grep,Glob" --restricted --add-dir <project> --strict-mcp-config --permission-mode manual --permission-prompts none`, cwd = project, env `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` | `-s read-only -C <project> -c skills.include_instructions=false`, shell on |
+| Code | `--setting-sources user,project,local --permission-mode manual --permission-prompts none --include-hook-events`, default tools, cwd = project | not offered |
+
+| Question | Finding | Proof |
+| --- | --- | --- |
+| What limits the tools | `--tools` sets the tool list. `--allowedTools` is only a permission list: with it a read-only Bash call still ran | 4 |
+| Ask stays in the project | `--restricted` refuses paths outside the working folder and ignores every settings file, so no hooks fire and an Ask chat never shows up as an agent. Reading `/etc/hosts` came back as `permission_denied` | 4 |
+| Ask loads CLAUDE.md | `--restricted` alone skips it. With `--add-dir <project>` and `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` a codeword in the project's CLAUDE.md was followed | 4 |
+| AGENTS.md | Claude never loads a project's AGENTS.md. ShibaNotch reads it (first 32 KB) and appends it to the system prompt, unless CLAUDE.md already contains `@AGENTS.md`. Through ChatRunner the model quoted both files | 4 |
+| Code asks the notch | The user's PermissionRequest hook (`notch-hook.sh`) runs before `--permission-prompts none` applies, and its answer decides. A `{}` reply or a timeout is a denial in `-p` | 4 with a hook of the same shape; the real banner is unproven |
+| Code keeps asking | `--permission-mode manual` overrides `defaultMode: "auto"` from the user's settings. Rules in `permissions.allow` and read-only commands still run without a banner | 4 |
+| Waiting is visible | Without `--include-hook-events` the stream is silent while a tool waits. With it: `system hook_started` (`hook_name` `PermissionRequest:<Tool>`), then `hook_response` | 4 |
+| Codex approvals | `codex exec` always runs with `approval_policy=never`, so it has no Code mode. `codex app-server` sends approval requests and is the way to add one | 4 |
+| Codex Ask reads | The read-only sandbox lets shell commands read anything the user can (`/etc/hosts` included) and blocks every write. It loads the project's AGENTS.md, and the global `~/.codex/AGENTS.md` even with `--ignore-user-config` | 4 |
+| Codex side effect | `-s workspace-write` writes a trust entry into `~/.codex/config.toml` even with `--ignore-user-config`; read-only does not | 4 |
+
+Decisions:
+
+- A Code chat's session id is known before launch, so `AppModel` recognises its hook events. A
+  `-p` session ends after every message, so for those events it skips the finished-turn banner,
+  the worktree cleanup entry and the reply outbox. "Open in…" on its approval opens the chat
+  thread, and the thread shows the same approval card as the Inbox.
+- Its approvals wait 110 s instead of the configured window (30 s by default), still under the
+  hook script's own 120 s.
+- Stopping or deleting a Code chat passes its waiting approvals back, so no card stays up.
+- The child process loses the variables that tie it to a Claude session that launched
+  ShibaNotch (`CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, the messaging socket and
+  others); provider settings such as `CLAUDE_CODE_USE_BEDROCK` stay.
+- Code needs the hooks connected (Settings → Agents); the chip is off until they are.
+- The project menu lists the newest transcript `cwd` of each `~/.claude/projects` folder, live
+  agent sessions and past picks, grouped under each repository's main checkout. Temporary
+  folders, `~/Library`, the home folder and folders that are gone are left out. Reading about
+  550 folders took 0.6–0.9 s off the main actor, so the tab rescans at most every 5 minutes.
+

@@ -76,12 +76,18 @@ chips you can click.
   open its detail and send it a message from the notch.
 - **Cleaner** finds worktrees and developer caches you can safely reclaim, shows what each would
   cost to delete and asks before it removes anything.
-- **Chat** asks Claude or Codex a quick question without opening a project. The answer streams
-  from the CLI already on your Mac, started in an empty folder with its tools off, and Continue
-  in Terminal picks the chat up in a full session.
+- **Chat** asks Claude or Codex a question from the CLI already on your Mac. Chat answers in an
+  empty folder with its tools off. Ask reads a project you pick and changes nothing. Code is a
+  full Claude Code session in the project; each edit or command your settings don't already
+  allow waits for your OK in the notch. Continue in Terminal picks any chat up in a full
+  session.
 
 <p align="center">
   <img src="docs/images/panel-chat.png" width="960" alt="The Chat tab: a question about Swift actors and a finished answer from Claude Sonnet, with Copy, Continue in Terminal, New chat and Delete.">
+</p>
+
+<p align="center">
+  <img src="docs/images/panel-chat-code.png" width="960" alt="A Code chat in the api project: Claude explains the change, the status line says Edit is waiting for your OK, and the approval card for editing retry.ts sits under it with Deny and Allow.">
 </p>
 
 ## Meet the cast

@@ -55,6 +55,11 @@ final class AppModel {
     var selectedChatID: UUID?
     var chatAgent: ChatAgent = .claude
     var chatModel: String?
+    var chatMode: ChatMode = .chat
+    /// The folder the next Ask or Code chat runs in.
+    var chatProject: URL?
+    var chatProjects: [ChatProject] = []
+    @ObservationIgnored var chatProjectsScannedAt: Date?
     var newChatDraft = ""
     var newChatAttachments: [ChatAttachment] = []
     var chatDrafts: [UUID: String] = [:]
@@ -151,6 +156,9 @@ final class AppModel {
             socketURL: NotchPaths.socketURL,
             broker: broker,
             approvalWindow: .seconds(config.approvalWindowSeconds),
+            windowOverride: { [weak self] sessionID in
+                await self?.approvalWindow(forSession: sessionID)
+            },
             onEvent: { [weak self] event in await self?.handle(event) },
             snapshot: { [weak self] in await self?.snapshot() ?? Data() }
         )
@@ -196,13 +204,18 @@ final class AppModel {
 
     /// Brings up the app (and tmux pane) the session runs in, then collapses the notch.
     func focus(sessionID: String) {
+        if let owner = chat.codeChat(owning: sessionID) {
+            openChat(owner.id)
+            return
+        }
         guard let session = sessionsByID[sessionID] else { return }
         focus(target: session.focus)
     }
 
     /// "Ghostty" for "Open in Ghostty"; nil once the session is gone.
     func focusAppName(sessionID: String) -> String? {
-        sessionsByID[sessionID].map { SessionFocuser.appName(for: $0.focus) }
+        if chat.codeChat(owning: sessionID) != nil { return "Chat" }
+        return sessionsByID[sessionID].map { SessionFocuser.appName(for: $0.focus) }
     }
 
     func focus(target: FocusTarget) {
@@ -220,8 +233,11 @@ final class AppModel {
         onFocused?()
     }
 
+    /// Nil for a Code chat: its socket closes when the message's CLI exits; its thread's
+    /// own field is the way to reply.
     func messagingSocket(for sessionID: String) -> String? {
-        sessionsByID[sessionID]?.focus.messagingSocket
+        guard chat.codeChat(owning: sessionID) == nil else { return nil }
+        return sessionsByID[sessionID]?.focus.messagingSocket
     }
 
     func openSettings(tab: SettingsTab = .general) {
@@ -305,9 +321,13 @@ final class AppModel {
         if event.hookEventName == "SessionEnd", selectedAgentID == event.sessionId {
             selectedAgentID = nil
         }
-        noteEndedWorktree(for: event, now: now)
-        noteCompletion(for: event, before: before, now: now)
-        noteOutbox(for: event)
+        // A Code chat's CLI ends after every message, and the user reads its answer in the
+        // Chat tab: no worktree cleanup offer, finished banner or reply outbox per message.
+        if chat.codeChat(owning: event.sessionId) == nil {
+            noteEndedWorktree(for: event, now: now)
+            noteCompletion(for: event, before: before, now: now)
+            noteOutbox(for: event)
+        }
         Task { await refreshGitContext(for: event) }
         trackCaptures(for: event, now: now)
         if event.hookEventName == "SessionEnd" { replyDrafts[event.sessionId] = nil }
