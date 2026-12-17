@@ -31,6 +31,9 @@ extension AppModel {
     func connectCleaner() {
         cleaner.sessionPaths = { [weak self] in self?.liveSessionPaths ?? [] }
         cleaner.prLookup = { [weak self] in self?.prLookup }
+        cleaner.onWorktreeRemoved = { [weak self] path, freed in
+            self?.worktreeRemoved(path: path, freed: freed)
+        }
     }
 
     /// Each live session's cwd and resolved worktree root, for the Cleaner's in-use check.

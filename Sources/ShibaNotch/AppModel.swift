@@ -28,6 +28,13 @@ final class AppModel {
     var gitContexts: [String: GitContext] = [:]
     var outbox = Outbox()
     var prLookups: [String: PRLinkState] = [:]
+    var turnChanges: [String: TurnChanges] = [:]
+    var turnDiffErrors: [String: String] = [:]
+    var readingTurnDiffs: [String: UUID] = [:]
+    @ObservationIgnored var turnPrompts: [String: String] = [:]
+    var endedWorktrees: [EndedWorktree] = []
+    var cleanableWorktrees: [String: CleanableWorktree] = [:]
+    var freedWorktrees: [String: DiskUsage?] = [:]
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
     @ObservationIgnored let turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?
@@ -251,6 +258,7 @@ final class AppModel {
         if event.hookEventName == "SessionEnd", selectedAgentID == event.sessionId {
             selectedAgentID = nil
         }
+        noteEndedWorktree(for: event, now: now)
         noteCompletion(for: event, before: before, now: now)
         noteOutbox(for: event)
         Task { await refreshGitContext(for: event) }
@@ -335,6 +343,7 @@ final class AppModel {
             while !Task.isCancelled {
                 await self?.refreshPRs(service: service, repos: repos)
                 await self?.lookUpUnmatchedPRs()
+                await self?.refreshCleanableWorktrees()
                 do {
                     try await Task.sleep(for: interval)
                 } catch {

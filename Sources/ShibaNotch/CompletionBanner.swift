@@ -5,6 +5,8 @@ import SwiftUI
 struct CompletionBanner: View {
     let completion: Completion
     let othersCount: Int
+    /// Nil once the session has ended, since its diff went with it.
+    let onShowChanges: (() -> Void)?
     let onOpen: () -> Void
 
     private var duration: String { CompletionSummary.duration(completion.duration) }
@@ -24,7 +26,11 @@ struct CompletionBanner: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let diff = completion.turnDiff, !diff.isEmpty {
-                TurnDiffLabel(summary: diff)
+                if let onShowChanges {
+                    ShowChangesButton(summary: diff, action: onShowChanges)
+                } else {
+                    TurnDiffLabel(summary: diff)
+                }
             }
             Text(duration)
                 .font(.system(size: 11).monospacedDigit())
@@ -88,5 +94,28 @@ struct TurnDiffLabel: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "\(files) changed, \(summary.insertions) added, \(summary.deletions) removed lines")
+    }
+}
+
+/// The diff summary as a quiet button that opens the agent detail at its Changes.
+private struct ShowChangesButton: View {
+    let summary: TurnDiffSummary
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            TurnDiffLabel(summary: summary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isHovered ? Theme.surfaceHover : Theme.surfaceControl))
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        .onHover { isHovered = $0 }
+        .help("Show changes")
+        .accessibilityLabel("Show changes: \(summary.label)")
     }
 }

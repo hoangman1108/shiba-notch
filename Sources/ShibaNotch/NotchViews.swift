@@ -46,6 +46,7 @@ struct NotchRootView: View {
     let layout: NotchLayout
     let onCollapse: () -> Void
     let onOpenApprovals: () -> Void
+    let onShowChanges: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let collapsedRadius: CGFloat = 10
@@ -133,7 +134,12 @@ struct NotchRootView: View {
                 openSession: { model.focus(sessionID: approval.sessionId) }
             )
         case let .completion(completion, othersCount):
-            CompletionBanner(completion: completion, othersCount: othersCount) {
+            CompletionBanner(
+                completion: completion,
+                othersCount: othersCount,
+                onShowChanges: model.canShowChanges(sessionId: completion.sessionId)
+                    ? { onShowChanges(completion.sessionId) } : nil
+            ) {
                 model.openCompletion(completion)
             }
         }
