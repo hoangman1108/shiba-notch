@@ -119,7 +119,7 @@ struct ChatField: View {
 
     private var canSend: Bool {
         !ChatDraft(text: text, attachments: attachments).isEmpty
-            && !model.chatImports.contains(chatID)
+            && !model.isImportingChatAttachments(for: chatID)
     }
 
     var body: some View {

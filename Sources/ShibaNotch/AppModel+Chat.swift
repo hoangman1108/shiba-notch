@@ -156,7 +156,9 @@ extension AppModel {
             hasFileURLs: !urls.isEmpty, hasImage: image != nil,
             hasText: pasteboard.string(forType: .string) != nil)
         guard action == .attach else { return false }
+        beginChatImport(id)
         Task {
+            defer { endChatImport(id) }
             if urls.isEmpty, let image {
                 await importChatImages([image], named: "Pasted image", for: id)
             } else {
@@ -168,6 +170,8 @@ extension AppModel {
 
     /// Files and pictures dropped on the chat field join the draft of `id`, as a paste does.
     func dropChatAttachments(_ providers: [NSItemProvider], for id: UUID?) async {
+        beginChatImport(id)
+        defer { endChatImport(id) }
         var files: [URL] = []
         var images: [Data] = []
         for provider in providers {
@@ -179,6 +183,21 @@ extension AppModel {
         }
         await importChatAttachments(files, for: id)
         await importChatImages(images, named: "Dropped image", for: id)
+    }
+
+    func isImportingChatAttachments(for id: UUID?) -> Bool {
+        chatImports[id, default: 0] > 0
+    }
+
+    /// Counted, not flagged: a paste and a drop can import into one draft at once, and Send
+    /// must wait for the last of them.
+    private func beginChatImport(_ id: UUID?) {
+        chatImports[id, default: 0] += 1
+    }
+
+    private func endChatImport(_ id: UUID?) {
+        let remaining = chatImports[id, default: 1] - 1
+        chatImports[id] = remaining > 0 ? remaining : nil
     }
 
     /// The store imports files, so picture bytes go through temporary ones; it reads the kind
@@ -226,8 +245,8 @@ extension AppModel {
     /// message under the per-message total; each file that can't be attached gets a line.
     func importChatAttachments(_ urls: [URL], for id: UUID?) async {
         guard !urls.isEmpty else { return }
-        chatImports.insert(id)
-        defer { chatImports.remove(id) }
+        beginChatImport(id)
+        defer { endChatImport(id) }
         let store = chat.attachmentStore
         let results = await Task.detached(priority: .userInitiated) {
             urls.map { url in Result { try store.importFile(url) } }
