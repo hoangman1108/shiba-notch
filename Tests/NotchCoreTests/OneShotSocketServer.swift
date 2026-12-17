@@ -28,6 +28,11 @@ final class OneShotSocketServer: Sendable {
             close(descriptor)
             throw SocketFixtureError(description: "bind/listen \(path) failed: errno \(errno)")
         }
+        // accept() ignores task cancellation; without a timeout a send that throws before
+        // connecting would hang the test instead of failing it.
+        var timeout = timeval(tv_sec: 5, tv_usec: 0)
+        setsockopt(
+            descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         self.descriptor = descriptor
     }
 
