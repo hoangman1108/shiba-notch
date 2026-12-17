@@ -46,8 +46,21 @@ struct ChatFakeCLI {
             store: store, workspace: folder.appendingPathComponent("workspace"),
             environment: environment,
             resolveExecutable: { _ in path },
-            codexDefaultModel: { codexDefault })
+            codexDefaultModel: { codexDefault },
+            claudeTrustFile: trustFile)
         return (ChatRunner(configuration: configuration), store)
+    }
+
+    /// Claude Code's trust record for this fake: its whole folder is trusted, except
+    /// `untrusted/`, which has no entry.
+    var trustFile: URL {
+        let url = folder.appendingPathComponent("claude.json")
+        let projects = [folder.path, folder.resolvingSymlinksInPath().path].map {
+            "\"\($0)\":{\"hasTrustDialogAccepted\":true}"
+        }
+        let json = "{\"projects\":{\(projects.joined(separator: ","))}}"
+        try? json.write(to: url, atomically: true, encoding: .utf8)
+        return url
     }
 
     func remove() {

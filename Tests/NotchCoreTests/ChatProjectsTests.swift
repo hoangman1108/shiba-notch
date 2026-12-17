@@ -26,7 +26,17 @@ import Testing
         _ = try makeFolder("app/.git/worktrees/app-fix")
         let worktree = try makeFolder("trees/app-fix")
         try write("gitdir: \(main)/.git/worktrees/app-fix\n", to: "trees/app-fix/.git")
+        try write("\(worktree)/.git\n", to: "app/.git/worktrees/app-fix/gitdir")
         return (main, worktree)
+    }
+
+    @Test func aGitFileGitDoesNotLinkBackIsItsOwnProject() throws {
+        defer { try? FileManager.default.removeItem(at: base) }
+        let wide = try makeFolder("wide")
+        _ = try makeFolder("wide/.git/worktrees/x")
+        let planted = try makeFolder("wide/inner/repo")
+        try write("gitdir: \(wide)/.git/worktrees/x\n", to: "wide/inner/repo/.git")
+        #expect(ChatProjects.repositoryRoot(of: planted) == planted)
     }
 
     @Test func aWorktreeAndASubfolderCountAsTheirMainCheckout() throws {
@@ -73,6 +83,8 @@ import Testing
             #expect(!ChatProjects.isWorthListing(path, excluding: excluded), "\(path)")
         }
         #expect(ChatProjects.isWorthListing(home + "/code/app", excluding: excluded))
+        let drive = home + "/Library/CloudStorage/Dropbox/code/app"
+        #expect(ChatProjects.isWorthListing(drive, excluding: excluded))
         #expect(ChatProjects.isWorthListing("/tmpfiles/app", excluding: excluded))
     }
 
@@ -101,5 +113,33 @@ import Testing
         let found = ChatProjects.transcriptFolders(
             in: base.appendingPathComponent("claude-projects"))
         #expect(found.map(\.path) == ["/code/app"])
+    }
+}
+
+@Suite struct ClaudeTrustTests {
+    private func file(_ json: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("trust-\(UUID().uuidString).json")
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    @Test func aTrustedFolderCoversTheFoldersInsideIt() throws {
+        let url = try file(
+            #"{"projects":{"/Users/me":{"hasTrustDialogAccepted":false},"#
+                + #""/Users/me/code":{"hasTrustDialogAccepted":true}}}"#)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let trusted = URL(fileURLWithPath: "/Users/me/code/app/Sources")
+        #expect(ClaudeTrust.isTrusted(trusted, file: url))
+        #expect(!ClaudeTrust.isTrusted(URL(fileURLWithPath: "/Users/me/downloads/x"), file: url))
+        #expect(!ClaudeTrust.isTrusted(URL(fileURLWithPath: "/Users/me"), file: url))
+    }
+
+    @Test func noRecordMeansNotTrusted() throws {
+        let missing = URL(fileURLWithPath: "/nonexistent/claude.json")
+        #expect(!ClaudeTrust.isTrusted(URL(fileURLWithPath: "/Users/me/code"), file: missing))
+        let url = try file("not json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(!ClaudeTrust.isTrusted(URL(fileURLWithPath: "/Users/me/code"), file: url))
     }
 }

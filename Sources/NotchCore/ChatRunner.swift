@@ -53,13 +53,17 @@ public final class ChatRunner {
         public var environment: [String: String]
         public var resolveExecutable: @Sendable (ChatAgent) async -> String?
         public var codexDefaultModel: @Sendable () -> String?
+        /// Where Claude Code records which folders the user trusted; Code mode needs one.
+        public var claudeTrustFile: URL
 
         public init(
             store: ChatStore, attachments: ChatAttachmentStore? = nil, workspace: URL,
             environment: [String: String] = ProcessInfo.processInfo.environment,
             resolveExecutable: @escaping @Sendable (ChatAgent) async -> String?,
-            codexDefaultModel: @escaping @Sendable () -> String? = { nil }
+            codexDefaultModel: @escaping @Sendable () -> String? = { nil },
+            claudeTrustFile: URL = ClaudeTrust.defaultFile
         ) {
+            self.claudeTrustFile = claudeTrustFile
             self.store = store
             self.attachments =
                 attachments
@@ -85,6 +89,10 @@ public final class ChatRunner {
     public nonisolated let attachmentStore: ChatAttachmentStore
     @ObservationIgnored private let configuration: Configuration
     @ObservationIgnored private var processes: [UUID: ChatProcess] = [:]
+    /// When each Code chat's last run ended, so its trailing SessionEnd hook still counts as
+    /// the chat's.
+    @ObservationIgnored private var codeRunEndedAt: [UUID: Date] = [:]
+    static let codeSessionGrace: TimeInterval = 15
     /// Found once per agent; a login-shell lookup costs a shell start.
     @ObservationIgnored private var executables: [ChatAgent: String] = [:]
 
@@ -111,10 +119,19 @@ public final class ChatRunner {
 
     public func chat(_ id: UUID) -> Chat? { chats.first { $0.id == id } }
 
-    /// The Code chat whose CLI session this is. Its hooks reach the notch like any session's,
-    /// but it runs one process per message and the user watches it in the Chat tab.
-    public func codeChat(owning sessionID: String) -> Chat? {
-        chats.first { $0.effectiveMode == .code && $0.sessionID == sessionID }
+    /// The Code chat whose CLI session this is, while the chat runs it. Its hooks reach the
+    /// notch like any session's, but it runs one process per message and the user watches it
+    /// in the Chat tab. Once idle, the same id may be resumed in Terminal (Continue in
+    /// Terminal), and that interactive session is the user's own again.
+    public func codeChat(owning sessionID: String, now: Date = .now) -> Chat? {
+        guard
+            let chat = chats.first(where: {
+                $0.effectiveMode == .code && $0.sessionID == sessionID
+            })
+        else { return nil }
+        if activities[chat.id] != nil { return chat }
+        guard let ended = codeRunEndedAt[chat.id] else { return nil }
+        return now.timeIntervalSince(ended) < Self.codeSessionGrace ? chat : nil
     }
 
     public func isAnswering(_ id: UUID) -> Bool { activities[id] != nil }
@@ -217,6 +234,16 @@ public final class ChatRunner {
         } catch {
             fail(id, .other(error.localizedDescription))
             return
+        }
+        if chat.effectiveMode == .code {
+            let file = configuration.claudeTrustFile
+            let trusted = await Task.detached(priority: .userInitiated) {
+                ClaudeTrust.isTrusted(directory, file: file)
+            }.value
+            guard trusted else {
+                fail(id, .projectUntrusted(directory.path))
+                return
+            }
         }
         let input: ChatInput
         do {
@@ -402,6 +429,7 @@ public final class ChatRunner {
     private func finish(_ id: UUID, now: Date) {
         guard let activity = activities.removeValue(forKey: id) else { return }
         processes[id] = nil
+        if chat(id)?.effectiveMode == .code { codeRunEndedAt[id] = now }
         let text = activity.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let status: ChatMessageStatus =
             activity.failure != nil ? .failed : activity.stopRequested ? .stopped : .done

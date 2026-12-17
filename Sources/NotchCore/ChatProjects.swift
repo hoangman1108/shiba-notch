@@ -44,11 +44,14 @@ public enum ChatProjects {
             projects.sorted { ($0.lastUsed, $1.path) > ($1.lastUsed, $0.path) }.prefix(menuLimit))
     }
 
-    /// Temporary and app-owned folders: scratch sessions, not projects.
-    public static let temporaryFolders: [String] = [
-        "/tmp", "/private/tmp", "/var/folders", "/private/var",
-        FileManager.default.homeDirectoryForCurrentUser.path + "/Library",
-    ]
+    /// Temporary and app-owned folders: scratch sessions, not projects. Cloud drives also
+    /// live under `~/Library` (`CloudStorage`, `Mobile Documents`) and stay listed.
+    public static let temporaryFolders: [String] = {
+        let library = FileManager.default.homeDirectoryForCurrentUser.path + "/Library/"
+        return ["/tmp", "/private/tmp", "/var/folders", "/private/var"]
+            + ["Application Support", "Caches", "Containers", "Group Containers", "Developer"]
+            .map { library + $0 }
+    }()
 
     /// The home folder itself and the filesystem root are never projects: Ask would read
     /// everything under them.
@@ -86,6 +89,16 @@ public enum ChatProjects {
         let components = gitDir.standardizedFileURL.pathComponents
         guard components.count > 3, components[components.count - 2] == "worktrees",
             components[components.count - 3] == ".git"
+        else { return nil }
+        // git writes the way back in `<gitdir>/gitdir`; a `.git` file without it could point
+        // anywhere, such as a folder far wider than the project.
+        let backLink = try? String(
+            contentsOf: gitDir.appendingPathComponent("gitdir"), encoding: .utf8)
+        let linked = backLink.map {
+            URL(fileURLWithPath: $0.trimmingCharacters(in: .whitespacesAndNewlines))
+                .standardizedFileURL.resolvingSymlinksInPath().path
+        }
+        guard linked == dotGit.standardizedFileURL.resolvingSymlinksInPath().path
         else { return nil }
         return NSString.path(withComponents: Array(components.dropLast(3)))
     }

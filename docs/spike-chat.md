@@ -207,9 +207,18 @@ Decisions:
 - The child process loses the variables that tie it to a Claude session that launched
   ShibaNotch (`CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, the messaging socket and
   others); provider settings such as `CLAUDE_CODE_USE_BEDROCK` stay.
+- A chat owns its session id only while its process runs, plus 15 s for the trailing
+  `SessionEnd`. Continue in Terminal resumes the same id, and that interactive session gets
+  the normal banner, window and "Open in…".
 - Code needs the hooks connected (Settings → Agents); the chip is off until they are.
+- `-p` skips Claude Code's trust prompt, and the `project` setting source fires a project's
+  hooks even in an untrusted folder (level 4 above). So a Code chat starts only in a folder
+  that `~/.claude.json` marks `hasTrustDialogAccepted`, or one inside such a folder; otherwise
+  it fails before launch and says to run `claude` there once. Ask is not affected: it loads
+  no settings.
 - The project menu lists the newest transcript `cwd` of each `~/.claude/projects` folder, live
-  agent sessions and past picks, grouped under each repository's main checkout. Temporary
-  folders, `~/Library`, the home folder and folders that are gone are left out. Reading about
+  agent sessions and past picks, grouped under each repository's main checkout (only when the
+  main checkout's `gitdir` file links back). Temporary folders, app folders in `~/Library`
+  (cloud drives stay), the home folder and folders that are gone are left out. Reading about
   550 folders took 0.6–0.9 s off the main actor, so the tab rescans at most every 5 minutes.
 

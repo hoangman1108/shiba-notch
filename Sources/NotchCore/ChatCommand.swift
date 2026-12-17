@@ -69,15 +69,21 @@ public enum ChatCommand {
     /// The project's AGENTS.md for Claude, or nil when there is none, it is empty, or the
     /// project's CLAUDE.md already pulls it in with `@AGENTS.md`. Reads files.
     public static func projectNotes(in project: URL) -> String? {
-        let claude = try? String(
-            contentsOf: project.appendingPathComponent("CLAUDE.md"), encoding: .utf8)
-        if claude?.contains("@AGENTS.md") == true { return nil }
-        guard let data = try? Data(contentsOf: project.appendingPathComponent("AGENTS.md"))
-        else { return nil }
+        let claude = head(of: project.appendingPathComponent("CLAUDE.md"))
+        if let claude, String(decoding: claude, as: UTF8.self).contains("@AGENTS.md") {
+            return nil
+        }
+        guard let data = head(of: project.appendingPathComponent("AGENTS.md")) else { return nil }
         // A cut can split a character; decoding replaces that one with U+FFFD.
         let text = String(decoding: data.prefix(agentsNotesLimit), as: UTF8.self)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func head(of file: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: agentsNotesLimit)
     }
 
     /// Images go before `resume` in the `--image=` form: a bare `-i` takes several values and

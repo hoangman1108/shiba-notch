@@ -166,6 +166,7 @@ public enum ChatFailure: Error, Equatable, Sendable {
     /// since each turn resends the history) and answered without it.
     case fileRejected(ChatAgent, detail: String)
     case projectMissing(String)
+    case projectUntrusted(String)
     case other(String)
 
     public var message: String {
@@ -191,6 +192,10 @@ public enum ChatFailure: Error, Equatable, Sendable {
         case .projectMissing(let path):
             "The project folder \(path) isn't there anymore. Start a new chat in another "
                 + "folder."
+        case .projectUntrusted(let path):
+            "Claude Code hasn't been trusted in \(path), and a Code chat would run that "
+                + "project's own hooks and settings. Run `claude` there once and accept the "
+                + "trust prompt, or use Ask."
         case .other(let text):
             text
         }

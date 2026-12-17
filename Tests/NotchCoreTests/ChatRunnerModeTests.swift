@@ -85,19 +85,48 @@ import Testing
         #expect(runner.chat(id)?.messages.last?.text == "done")
     }
 
-    @Test func onlyACodeChatOwnsItsSession() throws {
+    @Test func aCodeChatOwnsItsSessionOnlyWhileItRunsIt() async throws {
         let fake = try ChatFakeCLI()
         defer { fake.remove() }
+        let project = fake.folder.appendingPathComponent("project", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let (runner, _) = fake.runner()
-        let plain = try #require(runner.startChat(agent: .claude, model: nil, text: "a"))
-        let project = URL(fileURLWithPath: "/")
+        let plain = try #require(runner.startChat(agent: .claude, model: nil, text: "slow"))
         let code = try #require(
-            runner.startChat(agent: .claude, model: nil, mode: .code, project: project, text: "a"))
-        runner.stop(plain)
-        runner.stop(code)
+            runner.startChat(
+                agent: .claude, model: nil, mode: .code, project: project, text: "slow"))
         let plainSession = try #require(runner.chat(plain)?.sessionID)
         let codeSession = try #require(runner.chat(code)?.sessionID)
         #expect(runner.codeChat(owning: plainSession) == nil)
         #expect(runner.codeChat(owning: codeSession)?.id == code)
+
+        try await waitUntilIdle(runner, code)
+        try await waitUntilIdle(runner, plain)
+        // The trailing SessionEnd of the run still belongs to the chat...
+        #expect(runner.codeChat(owning: codeSession)?.id == code)
+        // ...but later the same id, resumed in Terminal, is the user's own session.
+        let later = Date().addingTimeInterval(ChatRunner.codeSessionGrace + 1)
+        #expect(runner.codeChat(owning: codeSession, now: later) == nil)
+    }
+
+    @Test func codeRefusesAFolderClaudeCodeWasNeverTrustedIn() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let outside = FileManager.default.temporaryDirectory
+            .appendingPathComponent("untrusted-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let (runner, _) = fake.runner()
+        let id = try #require(
+            runner.startChat(agent: .claude, model: nil, mode: .code, project: outside, text: "a"))
+        try await waitUntilIdle(runner, id)
+        #expect(fake.argumentLog.isEmpty)
+        let message = ChatFailure.projectUntrusted(outside.path).message
+        #expect(runner.chat(id)?.messages.last?.errorMessage == message)
+
+        let ask = try #require(
+            runner.startChat(agent: .claude, model: nil, mode: .ask, project: outside, text: "a"))
+        try await waitUntilIdle(runner, ask)
+        #expect(fake.argumentLog.count == 1)
     }
 }

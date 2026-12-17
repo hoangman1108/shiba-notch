@@ -264,7 +264,8 @@ extension AppModel {
 
     /// The approval a Code chat is waiting on, if the notch has it.
     func pendingApproval(forChat id: UUID) -> PendingApproval? {
-        guard let session = chat.chat(id)?.sessionID else { return nil }
+        guard let session = chat.chat(id)?.sessionID, chat.codeChat(owning: session)?.id == id
+        else { return nil }
         return approvals.first { $0.sessionId == session && $0.question == nil }
     }
 
@@ -283,7 +284,8 @@ extension AppModel {
     }
 
     private func dropApprovals(ofChat id: UUID) {
-        guard let session = chat.chat(id)?.sessionID else { return }
+        guard let session = chat.chat(id)?.sessionID, chat.codeChat(owning: session)?.id == id
+        else { return }
         for approval in approvals where approval.sessionId == session {
             decide(id: approval.id, decision: .passthrough)
         }
