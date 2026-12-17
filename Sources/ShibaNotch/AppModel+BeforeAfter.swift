@@ -170,7 +170,7 @@ extension AppModel {
     }
 
     func diff(sessionId: String, turn id: UUID) async {
-        guard let turn = turnCaptures.turns(for: sessionId).first(where: { $0.id == id }),
+        guard let turn = turnCaptures.timeline(for: sessionId).first(where: { $0.id == id }),
               let before = turn.before.shot?.file, let after = turn.after?.shot?.file
         else { return }
         let differ = pixelDiff

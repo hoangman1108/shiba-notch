@@ -55,7 +55,7 @@ checked_path() {
   [[ -f "$path" ]] || usage_error "$path is not a regular file"
   extension="$(printf '%s' "${path##*.}" | tr '[:upper:]' '[:lower:]')"
   case "$extension" in
-  png | jpg | jpeg | heic) ;;
+  png | jpg | jpeg | heic | heif) ;;
   pdf) [[ "$allowed" == any ]] || usage_error "$path: proof takes PNG, JPEG or HEIC images" ;;
   *) usage_error "$path: only PNG, JPEG, HEIC$([[ "$allowed" == any ]] && echo " or PDF") files" ;;
   esac

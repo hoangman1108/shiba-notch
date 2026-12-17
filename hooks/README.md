@@ -130,8 +130,8 @@ ln -s /path/to/shiba-notch/hooks/shiba ~/.local/bin/shiba
 
 The session comes from `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for the commands it
 runs; without it the app picks the live session whose folder holds the current directory.
-Images are PNG, JPEG or HEIC (`send` also takes PDF), at most 25 MB each, checked by their
-first bytes. The app copies each file into
+Images are PNG, JPEG or HEIC (`send` also takes PDF), at most 25 MB each. The CLI checks the
+extension and the app checks the first bytes. The app copies each file into
 `~/Library/Application Support/ShibaNotch/agent-files` (0700) and never reads the original
 again. With Settings › Agent files › Keep agent screenshots off (the default), copies are
 deleted when their session ends or their card is closed, and leftovers at the next launch.

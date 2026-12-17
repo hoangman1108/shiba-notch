@@ -68,6 +68,12 @@ public struct AgentRoutes: Sendable {
         } catch {
             return .error(error.status, error.description)
         }
+        // The CLI gave up (curl's --max-time) and reported a failure; delivering now would
+        // show a card the agent is about to send again.
+        if Task.isCancelled, let first = files.first {
+            store.remove(folderOf: first.file)
+            return .error(503, "the request was cancelled")
+        }
         if case .proof = post, let document = files.first(where: { !$0.kind.isImage }) {
             store.remove(folderOf: document.file)
             return .error(415, "\(document.originalName): proof takes PNG, JPEG or HEIC images")
