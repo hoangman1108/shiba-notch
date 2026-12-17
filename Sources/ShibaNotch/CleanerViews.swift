@@ -128,7 +128,6 @@ struct CleanerSection: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("Storage").font(.headline)
             ForEach(TileTone.allCases, id: \.self) { tone in
-                // The dot sits on the text's center line; the row aligns on text baselines.
                 HStack(alignment: .center, spacing: 4) {
                     Circle().fill(tone.legendDot).frame(width: 7, height: 7)
                     Text(tone.legend)
@@ -227,38 +226,19 @@ private struct WorktreeActions: View {
     }
 }
 
-/// Three equal columns. Each tile gets an exact width from the grid's own measured width, so
-/// a long size or badge can never push the grid wider than the panel and shift it sideways.
+/// Three equal flexible columns. The grid proposes each column's width on the first pass, so a
+/// long size or badge can neither widen the panel nor draw a squeezed first frame.
 private struct HeatGrid<Item: Identifiable, Tile: View>: View {
     let items: [Item]
     @ViewBuilder let tile: (Item) -> Tile
-    @State private var width: CGFloat = 0
 
-    private static var columns: Int { 3 }
-    private static var spacing: CGFloat { 8 }
+    private static var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(minimum: 0), spacing: 8, alignment: .top), count: 3)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Self.spacing) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .top, spacing: Self.spacing) {
-                    ForEach(row) { item in
-                        tile(item).frame(width: columnWidth)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-    }
-
-    private var columnWidth: CGFloat {
-        let gaps = Self.spacing * CGFloat(Self.columns - 1)
-        return max(0, (width - gaps) / CGFloat(Self.columns))
-    }
-
-    private var rows: [[Item]] {
-        stride(from: 0, to: items.count, by: Self.columns).map {
-            Array(items[$0..<min($0 + Self.columns, items.count)])
+        LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 8) {
+            ForEach(items) { item in tile(item) }
         }
     }
 }
