@@ -1,5 +1,6 @@
 import AppKit
 import NotchCore
+import Quartz
 import SwiftUI
 
 final class NotchPanel: NSPanel {
@@ -291,12 +292,20 @@ final class NotchPanelController {
 
     /// A pinned panel ignores the pointer leaving, so a click elsewhere is what dismisses it.
     private func clicked(_ event: NSEvent) {
-        guard expansion == .hotKey else { return }
+        guard expansion == .hotKey, !isPickingOrPreviewing else { return }
         // Where the click landed: the pointer may have moved on by the time this runs.
         let location = event.window?.convertPoint(toScreen: event.locationInWindow)
             ?? event.locationInWindow
         if let rect = visibleRect(), Self.contains(rect, location) { return }
         collapse()
+    }
+
+    /// The file picker and Quick Look open from the panel and hand back to it, so clicks in
+    /// them must not close it.
+    private var isPickingOrPreviewing: Bool {
+        NSApp.windows.contains {
+            $0.isVisible && ($0 is NSOpenPanel || $0 is QLPreviewPanel)
+        }
     }
 
     private var isPointerInside: Bool {
