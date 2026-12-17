@@ -34,9 +34,13 @@ public enum SessionFocuser {
         "vscode": FocusApp(name: "Visual Studio Code", bundleID: "com.microsoft.VSCode"),
     ]
 
+    static let desktopEntrypoint = "claude-desktop"
+
     public static func action(for target: FocusTarget) -> FocusAction {
-        if let id = target.hostSessionId, isValidHostSessionID(id),
-            let url = URL(string: "claude://code/continue?session=\(id)")
+        // A CLI started from inside a desktop session can inherit the host id; only a session
+        // the desktop app runs itself should open the desktop app.
+        if target.entrypoint == desktopEntrypoint, let id = target.hostSessionId,
+            isValidHostSessionID(id), let url = URL(string: "claude://code/continue?session=\(id)")
         {
             return .openURL(url)
         }

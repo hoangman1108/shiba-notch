@@ -30,14 +30,25 @@ import Testing
         "local_" + String(repeating: "a", count: 65),
     ])
     func invalidHostSessionIDFallsThroughToTmux(id: String) {
-        let action = SessionFocuser.action(for: FocusTarget(hostSessionId: id, tmuxPane: "%3"))
-        #expect(action == .tmux(pane: "%3", thenActivate: nil))
+        let target = FocusTarget(hostSessionId: id, entrypoint: "claude-desktop", tmuxPane: "%3")
+        #expect(SessionFocuser.action(for: target) == .tmux(pane: "%3", thenActivate: nil))
+    }
+
+    @Test(arguments: [nil, "cli", "sdk-ts", "", "Claude-Desktop"] as [String?])
+    func hostSessionIDOutsideTheDesktopAppFallsThrough(entrypoint: String?) {
+        let target = FocusTarget(
+            hostSessionId: "local_0259fd01-51f9-40d0-9f78-1067df784ff6",
+            entrypoint: entrypoint,
+            termProgram: "ghostty"
+        )
+        #expect(SessionFocuser.action(for: target) == .activate(ghostty))
     }
 
     @Test func longestValidHostSessionIDIsAccepted() throws {
         let id = "local_" + String(repeating: "a", count: 64)
         let url = try #require(URL(string: "claude://code/continue?session=\(id)"))
-        #expect(SessionFocuser.action(for: FocusTarget(hostSessionId: id)) == .openURL(url))
+        let target = FocusTarget(hostSessionId: id, entrypoint: "claude-desktop")
+        #expect(SessionFocuser.action(for: target) == .openURL(url))
     }
 
     @Test func tmuxPaneSwitchesThenActivatesTheOuterTerminal() {
