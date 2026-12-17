@@ -207,6 +207,8 @@ public struct PRService: Sendable {
     static let searchFields = "id,number,title,url,repository,isDraft,updatedAt"
     static let repoFields =
         "number,title,url,isDraft,updatedAt,reviewDecision,statusCheckRollup,headRefName"
+    // Filtered by GitHub, not here, so drafts and shiba's own PRs never use up the 30 slots.
+    static let watchedRepoSearch = "draft:false -author:@me"
     static let ghCandidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
 
     private let runner: any CommandRunner
@@ -226,7 +228,8 @@ public struct PRService: Sendable {
         candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    /// Open PRs I authored, PRs waiting on my review, and open PRs of `watchedRepos`, deduplicated.
+    /// Open PRs I authored, PRs waiting on my review, and other people's ready PRs in
+    /// `watchedRepos`, deduplicated.
     ///
     /// Throws `.authoredSearchFailed` when gh itself is unusable, and `.partial` (carrying every PR
     /// that did load) when any other source fails, so a broken repo is never silently dropped.
@@ -311,7 +314,7 @@ public struct PRService: Sendable {
             throw PRSourceError(message: "`\(repo)` is not an `owner/name` repo")
         }
         let data = try await runner.run(ghPath, [
-            "pr", "list", "-R", repo, "--state", "open",
+            "pr", "list", "-R", repo, "--state", "open", "--search", Self.watchedRepoSearch,
             "--json", Self.repoFields, "--limit", "30",
         ])
         let items = try Self.decoder.decode([RepoListItem].self, from: data)

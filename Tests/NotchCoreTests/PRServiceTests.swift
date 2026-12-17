@@ -276,6 +276,18 @@ private func checkSummary(_ json: [String]) throws -> CheckSummary {
         #expect((watched.checksPassed, watched.checksTotal) == (2, 3))
     }
 
+    @Test func watchedRepoListingAsksGitHubForOthersReadyPRs() async throws {
+        let runner = ScriptedRunner { arguments in
+            arguments.contains("-R") ? repoJSON(number: 3, updated: "2026-11-01T00:00:00Z") : "[]"
+        }
+
+        _ = try await PRService(runner: runner, ghPath: "/gh").fetch(watchedRepos: ["o/w"])
+
+        let list = try #require(runner.calls.withLock { $0.first { $0.contains("-R") } })
+        let search = try #require(list.firstIndex(of: "--search"))
+        #expect(list[search + 1] == "draft:false -author:@me")
+    }
+
     @Test func graphQLQueryCarriesEveryNodeID() {
         let query = PRService.enrichmentQuery(nodeIDs: ["PR_a", #"we"ird"#])
         #expect(query.contains(#"nodes(ids: ["PR_a","we\"ird"])"#))
