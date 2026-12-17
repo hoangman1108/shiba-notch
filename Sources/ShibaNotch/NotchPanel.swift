@@ -51,9 +51,9 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 }
 
 struct NotchGeometry: Equatable {
-    // 9pt outer inset + 16pt avatar + 15pt clear of the hardware notch, whose shoulders curve
-    // past the reported auxiliary area and hide anything closer.
-    static let wingWidth: CGFloat = 40
+    // 9pt outer inset + 16pt avatar + 21pt clear of the hardware notch: its shoulders curve
+    // past the reported auxiliary area, and 15pt still hid the avatar's right edge by eye.
+    static let wingWidth: CGFloat = 46
     static let expandedSize = CGSize(width: 560, height: 420)
     static let fallbackNotch = CGSize(width: 200, height: 32)
 
