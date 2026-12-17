@@ -96,9 +96,9 @@ final class AppModel {
     @ObservationIgnored var appBeforeActivation: NSRunningApplication?
     /// Bumped when the field should take typing again, such as after the picker closes.
     var chatFieldFocusRequest = 0
-    /// Drafts (`nil` is the new-chat card) whose picked files are still being copied in; Send
-    /// waits for them so a message never leaves without a file the user just picked.
-    var chatImports: Set<UUID?> = []
+    /// Imports still running per draft (`nil` is the new-chat card): picked, pasted or dropped
+    /// files being copied in. Send waits for them so a message never leaves without one.
+    var chatImports: [UUID?: Int] = [:]
     /// The banner asks for key status while a deny note or typed answer is being written.
     @ObservationIgnored var onBannerTyping: ((Bool) -> Void)?
     @ObservationIgnored let attachmentStore = ReplyAttachmentStore()

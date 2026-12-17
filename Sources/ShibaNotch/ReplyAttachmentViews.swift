@@ -47,24 +47,16 @@ enum AttachmentSources {
 }
 
 /// Command-V reaches the field editor, which ignores an image-only pasteboard, so a local
-/// monitor takes the paste first while the message field is focused.
+/// monitor offers the paste to `handle` first; it returns true when it took the paste.
 @MainActor final class PasteMonitor {
     private var monitor: Any?
 
-    func start(isActive: @escaping @MainActor () -> Bool, onPaste: @escaping @MainActor (
-        [Result<ReplyAttachment, AttachmentRejection>]
-    ) -> Void) {
+    func start(handle: @escaping @MainActor () -> Bool) {
         stop()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             guard flags == .command, event.charactersIgnoringModifiers == "v" else { return event }
-            let handled = MainActor.assumeIsolated { () -> Bool in
-                guard isActive(), let results = AttachmentSources.pasted(from: .general) else {
-                    return false
-                }
-                onPaste(results)
-                return true
-            }
+            let handled = MainActor.assumeIsolated { handle() }
             return handled ? nil : event
         }
     }
