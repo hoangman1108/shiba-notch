@@ -276,6 +276,8 @@ final class CleanerModel {
                 failures.append(error.localizedDescription)
             }
         }
+        // The card listed the batch as it was; after a run it is stale, whatever failed.
+        confirmation = nil
         if !failures.isEmpty { throw BatchFailures(messages: failures) }
     }
 
