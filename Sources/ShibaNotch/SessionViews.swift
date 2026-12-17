@@ -85,18 +85,21 @@ struct SessionRow: View {
         HStack(alignment: .center, spacing: 10) {
             SessionAvatar(phase: session.phase, isAnimating: isOnScreen)
                 .frame(width: glyphColumnWidth, height: glyphColumnWidth)
-            VStack(alignment: .leading, spacing: 1) {
-                titleLine
-                if let link { SessionBranchLine(git: link.git) }
-                if let detail = session.activity ?? session.lastMessage, !detail.isEmpty {
-                    Text(detail)
-                        .font(.system(size: 11))
-                        .foregroundStyle(detailColor)
-                        .lineLimit(1)
+            // The status shares the title's baseline, so it lines up with the PR beside it.
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    titleLine
+                    if let link { SessionBranchLine(git: link.git) }
+                    if let detail = session.activity ?? session.lastMessage, !detail.isEmpty {
+                        Text(detail)
+                            .font(.system(size: 11))
+                            .foregroundStyle(detailColor)
+                            .lineLimit(1)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                statusColumn
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            statusColumn
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)

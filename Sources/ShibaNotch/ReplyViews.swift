@@ -68,11 +68,6 @@ struct ReplySection: View {
                 .font(.system(size: 12))
                 .focused($fieldFocused)
                 .onSubmit(send)
-                // A hover-opened panel cannot take typing; pin it like the hot key does.
-                .simultaneousGesture(TapGesture().onEnded {
-                    model.onPinForTyping?()
-                    fieldFocused = true
-                })
             Button("Send", action: send)
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
                 .disabled(!hasContent)
