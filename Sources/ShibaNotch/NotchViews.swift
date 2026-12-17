@@ -105,7 +105,7 @@ struct NotchRootView: View {
                     onOpen: onOpenApprovals
                 )
                 .padding(.top, layout.notchSize.height)
-                .frame(width: layout.bannerWidth, height: layout.bannerHeight, alignment: .top)
+                .frame(width: layout.bannerWidth, height: bannerHeight, alignment: .top)
                 .transition(revealTransition)
             }
             if isExpanded {
@@ -142,10 +142,14 @@ struct NotchRootView: View {
         )
     }
 
+    private var bannerHeight: CGFloat {
+        model.approvals.first?.question != nil ? layout.questionBannerHeight : layout.bannerHeight
+    }
+
     private var bannerShape: NotchShape {
         NotchShape(
             width: layout.bannerWidth,
-            height: layout.bannerHeight,
+            height: bannerHeight,
             bottomRadius: Self.bannerRadius
         )
     }

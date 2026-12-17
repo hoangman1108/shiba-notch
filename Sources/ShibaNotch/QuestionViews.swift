@@ -1,30 +1,53 @@
 import NotchCore
 import SwiftUI
 
-/// One chip per option. "In app" hands the question back so Claude Code shows its own prompt,
-/// which is also where a typed "Other" answer goes.
+/// One chip per option, plus "In app", which hands the question back so Claude Code shows its
+/// own prompt with each option's description and a typed "Other" answer.
 struct QuestionChips: View {
+    enum Layout {
+        /// One row at natural width; the banner checks it fits before showing it.
+        case row
+        /// One full-width chip per line, wrapping long labels, for the panel card.
+        case list
+    }
+
     let approval: PendingApproval
     let question: AskedQuestion
+    let layout: Layout
     let decide: (UUID, ApprovalDecision) -> Void
 
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chips }
-            VStack(alignment: .leading, spacing: 6) { chips }
+        switch layout {
+        case .row:
+            HStack(spacing: 6) {
+                ForEach(question.options, id: \.self) { label in
+                    chip(label) { Text(verbatim: label).lineLimit(1) }
+                }
+                inAppButton
+            }
+            .fixedSize()
+        case .list:
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(question.options, id: \.self) { label in
+                    chip(label) {
+                        Text(verbatim: label)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                inAppButton
+            }
         }
     }
 
-    @ViewBuilder private var chips: some View {
-        ForEach(question.options, id: \.self) { label in
-            Button(label) { decide(approval.id, .answer(label)) }
-                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                .lineLimit(1)
-                .accessibilityLabel("Answer \(label) in \(project)")
-        }
-        inAppButton
+    private func chip(_ label: String, @ViewBuilder text: () -> some View) -> some View {
+        Button { decide(approval.id, .answer(label)) } label: { text() }
+            .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            .help(label)
+            .accessibilityLabel("Answer \(label) in \(project)")
     }
 
     private var inAppButton: some View {
@@ -33,13 +56,14 @@ struct QuestionChips: View {
             .font(.caption)
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 6)
+            .padding(.vertical, 4)
             .help("Answer in Claude instead")
             .accessibilityLabel("Answer in Claude instead")
     }
 }
 
-/// The banner body for a waiting question. Chips that do not fit on the strip fall back to
-/// one button that opens the panel, where the question card wraps them.
+/// The banner body for a waiting question, on two rows of fixed height: the question, then
+/// its chips. Chips that do not fit on one row fall back to a button that opens the panel.
 struct QuestionBannerContent: View {
     let approval: PendingApproval
     let question: AskedQuestion
@@ -50,30 +74,27 @@ struct QuestionBannerContent: View {
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
 
     var body: some View {
-        HStack(spacing: 10) {
-            ToolTile(toolName: approval.toolName)
-            VStack(alignment: .leading, spacing: 2) {
-                titleLine
-                Text(verbatim: question.question)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.textCode)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(question.question)
-            }
-            .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
-            CountdownRing(createdAt: approval.createdAt, deadline: approval.deadline)
-            // Sized first, so the chips get every point the question text can spare.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) {
-                    QuestionChips(approval: approval, question: question, decide: decide)
-                        .fixedSize()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ToolTile(toolName: approval.toolName)
+                VStack(alignment: .leading, spacing: 2) {
+                    titleLine
+                    Text(verbatim: question.question)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textCode)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(question.question)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                CountdownRing(createdAt: approval.createdAt, deadline: approval.deadline)
+            }
+            ViewThatFits(in: .horizontal) {
+                QuestionChips(approval: approval, question: question, layout: .row, decide: decide)
                 Button("Answer", action: onOpen)
                     .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                    .help("Show the question")
+                    .help("Show the whole question")
             }
-            .layoutPriority(1)
         }
     }
 
@@ -129,7 +150,7 @@ struct QuestionRow: View {
                 .lineLimit(4)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            QuestionChips(approval: approval, question: question, decide: decide)
+            QuestionChips(approval: approval, question: question, layout: .list, decide: decide)
         }
         .padding(8)
         .background(CardBackground())

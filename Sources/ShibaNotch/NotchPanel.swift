@@ -57,6 +57,12 @@ struct NotchGeometry: Equatable {
     static let bannerMinWidth: CGFloat = 500
     /// Fixed, not measured: the hit rect must match the banner on the frame it appears.
     static let bannerContentHeight: CGFloat = 56
+    /// A question gets a second row so its chips have the full width.
+    static let questionBannerContentHeight: CGFloat = 92
+
+    static func bannerContentHeight(isQuestion: Bool) -> CGFloat {
+        isQuestion ? questionBannerContentHeight : bannerContentHeight
+    }
     static let fallbackNotch = CGSize(width: 200, height: 32)
 
     let screenTop: CGFloat
@@ -100,8 +106,8 @@ struct NotchGeometry: Equatable {
         min(expandedWidth, max(Self.bannerMinWidth, collapsedWidth(showWings: true)))
     }
 
-    var bannerHeight: CGFloat {
-        min(maxExpandedHeight, notchSize.height + Self.bannerContentHeight)
+    func bannerHeight(isQuestion: Bool) -> CGFloat {
+        min(maxExpandedHeight, notchSize.height + Self.bannerContentHeight(isQuestion: isQuestion))
     }
 
     /// Dots go on wings beside the notch: pixels under the camera housing are not visible.
@@ -140,6 +146,8 @@ final class NotchLayout {
     var expandedWidth = NotchGeometry.expandedSize.width
     var bannerWidth = NotchGeometry.bannerMinWidth
     var bannerHeight = NotchGeometry.fallbackNotch.height + NotchGeometry.bannerContentHeight
+    var questionBannerHeight =
+        NotchGeometry.fallbackNotch.height + NotchGeometry.questionBannerContentHeight
     var maxExpandedHeight = NotchGeometry.expandedSize.height
     /// Measured by the expanded content so the shape hugs it; the hit rect reads the same value.
     var expandedHeight = NotchGeometry.expandedSize.height
@@ -253,7 +261,11 @@ final class NotchPanelController {
         case .expanded:
             return geometry.visibleRect(width: layout.expandedWidth, height: layout.expandedHeight)
         case .banner:
-            return geometry.visibleRect(width: geometry.bannerWidth, height: geometry.bannerHeight)
+            let isQuestion = model.approvals.first?.question != nil
+            return geometry.visibleRect(
+                width: geometry.bannerWidth,
+                height: geometry.bannerHeight(isQuestion: isQuestion)
+            )
         case .collapsed:
             return collapsedRect(geometry)
         }
@@ -398,7 +410,8 @@ final class NotchPanelController {
         layout.expandedWidth = geometry.expandedWidth
         layout.maxExpandedHeight = geometry.maxExpandedHeight
         layout.bannerWidth = geometry.bannerWidth
-        layout.bannerHeight = geometry.bannerHeight
+        layout.bannerHeight = geometry.bannerHeight(isQuestion: false)
+        layout.questionBannerHeight = geometry.bannerHeight(isQuestion: true)
         panel.setFrame(geometry.panelFrame(), display: true)
         updateMouseCapture()
     }

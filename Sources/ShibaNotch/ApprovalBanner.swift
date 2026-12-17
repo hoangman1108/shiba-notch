@@ -29,7 +29,7 @@ struct ApprovalBanner: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: NotchGeometry.bannerContentHeight)
+        .frame(height: NotchGeometry.bannerContentHeight(isQuestion: approval.question != nil))
     }
 
     private var permissionContent: some View {
