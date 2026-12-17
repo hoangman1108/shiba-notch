@@ -58,6 +58,8 @@ final class AppModel {
     @ObservationIgnored let messenger = SessionMessenger()
     @ObservationIgnored var outboxTask: Task<Void, Never>?
     @ObservationIgnored var onPinForTyping: (() -> Void)?
+    /// The banner asks for key status while a deny note or typed answer is being written.
+    @ObservationIgnored var onBannerTyping: ((Bool) -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?

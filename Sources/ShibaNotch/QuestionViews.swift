@@ -1,8 +1,8 @@
 import NotchCore
 import SwiftUI
 
-/// One chip per option, plus "In app", which hands the question back so Claude Code shows its
-/// own prompt with each option's description and a typed "Other" answer.
+/// One chip per option, "Something else…" for a typed answer, and "In app", which hands the
+/// question back so Claude Code shows its own prompt with each option's description.
 struct QuestionChips: View {
     enum Layout {
         /// One row at natural width; the banner checks it fits before showing it.
@@ -15,6 +15,7 @@ struct QuestionChips: View {
     let question: AskedQuestion
     let layout: Layout
     let decide: (UUID, ApprovalDecision) -> Void
+    let somethingElse: () -> Void
 
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
 
@@ -25,6 +26,7 @@ struct QuestionChips: View {
                 ForEach(question.options, id: \.self) { label in
                     chip(label) { Text(verbatim: label).lineLimit(1) }
                 }
+                somethingElseButton
                 inAppButton
             }
             .fixedSize()
@@ -38,7 +40,10 @@ struct QuestionChips: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                inAppButton
+                HStack(spacing: 6) {
+                    somethingElseButton
+                    inAppButton
+                }
             }
         }
     }
@@ -48,6 +53,17 @@ struct QuestionChips: View {
             .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             .help(label)
             .accessibilityLabel("Answer \(label) in \(project)")
+    }
+
+    private var somethingElseButton: some View {
+        Button("Something else…", action: somethingElse)
+            .buttonStyle(.plain)
+            .font(.caption)
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .help("Type your own answer")
+            .accessibilityLabel("Type your own answer in \(project)")
     }
 
     private var inAppButton: some View {
@@ -72,6 +88,9 @@ struct QuestionBannerContent: View {
     let onOpen: () -> Void
     let appName: String?
     let openSession: () -> Void
+    let onTyping: (Bool) -> Void
+
+    @State private var typing = false
 
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
 
@@ -92,13 +111,26 @@ struct QuestionBannerContent: View {
                 if let appName { openInButton(appName) }
                 CountdownRing(createdAt: approval.createdAt, deadline: approval.deadline)
             }
-            ViewThatFits(in: .horizontal) {
-                QuestionChips(approval: approval, question: question, layout: .row, decide: decide)
-                Button("Answer", action: onOpen)
-                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                    .help("Show the whole question")
+            if typing {
+                TypedAnswerField(approval: approval, decide: decide) { setTyping(false) }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    QuestionChips(
+                        approval: approval, question: question, layout: .row, decide: decide,
+                        somethingElse: { setTyping(true) })
+                    Button("Answer", action: onOpen)
+                        .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                        .help("Show the whole question")
+                }
             }
         }
+        .onChange(of: approval.id) { setTyping(false) }
+    }
+
+    private func setTyping(_ value: Bool) {
+        guard typing != value else { return }
+        typing = value
+        onTyping(value)
     }
 
     private func openInButton(_ appName: String) -> some View {
@@ -145,6 +177,8 @@ struct QuestionRow: View {
     let question: AskedQuestion
     let decide: (UUID, ApprovalDecision) -> Void
 
+    @State private var typing = false
+
     private var project: String { URL(fileURLWithPath: approval.cwd).lastPathComponent }
 
     var body: some View {
@@ -169,9 +203,32 @@ struct QuestionRow: View {
                 .lineLimit(4)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            QuestionChips(approval: approval, question: question, layout: .list, decide: decide)
+            if typing {
+                TypedAnswerField(approval: approval, decide: decide) { typing = false }
+            } else {
+                QuestionChips(
+                    approval: approval, question: question, layout: .list, decide: decide,
+                    somethingElse: { typing = true })
+            }
         }
         .padding(8)
         .background(CardBackground())
+    }
+}
+
+/// "Something else…": the typed text goes back as the question's answer.
+private struct TypedAnswerField: View {
+    let approval: PendingApproval
+    let decide: (UUID, ApprovalDecision) -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        InlineNoteField(
+            placeholder: "Your answer",
+            sendTitle: "Answer",
+            allowsBlank: false,
+            send: { decide(approval.id, .typedAnswer($0)) },
+            cancel: cancel
+        )
     }
 }
