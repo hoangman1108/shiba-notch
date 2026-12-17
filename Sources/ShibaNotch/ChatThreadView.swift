@@ -113,6 +113,16 @@ private struct ChatThreadHeader: View {
             }
             // While an answer streams the CLI is writing the session; two writers would clash.
             .disabled(!chat.sessionStarted || isAnswering)
+            if chat.agent == .claude {
+                IconButton(
+                    symbol: "macwindow",
+                    help: "Move this chat to Claude Desktop"
+                ) {
+                    Task { await model.openChatInDesktop(chat.id) }
+                }
+                // The CLI refuses a session that a running claude process still holds.
+                .disabled(!chat.sessionStarted || isAnswering)
+            }
             IconButton(symbol: "square.and.pencil", help: "New chat") { model.selectedChatID = nil }
             IconButton(symbol: "trash", help: "Delete chat") { confirmingDelete = true }
         }

@@ -189,6 +189,35 @@ import Testing
                 + "claude --resume '\(sessionID)'")
     }
 
+    @Test func desktopHandoffNeedsAStartedClaudeSession() {
+        let project = URL(fileURLWithPath: "/Users/me/my app")
+        var chat = Chat(agent: .claude, model: nil, createdAt: .now)
+        #expect(ChatCommand.desktopHandoff(for: chat, directory: project, claude: "c") == nil)
+        chat.sessionStarted = true
+        let sessionID = chat.sessionID ?? ""
+        #expect(
+            ChatCommand.desktopHandoff(for: chat, directory: project, claude: "/bin/claude")
+                == [
+                    "/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c",
+                    "cd '/Users/me/my app' && "
+                        + "exec '/bin/claude' --desktop --resume '\(sessionID)'",
+                ])
+
+        var codex = Chat(agent: .codex, model: nil, createdAt: .now)
+        codex.sessionStarted = true
+        codex.sessionID = "thread"
+        #expect(ChatCommand.desktopHandoff(for: codex, directory: project, claude: "c") == nil)
+    }
+
+    @Test func desktopHandoffMessageDropsTerminalCodes() {
+        let printed = "^D\u{8}\u{8}\u{4}\u{1B}[0m\u{1B}[31mNo session found with ID x.\u{1B}[0m\r\n\u{1B}[?25h"
+        #expect(
+            ChatCommand.desktopHandoffMessage(Data(printed.utf8)) == "No session found with ID x.")
+        #expect(
+            ChatCommand.desktopHandoffMessage(Data("\u{1B}[0m\n".utf8))
+                == "Claude Desktop couldn't open this chat.")
+    }
+
     @Test func shellQuoteEscapesSingleQuotes() {
         #expect(ChatCommand.shellQuote("it's") == #"'it'\''s'"#)
     }

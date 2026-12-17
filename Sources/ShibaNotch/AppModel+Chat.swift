@@ -430,6 +430,42 @@ extension AppModel {
             NSWorkspace.shared.open(url) ? nil : "macOS couldn't open \(url.lastPathComponent)."
     }
 
+    /// Hands this chat's Claude session to Claude Desktop, which lists it from then on. The
+    /// notch keeps the chat, but a message sent from both places would write one session twice.
+    func openChatInDesktop(_ id: UUID) async {
+        guard let chat = chat.chat(id) else { return }
+        let directory: URL
+        do {
+            directory = try self.chat.directory(for: chat)
+        } catch {
+            chatNotice = (error as? ChatFailure)?.message ?? error.localizedDescription
+            return
+        }
+        guard let claude = await ChatExecutableLocator.locate(ChatAgent.claude.executableName)
+        else {
+            chatNotice = "Couldn't find the claude CLI."
+            return
+        }
+        guard
+            let launch = ChatCommand.desktopHandoff(
+                for: chat, directory: directory, claude: claude),
+            let executable = launch.first
+        else {
+            chatNotice = "This chat has no Claude session yet. Send a message first."
+            return
+        }
+        do {
+            _ = try await ProcessRunner(timeout: .seconds(30))
+                .run(executable, Array(launch.dropFirst()))
+            chatNotice = "Opened in Claude Desktop. Keep going there, not here."
+        } catch ProcessRunnerError.nonZeroExit(_, _, let stderr, let stdout) {
+            let output = stdout.isEmpty ? Data(stderr.utf8) : stdout
+            chatNotice = ChatCommand.desktopHandoffMessage(output)
+        } catch {
+            chatNotice = "Couldn't open Claude Desktop: \(error.localizedDescription)"
+        }
+    }
+
     /// Kept out of the chat folder, which stays empty for the CLIs.
     private static func terminalScriptURL(for id: UUID) -> URL {
         ChatStore.defaultDirectory.deletingLastPathComponent()
