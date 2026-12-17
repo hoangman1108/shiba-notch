@@ -80,15 +80,18 @@ struct ExpandedNotchView: View {
             VStack(alignment: .leading, spacing: 24) {
                 PanelTabBar(selection: tabSelection, isLocked: hasApprovals)
                     .padding(.bottom, -12)
-                if hasApprovals || model.cleaner.tab == .now {
+                switch hasApprovals ? .now : model.cleaner.tab {
+                case .now:
                     banners
                     SessionsSection(sessions: model.sessions, links: model.sessionLinks) {
                         model.focus(sessionID: $0)
                     }
-                    UsageSection(report: model.usage)
                     PullRequestsSection(prs: model.prs)
-                } else {
+                case .cleaner:
                     CleanerSection(model: model.cleaner)
+                case .usage:
+                    UsageSection(report: model.usage)
+                        .onAppear { model.refreshUsage(onlyIfOlderThan: 30) }
                 }
             }
             .padding(.horizontal, Self.horizontalInset)

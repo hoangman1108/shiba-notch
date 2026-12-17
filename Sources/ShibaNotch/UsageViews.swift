@@ -1,26 +1,20 @@
 import NotchCore
 import SwiftUI
 
-/// Plan bars come from the desktop app's last sample; token figures from the transcripts.
+/// The Usage tab. Plan meters come from the desktop app's last sample; token figures from the
+/// transcripts. Groups are set apart by space, matching the 24pt between Now's sections.
 struct UsageSection: View {
     let report: UsageReport?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionHeader(title: "Usage")
-                Spacer(minLength: 8)
-                if let plan = report?.summary.plan {
-                    Text("Plan as of \(UsageTime.text(plan.sampledAt))")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.textTertiary)
-                        .padding(.horizontal, 8)
-                }
+        if let report {
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                UsageGroups(summary: report.summary, now: context.date)
             }
-            if let report {
-                UsageCard(summary: report.summary)
-                ForEach(report.problems, id: \.self) { ErrorBanner(text: $0) }
-            } else {
+            ForEach(report.problems, id: \.self) { ErrorBanner(text: $0) }
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                SectionHeader(title: "Usage")
                 Text("Reading transcripts…")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
@@ -30,35 +24,64 @@ struct UsageSection: View {
     }
 }
 
-private struct UsageCard: View {
+private struct UsageGroups: View {
     let summary: UsageSummary
+    let now: Date
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let now = context.date
-            VStack(alignment: .leading, spacing: 10) {
-                LimitBar(
-                    title: "5-hour",
-                    percent: percent(.fiveHour, now: now),
-                    detail: fiveHourDetail(now: now))
-                LimitBar(
-                    title: "Week",
-                    percent: percent(.sevenDay, now: now),
-                    detail: limit(.sevenDay, now: now).map { "Limit reached · resets "
-                        + UsageTime.text($0) })
-                Theme.separator.frame(height: 1)
-                figures(now: now)
-                if !summary.week.byModel.isEmpty { modelLine }
+        VStack(alignment: .leading, spacing: 24) {
+            group("Plan limits", trailing: summary.plan.map {
+                "as of \(UsageTime.clock($0.sampledAt, now: now))"
+            }) {
+                VStack(alignment: .leading, spacing: 12) {
+                    LimitMeter(title: "5-hour", percent: percent(.fiveHour),
+                               reset: limit(.fiveHour), now: now)
+                    LimitMeter(title: "Week", percent: percent(.sevenDay),
+                               reset: limit(.sevenDay), now: now)
+                }
             }
-            .padding(8)
-            .background(CardBackground())
+            group("Tokens", trailing: nil) { figures }
+            if !summary.week.byModel.isEmpty {
+                group("By model", trailing: "last 7 days") { modelRows }
+            }
         }
+    }
+
+    private func group(
+        _ title: String, trailing: String?, @ViewBuilder content: () -> some View
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeader(title: title)
+                Spacer(minLength: 8)
+                if let trailing {
+                    Text(trailing)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.horizontal, 8)
+                }
+            }
+            content()
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(CardBackground())
+        }
+    }
+
+    /// The summary is only as fresh as the last refresh; a panel left open past a reset must
+    /// not keep showing it.
+    private func limit(_ window: LimitWindow) -> Date? {
+        summary.limits[window].flatMap { $0 > now ? $0 : nil }
+    }
+
+    private var openBlock: UsageBlock? {
+        summary.block.flatMap { $0.end > now ? $0 : nil }
     }
 
     /// A limit in force reads 100 whatever the last sample said; a sample older than its own
     /// window says nothing about the window open now.
-    private func percent(_ window: LimitWindow, now: Date) -> Int? {
-        if limit(window, now: now) != nil { return 100 }
+    private func percent(_ window: LimitWindow) -> Int? {
+        if limit(window) != nil { return 100 }
         guard let plan = summary.plan else { return nil }
         let age = now.timeIntervalSince(plan.sampledAt)
         switch window {
@@ -69,54 +92,58 @@ private struct UsageCard: View {
         }
     }
 
-    /// The summary is only as fresh as the last refresh; a panel left open past a reset must
-    /// not keep showing it.
-    private func limit(_ window: LimitWindow, now: Date) -> Date? {
-        summary.limits[window].flatMap { $0 > now ? $0 : nil }
-    }
-
-    private func openBlock(now: Date) -> UsageBlock? {
-        summary.block.flatMap { $0.end > now ? $0 : nil }
-    }
-
-    private func fiveHourDetail(now: Date) -> String? {
-        if let reset = limit(.fiveHour, now: now) {
-            return "Limit reached · resets \(UsageTime.text(reset))"
-        }
-        return openBlock(now: now).map { "Window ends about \(UsageTime.text($0.end))" }
-    }
-
-    private func figures(now: Date) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
+    private var figures: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             TokenFigure(label: "Today", tokens: summary.today.total)
-            TokenFigure(label: "This window", tokens: openBlock(now: now)?.tokens.total)
+            TokenFigure(
+                label: openBlock.map { "Since \(UsageTime.clock($0.start, now: now))" }
+                    ?? "This window",
+                tokens: openBlock?.tokens.total)
             TokenFigure(label: "7 days", tokens: summary.week.total)
         }
     }
 
-    private var modelLine: some View {
-        Text(summary.week.byModel
-            .map { "\(ModelName.short($0.model)) \(TokenCount.short($0.tokens))" }
-            .joined(separator: " · "))
-            .font(.system(size: 11))
-            .foregroundStyle(Theme.textSecondary)
-            .lineLimit(1)
-            .accessibilityLabel("Last 7 days by model: "
-                + summary.week.byModel.map { ModelName.short($0.model) }.joined(separator: ", "))
+    private var modelRows: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(summary.week.byModel, id: \.model) { row in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(ModelName.short(row.model))
+                        .font(.caption)
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(TokenCount.short(row.tokens))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(share(row.tokens))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(minWidth: 32, alignment: .trailing)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func share(_ tokens: Int) -> String {
+        guard summary.week.total > 0 else { return "" }
+        let percent = Double(tokens) * 100 / Double(summary.week.total)
+        return percent < 1 ? "<1%" : "\(Int(percent.rounded()))%"
     }
 }
 
-private struct LimitBar: View {
+private struct LimitMeter: View {
     let title: String
     let percent: Int?
-    let detail: String?
+    let reset: Date?
+    let now: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.caption.weight(.semibold))
                 Spacer(minLength: 8)
-                Text(percent.map { "\($0)%" } ?? "—")
+                Text(percent.map { "\($0)%" } ?? "Not reported")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(percent == nil ? Theme.textTertiary : Theme.textPrimary)
             }
@@ -129,23 +156,30 @@ private struct LimitBar: View {
                 }
             }
             .frame(height: 6)
-            if let detail {
-                Text(detail)
+            if let resetText {
+                Label(resetText, systemImage: "exclamationmark.circle.fill")
                     .font(.system(size: 11))
-                    .foregroundStyle(percent == 100 ? Theme.statusDangerText : Theme.textSecondary)
+                    .foregroundStyle(Theme.statusDangerText)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
-        .accessibilityValue([percent.map { "\($0) percent used" } ?? "not reported", detail]
+        .accessibilityLabel("\(title) limit")
+        .accessibilityValue([percent.map { "\($0) percent used" } ?? "not reported", resetText]
             .compactMap(\.self).joined(separator: ", "))
+    }
+
+    private var resetText: String? {
+        reset.map {
+            "Limit reached · resets \(UsageTime.clock($0, now: now)), "
+                + TimeUntil.format(from: now, to: $0)
+        }
     }
 
     private var fill: Color {
         switch percent ?? 0 {
-        case 100...: Theme.statusDanger
-        case 80...: Theme.statusWarning
-        default: Theme.statusWorking
+        case 100...: Theme.meterFull
+        case 80...: Theme.meterHigh
+        default: Theme.meterNormal
         }
     }
 }
@@ -162,6 +196,7 @@ private struct TokenFigure: View {
             Text(label)
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textTertiary)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
@@ -170,9 +205,10 @@ private struct TokenFigure: View {
 }
 
 enum UsageTime {
-    /// "15:40" today, "Mon 20:00" on any other day.
-    static func text(_ date: Date, now: Date = .now) -> String {
-        Calendar.current.isDate(date, inSameDayAs: now)
+    /// "00:00" within the next or last 24 hours, "Mon 20:00" further out, so a reset three
+    /// hours away never reads like tomorrow's date.
+    static func clock(_ date: Date, now: Date) -> String {
+        abs(date.timeIntervalSince(now)) < 86400
             ? date.formatted(.dateTime.hour().minute())
             : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }

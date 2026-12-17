@@ -17,6 +17,12 @@ enum Theme {
     // Decorative track (1.44-1.64:1); state always rides on the colored arc drawn over it.
     static let progressTrack = Color.white.opacity(0.16)
     static let separator = Color.white.opacity(0.08)
+    // Plan meters, measured over progressTrack on the card (#3A3A3A): normal composites to
+    // #C4C4C4 6.52:1, high (system yellow) 8.06:1, full (system red) 3.34:1. Neutral rather
+    // than blue, which already means a working session.
+    static let meterNormal = Color.white.opacity(0.70)
+    static let meterHigh = Color(nsColor: .systemYellow)
+    static let meterFull = Color(nsColor: .systemRed)
 
     static let textPrimary = Color.white
     // Composites to #B2B2B2 9.96:1 on black, #B9B9B9 9.32:1 on the card, 9.03:1 on hover.

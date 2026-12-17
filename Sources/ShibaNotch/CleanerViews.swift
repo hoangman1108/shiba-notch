@@ -11,7 +11,8 @@ enum SizeText {
     }
 }
 
-/// Now / Cleaner switch. A pending approval pins the panel to Now, so the switch is disabled.
+/// Now / Cleaner / Usage switch. A pending approval pins the panel to Now, so the switch is
+/// disabled.
 struct PanelTabBar: View {
     @Binding var selection: PanelTab
     let isLocked: Bool
@@ -20,6 +21,7 @@ struct PanelTabBar: View {
         HStack(spacing: 4) {
             tab("Now", .now)
             tab("Cleaner", .cleaner)
+            tab("Usage", .usage)
             Spacer()
         }
         .padding(.horizontal, 8)

@@ -5,6 +5,7 @@ import Observation
 enum PanelTab: Hashable {
     case now
     case cleaner
+    case usage
 }
 
 /// What the confirmation card is asking about. Detached removal has two steps: the commit list,
