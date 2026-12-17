@@ -132,6 +132,7 @@ private struct PanelTabContent: View {
                     links: model.sessionLinks,
                     toolTags: model.toolTags
                 ) { model.selectedAgentID = $0 }
+                ReadyToCleanSection(model: model)
             case .prs:
                 if let error = model.prError { ErrorBanner(text: error) }
                 PullRequestsSection(prs: model.prs)

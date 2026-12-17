@@ -1,6 +1,7 @@
 import Foundation
 import NotchCore
 import Observation
+import os
 
 /// What the confirmation card is asking about. Detached removal has two steps: the commit list,
 /// then the final confirm (with the typed name when any commit exists only there).
@@ -56,6 +57,7 @@ final class CleanerModel {
     @ObservationIgnored var prLookup: () -> PRLookup? = { nil }
     /// Keeps the panel open and able to take typing while a confirmation is up.
     @ObservationIgnored var onPin: (() -> Void)?
+    @ObservationIgnored var onWorktreeRemoved: ((String, DiskUsage?) -> Void)?
 
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var cacheTask: Task<Void, Never>?
@@ -66,6 +68,7 @@ final class CleanerModel {
     @ObservationIgnored private let runner = ProcessRunner(
         timeout: .seconds(900), qualityOfService: .utility)
     @ObservationIgnored private let fileSystem = LocalFileSystem()
+    nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "cleaner")
 
     init(home: String = FileManager.default.homeDirectoryForCurrentUser.path) {
         self.home = home
@@ -194,6 +197,38 @@ final class CleanerModel {
         }
     }
 
+    /// For a worktree asked about outside the Cleaner tab, which may not have scanned: the card
+    /// and the freed size both need its size.
+    func askRemoveMeasured(_ row: WorktreeRow) {
+        perform { cleaner in
+            async let ignored = cleaner.ignoredFiles(row.path)
+            self.usage[row.path] = await DiskUsageProbe.measure(row.path, runner: self.runner)
+            self.ask(.removeWorktree(row, ignored: try await ignored))
+        }
+    }
+
+    /// The row for a linked worktree of a repo in repos.conf; nil when none lists it.
+    func worktreeRow(at path: String) async -> WorktreeRow? {
+        let scanner = scanner
+        let repos: [RepoEntry]
+        do {
+            repos = try readRepos()
+        } catch {
+            Self.log.error("No repos.conf for \(path, privacy: .public): \(error, privacy: .public)")
+            return nil
+        }
+        for repo in repos {
+            do {
+                if let row = try await scanner.inspect(repo: repo, path: path) { return row }
+            } catch {
+                let reason = error.localizedDescription
+                Self.log.error(
+                    "Inspecting \(repo.path, privacy: .public): \(reason, privacy: .public)")
+            }
+        }
+        return nil
+    }
+
     /// Step one of a detached removal reads the commits before anything is shown.
     func askRemoveDetached(_ row: WorktreeRow) {
         perform { cleaner in
@@ -299,6 +334,7 @@ final class CleanerModel {
     }
 
     private func drop(_ row: WorktreeRow) {
+        onWorktreeRemoved?(row.path, usage[row.path] ?? nil)
         repos = repos.map { scan in
             guard scan.repo == row.repo, case let .scanned(rows) = scan.status else { return scan }
             return RepoScan(repo: scan.repo, status: .scanned(rows.filter { $0.id != row.id }))
@@ -307,10 +343,14 @@ final class CleanerModel {
         if selection == .worktree(row.path) { selection = nil }
     }
 
+    private func readRepos() throws -> [RepoEntry] {
+        let text = try String(contentsOf: ReposConf.defaultURL, encoding: .utf8)
+        return ReposConf.parse(text, home: home)
+    }
+
     private func loadRepos() -> [RepoEntry] {
         do {
-            let text = try String(contentsOf: ReposConf.defaultURL, encoding: .utf8)
-            return ReposConf.parse(text, home: home)
+            return try readRepos()
         } catch {
             actionError = "Could not read \(ReposConf.defaultURL.path): "
                 + error.localizedDescription

@@ -49,6 +49,7 @@ extension AppModel {
     /// detail view does not survive a collapse.
     func panelWillExpand() {
         selectedAgentID = nil
+        clearFreedWorktrees()
         if !approvals.isEmpty { panelTab = .inbox }
         if !panelTab.isShipped { panelTab = .agents }
     }
