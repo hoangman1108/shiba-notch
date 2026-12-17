@@ -461,7 +461,9 @@ final class AppModel {
             if case let .partial(pullRequests, _)? = error as? PRServiceError {
                 prs = pullRequests
             }
-            prError = "Could not load pull requests: \(error.localizedDescription)"
+            prError = "Could not load pull requests: \(error.localizedDescription)\n"
+                + "Check that `gh auth status` passes in Terminal. "
+                + "ShibaNotch tries again in \(config.prRefreshSeconds) s."
         }
     }
 
