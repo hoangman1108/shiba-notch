@@ -87,7 +87,7 @@ private func scanner(_ git: FakeGit, prs: FakePRs, fs: FakeFileSystem) -> Worktr
     @Test func streamsReposThenSizesThenFinishes() async {
         let git = makeGit()
         let runner = ScriptedRunner { args in
-            if args.first == "-c" { return "100\t\(args[3])/node_modules\n300\t\(args[3])\n" }
+            if args.first == "-k" { return "100\t\(args[4])/node_modules\n300\t\(args[4])\n" }
             return try git.respond(args)
         }
         let fs = FakeFileSystem(existing: [FakeGit.repoPath])

@@ -293,6 +293,7 @@ public struct WorktreeScanner: Sendable {
         guard !entry.isPrunable,
             let text = try? await git([
                 "--no-optional-locks", "-C", entry.path, "status", "--porcelain",
+                "--untracked-files=all", "--ignore-submodules=none",
             ])
         else { return nil }
         return text.split(whereSeparator: \.isNewline).count

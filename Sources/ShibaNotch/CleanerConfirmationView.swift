@@ -78,6 +78,7 @@ struct CleanerConfirmationCard: View {
             if model.isWorking { ProgressView().controlSize(.mini) }
             Button("Cancel") { model.cancel() }
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                .disabled(model.isWorking)
             Button(confirmLabel) { model.confirm(typedName: typedName) }
                 .buttonStyle(ActionButtonStyle(
                     fill: isPermanent ? Theme.actionDestructive : Theme.surfaceControl))
@@ -115,7 +116,8 @@ struct CleanerConfirmationCard: View {
         switch request {
         case .removeWorktree, .detachedFinal:
             "Runs git worktree remove. Permanent: the folder is deleted, not moved to the "
-                + "Trash. Git refuses if anything is uncommitted."
+                + "Trash. Git refuses tracked or untracked changes, but gitignored files "
+                + "such as .env go with it."
         case .detachedCommits:
             "Step 1 of 2. No branch points at this HEAD."
         case .dropNodeModules:

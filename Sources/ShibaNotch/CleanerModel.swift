@@ -116,7 +116,10 @@ final class CleanerModel {
         }
     }
 
+    /// A running action cannot be called back once git or the tool has started, so the card
+    /// stays until it finishes rather than pretending to stop it.
     func cancel() {
+        guard !isWorking else { return }
         confirmation = nil
     }
 

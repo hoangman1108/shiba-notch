@@ -186,7 +186,7 @@ public struct Cleaner: Sendable {
         try CommandPolicy.check(arguments)
         do {
             return try await runner.run(executable, arguments)
-        } catch let ProcessRunnerError.nonZeroExit(command, _, stderr) {
+        } catch let ProcessRunnerError.nonZeroExit(command, _, stderr, _) {
             throw CleanerError.refused(command: command, message: stderr)
         }
     }

@@ -7,14 +7,15 @@ public protocol CommandRunner: Sendable {
 
 public enum ProcessRunnerError: LocalizedError, Equatable {
     case launchFailed(command: String, reason: String)
-    case nonZeroExit(command: String, code: Int32, stderr: String)
+    /// `stdout` is kept for tools that print a usable result and still exit non-zero (du).
+    case nonZeroExit(command: String, code: Int32, stderr: String, stdout: Data = Data())
     case timedOut(command: String, seconds: Double)
 
     public var errorDescription: String? {
         switch self {
         case let .launchFailed(command, reason):
             return "Could not launch `\(command)`: \(reason)"
-        case let .nonZeroExit(command, code, stderr):
+        case let .nonZeroExit(command, code, stderr, _):
             let detail = stderr.isEmpty ? "no stderr output" : stderr
             return "`\(command)` exited with code \(code): \(detail)"
         case let .timedOut(command, seconds):
@@ -95,7 +96,8 @@ public struct ProcessRunner: CommandRunner {
             let message = String(decoding: run.stderr.withLock { $0 }, as: UTF8.self)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             return .failure(ProcessRunnerError.nonZeroExit(
-                command: command, code: code, stderr: message))
+                command: command, code: code, stderr: message,
+                stdout: run.stdout.withLock { $0 }))
         }
         return .success(run.stdout.withLock { $0 })
     }

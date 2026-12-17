@@ -123,6 +123,39 @@ import Testing
         #expect(DiskUsageProbe.parse("8\t/c\n", path: "/c/") == DiskUsage(kilobytes: 8))
     }
 
+    @Test func exitOneStillYieldsThePartialTotal() async {
+        let runner = ScriptedRunner { args in
+            #expect(args == ["-k", "-d", "1", "--", "/x"])
+            throw ProcessRunnerError.nonZeroExit(
+                command: "du", code: 1, stderr: "Permission denied", stdout: Data("9\t/x\n".utf8))
+        }
+        #expect(await DiskUsageProbe.measure("/x", runner: runner) == DiskUsage(kilobytes: 9))
+    }
+
+    @Test func otherFailuresAreUnknown() async {
+        let runner = ScriptedRunner { _ in
+            throw ProcessRunnerError.nonZeroExit(
+                command: "du", code: 2, stderr: "", stdout: Data("9\t/x\n".utf8))
+        }
+        #expect(await DiskUsageProbe.measure("/x", runner: runner) == nil)
+    }
+
+    @Test func realDuReportsATreeWithAnUnreadableFolder() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("du-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let locked = root.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 64 * 1024).write(to: root.appendingPathComponent("f"))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755], ofItemAtPath: locked.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let usage = await DiskUsageProbe.measure(root.path, runner: ProcessRunner())
+        #expect((usage?.kilobytes ?? 0) >= 64)
+    }
+
     @Test func noTotalLineMeansUnknown() {
         #expect(DiskUsageProbe.parse("du: /x: Permission denied\n", path: "/x") == nil)
         #expect(DiskUsageProbe.parse("12\t/x/sub\n", path: "/x") == nil)

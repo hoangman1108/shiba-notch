@@ -15,11 +15,16 @@ public struct DiskUsage: Sendable, Equatable {
 
 public enum DiskUsageProbe {
     /// One `du -k -d 1` pass yields both the total and the node_modules child, so a 7 G
-    /// worktree is walked once. du exits 1 after any unreadable file while still printing a
-    /// total; the shell wrapper keeps that partial total instead of losing stdout to the error.
+    /// worktree is walked once. du runs directly, not under a shell, so cancelling the scan
+    /// kills the walk itself.
     public static func measure(_ path: String, runner: any CommandRunner) async -> DiskUsage? {
-        let script = #"/usr/bin/du -k -d 1 -- "$1" 2>/dev/null; exit 0"#
-        guard let data = try? await runner.run("/bin/sh", ["-c", script, "sh", path]) else {
+        let data: Data
+        do {
+            data = try await runner.run("/usr/bin/du", ["-k", "-d", "1", "--", path])
+        } catch let ProcessRunnerError.nonZeroExit(_, 1, _, stdout) {
+            // du exits 1 after any unreadable file yet still prints the total it could read.
+            data = stdout
+        } catch {
             return nil
         }
         return parse(String(decoding: data, as: UTF8.self), path: path)
