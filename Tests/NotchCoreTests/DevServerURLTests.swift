@@ -11,24 +11,83 @@ import Testing
         Listener(port: port, pid: Int32(port), processName: name, cwd: cwd ?? root)
     }
 
-    @Test func promptURLWinsOverListeners() {
+    @Test func promptURLWinsWhenTheProjectListensOnIt() {
         let url = DevServerURL.choose(
             prompt: "fix the header on http://localhost:5173/settings please",
-            remembered: nil, listeners: [listener(3000)], projectRoot: root)
+            remembered: nil, listeners: [listener(3000), listener(5173)], projectRoot: root)
         #expect(url?.absoluteString == "http://localhost:5173/settings")
     }
 
     @Test func promptURLUsesTheLastOneAndLocalhost() {
         let url = DevServerURL.choose(
-            prompt: "was http://localhost:3000/ now see http://127.0.0.1:4321/a?b=1.",
-            remembered: nil, listeners: [], projectRoot: root)
-        #expect(url?.absoluteString == "http://localhost:4321/a?b=1")
+            prompt: "was http://localhost:3000/ now see http://127.0.0.1:4321/a?b=1#top.",
+            remembered: nil, listeners: [listener(3000), listener(4321)], projectRoot: root)
+        #expect(url?.absoluteString == "http://localhost:4321/a?b=1#top")
     }
 
-    @Test func promptWithoutPortOrNonLocalHostIsIgnored() {
-        #expect(DevServerURL.named(in: "open http://localhost/ and https://acme.dev:3000/") == nil)
-        #expect(DevServerURL.named(in: "see http://[::1]:8080") ==
-            URL(string: "http://localhost:8080/"))
+    @Test func promptURLOfAnotherProjectFallsThroughToTheRule() {
+        let url = DevServerURL.choose(
+            prompt: "compare with http://localhost:8000/",
+            remembered: nil,
+            listeners: [listener(3000), listener(8000, cwd: "/Users/dev/other")],
+            projectRoot: root)
+        #expect(url?.absoluteString == "http://localhost:3000/")
+    }
+
+    @Test func promptURLOnAPortAnEarlierTurnUsedIsKept() {
+        let url = DevServerURL.choose(
+            prompt: "is http://localhost:8000/login up yet?",
+            remembered: URL(string: "http://localhost:3000/"), usedPorts: [3000, 8000],
+            listeners: [listener(3000)], projectRoot: root)
+        #expect(url?.absoluteString == "http://localhost:8000/login")
+    }
+
+    @Test func promptURLOnAPortNobodyListensOnIsIgnored() {
+        #expect(DevServerURL.choose(
+            prompt: "open http://localhost:9999/", remembered: nil, listeners: [],
+            projectRoot: root) == nil)
+    }
+
+    @Test(arguments: [
+        ("see http://[::1]:8080", "http://localhost:8080/"),
+        ("(http://localhost:3000/a/b?q=1&r=2)", "http://localhost:3000/a/b?q=1&r=2"),
+        ("[docs](http://LOCALHOST:3000/docs).", "http://localhost:3000/docs"),
+        ("HTTPS://127.0.0.1:8443/x", "https://localhost:8443/x"),
+        ("first http://localhost:3000/ then http://localhost/", "http://localhost:3000/"),
+    ])
+    func loopbackURLsAreNormalized(text: String, expected: String) {
+        #expect(DevServerURL.named(in: text)?.absoluteString == expected)
+    }
+
+    @Test(arguments: [
+        "open http://localhost/ please",
+        "https://acme.dev:3000/",
+        "http://0.0.0.0:3000/",
+        "http://localhost:3000@example.com/",
+        "http://user:pw@localhost:3000/",
+        "http://localhost.example.com:3000/",
+        "http://localhost:0/",
+        "http://localhost:65536/",
+        "http://localhost:123456/",
+        "http://localhost:abc/",
+        "http://localhost:/",
+        "ftp://localhost:21/",
+        "localhost:3000",
+        "",
+    ])
+    func nonLoopbackOrMalformedURLsAreIgnored(text: String) {
+        #expect(DevServerURL.named(in: text) == nil)
+    }
+
+    @Test func loopbackCheckAcceptsOnlyLocalHosts() {
+        let local = ["http://localhost:3000/", "http://127.0.0.1:1/", "http://[::1]:8080/"]
+        for text in local {
+            #expect(DevServerURL.isLoopback(URL(string: text)!), "\(text)")
+        }
+        let remote = ["https://example.com/login", "http://localhost.example.com/", "about:blank"]
+        for text in remote {
+            #expect(!DevServerURL.isLoopback(URL(string: text)!), "\(text)")
+        }
     }
 
     @Test func rememberedURLKeptWhileItsPortListens() {

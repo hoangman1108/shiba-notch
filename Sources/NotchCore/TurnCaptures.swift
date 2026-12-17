@@ -9,6 +9,9 @@ public struct CapturedShot: Sendable, Equatable {
     /// False when the page was still loading or changing at the time cap.
     public let isComplete: Bool
     public let at: Date
+    /// A file-writing tool started after the hook that asked for this capture and before it
+    /// finished, so the page may already show that tool's change.
+    public let editedDuringCapture: Bool
 }
 
 public enum ShotState: Sendable, Equatable {
@@ -80,6 +83,8 @@ public struct TurnCaptures {
     private var folders: [String: URL] = [:]
     /// Survives a turn without a capture so a later turn compares the same page.
     private var lastURLs: [String: URL] = [:]
+    /// Every port a turn of the session captured, which a URL in a later prompt may name.
+    private var usedPorts: [String: Set<Int>] = [:]
 
     public init(temporaryDirectory: URL = FileManager.default.temporaryDirectory) {
         root = temporaryDirectory.appendingPathComponent("shiba-notch-captures")
@@ -92,6 +97,10 @@ public struct TurnCaptures {
 
     public func lastURL(for sessionId: String) -> URL? {
         lastURLs[sessionId]
+    }
+
+    public func usedPorts(for sessionId: String) -> Set<Int> {
+        usedPorts[sessionId] ?? []
     }
 
     public func openTurn(for sessionId: String) -> TurnCapture? {
@@ -107,6 +116,7 @@ public struct TurnCaptures {
         let turn = TurnCapture(
             id: UUID(), url: url, prompt: prompt, startedAt: at, before: before)
         lastURLs[sessionId] = url
+        if let port = url.port { usedPorts[sessionId, default: []].insert(port) }
         var list = turns[sessionId] ?? []
         list.append(turn)
         while list.count > Self.maxTurns {
@@ -136,7 +146,7 @@ public struct TurnCaptures {
     /// ignored and nothing is written.
     public mutating func record(
         _ result: Result<PageCapture, CaptureFailure>, slot: CaptureSlot,
-        sessionId: String, turn id: UUID, at: Date
+        sessionId: String, turn id: UUID, at: Date, editedDuringCapture: Bool = false
     ) throws {
         guard storedTurn(sessionId: sessionId, id: id) != nil else { return }
         let state: ShotState
@@ -147,7 +157,7 @@ public struct TurnCaptures {
             let file = try write(page.png, name: "\(id.uuidString)-\(slot).png", for: sessionId)
             state = .captured(CapturedShot(
                 file: file, finalURL: page.finalURL, statusCode: page.statusCode,
-                isComplete: page.isComplete, at: at))
+                isComplete: page.isComplete, at: at, editedDuringCapture: editedDuringCapture))
         }
         update(sessionId: sessionId, turn: id) { turn in
             switch slot {
@@ -155,6 +165,29 @@ public struct TurnCaptures {
             case .after: turn.after = state
             }
         }
+    }
+
+    /// Gives the turn the previous turn's After as its Before when that After finished at or
+    /// after `capturedSince` (the prompt), for the same URL. The file is copied, so pruning one
+    /// turn never deletes the other's image. Returns false and leaves the turn alone otherwise.
+    public mutating func reusePreviousAfter(
+        sessionId: String, turn id: UUID, capturedSince: Date
+    ) throws -> Bool {
+        guard let list = turns[sessionId],
+              let index = list.firstIndex(where: { $0.id == id }), index > 0,
+              let previous = list[index - 1].after?.shot, previous.at >= capturedSince,
+              list[index - 1].url == list[index].url
+        else { return false }
+        let name = "\(id.uuidString)-before.png"
+        let file = try folder(for: sessionId).appendingPathComponent(name)
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.copyItem(at: previous.file, to: file)
+        let shot = CapturedShot(
+            file: file, finalURL: previous.finalURL, statusCode: previous.statusCode,
+            isComplete: previous.isComplete, at: previous.at,
+            editedDuringCapture: previous.editedDuringCapture)
+        update(sessionId: sessionId, turn: id) { $0.before = .captured(shot) }
+        return true
     }
 
     public mutating func recordDiff(
@@ -176,6 +209,7 @@ public struct TurnCaptures {
     public mutating func sessionEnded(_ sessionId: String) {
         turns[sessionId] = nil
         lastURLs[sessionId] = nil
+        usedPorts[sessionId] = nil
         if let folder = folders.removeValue(forKey: sessionId) {
             try? FileManager.default.removeItem(at: folder)
         }
@@ -184,6 +218,7 @@ public struct TurnCaptures {
     /// For sessions dropped without a SessionEnd.
     public mutating func retain(sessionIds: Set<String>) {
         let known = Set(turns.keys).union(folders.keys).union(lastURLs.keys)
+            .union(usedPorts.keys)
         for id in known.subtracting(sessionIds) {
             sessionEnded(id)
         }

@@ -37,6 +37,7 @@ final class AppModel {
     /// One mode for every session, kept while the app runs, as the last one picked.
     var beforeAfterMode: BeforeAfterMode = .split
     @ObservationIgnored var beforeCaptures: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored let captureQueue = CaptureQueue()
     @ObservationIgnored let snapshotter = WebSnapshotter()
     @ObservationIgnored let pixelDiff = PixelDiff()
     var endedWorktrees: [EndedWorktree] = []
@@ -273,6 +274,7 @@ final class AppModel {
         if event.hookEventName == "SessionEnd" { replyDrafts[event.sessionId] = nil }
         Task { await refreshTitle(for: event) }
         await trackTurnDiff(for: event)
+        await holdForBefore(of: event, arrivedAt: now)
     }
 
     private static let titleRefreshEvents: Set = ["SessionStart", "UserPromptSubmit", "Stop"]
