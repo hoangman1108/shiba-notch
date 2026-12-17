@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import NotchCore
 
@@ -274,5 +275,64 @@ import Testing
         let output = Data(
             "filter.foo\0filter.a.b.clean\0filter.lfs.required\0filter.lfs.clean\0".utf8)
         #expect(GitCommand.filterNames(output) == ["a.b", "lfs"])
+    }
+}
+
+/// The profile allows one git binary. `/usr/bin/git` runs whichever one the developer
+/// directory names, so a cached profile must follow that choice.
+@Suite struct GitSandboxToolchainTests {
+    private final class Toolchains: Sendable {
+        let current: Mutex<GitCommand.Toolchain>
+        init(_ initial: GitCommand.Toolchain) { current = Mutex(initial) }
+        func read(_: String) -> GitCommand.Toolchain { current.withLock { $0 } }
+    }
+
+    private static let xcode = GitCommand.Toolchain(
+        developerDirectory: nil, gitBinary: "/usr/bin/git")
+    private static let tools = GitCommand.Toolchain(
+        developerDirectory: "/Library/Developer/CommandLineTools", gitBinary: "/usr/bin/git")
+
+    private func lookups(_ runner: ScriptedRunner) -> Int {
+        runner.lookups.withLock { $0 }
+    }
+
+    @Test func profileIsBuiltOncePerToolchain() async throws {
+        let runner = ScriptedRunner { _ in "" }
+        let toolchains = Toolchains(Self.xcode)
+        let git = GitCommand(
+            runner: runner, gitPath: "/usr/bin/git", toolchain: toolchains.read)
+        _ = try await git.run(in: "/r", ["rev-parse", "HEAD"])
+        _ = try await git.run(in: "/r", ["rev-parse", "HEAD"])
+        #expect(lookups(runner) == 1)
+
+        toolchains.current.withLock { $0 = Self.tools }
+        _ = try await git.run(in: "/r", ["rev-parse", "HEAD"])
+        _ = try await git.run(in: "/r", ["rev-parse", "HEAD"])
+        #expect(lookups(runner) == 2)
+    }
+
+    @Test func toolchainReadsTheDeveloperDirectoryOverride() {
+        let toolchain = GitCommand.Toolchain.current(
+            gitPath: "/usr/bin/git", environment: ["DEVELOPER_DIR": "/opt/dev"])
+        #expect(toolchain.developerDirectory == "/opt/dev")
+        #expect(toolchain.gitBinary == "/usr/bin/git")
+    }
+
+    /// Real git: a profile built for one developer directory denies the other's git, which
+    /// is what a stale cache did after `xcode-select -s`.
+    @Test(.enabled(if: FileManager.default.fileExists(
+        atPath: "/Library/Developer/CommandLineTools/usr/bin/git")
+        && FileManager.default.fileExists(atPath: "/Applications/Xcode.app/Contents/Developer")))
+    func profileForOneDeveloperDirectoryDeniesTheOther() async throws {
+        let git = GitCommand(runner: ProcessRunner(), gitPath: "/usr/bin/git")
+        let directory = FileManager.default.temporaryDirectory.path
+        _ = try await git.run(
+            in: directory, ["--version"],
+            environment: ["DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"])
+        await #expect(throws: ProcessRunnerError.self) {
+            _ = try await git.run(
+                in: directory, ["--version"],
+                environment: ["DEVELOPER_DIR": "/Library/Developer/CommandLineTools"])
+        }
     }
 }

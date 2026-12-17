@@ -29,13 +29,38 @@ struct GitCommand: Sendable {
         ("log.showSignature", "false"),
     ]
 
+    /// What decides which git binary `gitPath` starts. `/usr/bin/git` is a shim that runs the
+    /// git of `DEVELOPER_DIR`, else of the directory `xcode-select -s` linked; a Homebrew
+    /// upgrade moves the real path of its git.
+    struct Toolchain: Equatable, Sendable {
+        let developerDirectory: String?
+        let gitBinary: String
+
+        static let selectLink = "/var/db/xcode_select_link"
+
+        static func current(
+            gitPath: String,
+            environment: [String: String] = ProcessInfo.processInfo.environment
+        ) -> Toolchain {
+            let selected = try? FileManager.default.destinationOfSymbolicLink(atPath: selectLink)
+            return Toolchain(
+                developerDirectory: environment["DEVELOPER_DIR"] ?? selected,
+                gitBinary: GitCommand.resolved(gitPath))
+        }
+    }
+
     let runner: any CommandRunner
     let gitPath: String
+    private let toolchain: @Sendable (String) -> Toolchain
     private let profile = ProfileCache()
 
-    init(runner: any CommandRunner, gitPath: String) {
+    init(
+        runner: any CommandRunner, gitPath: String,
+        toolchain: @escaping @Sendable (String) -> Toolchain = { Toolchain.current(gitPath: $0) }
+    ) {
         self.runner = runner
         self.gitPath = gitPath
+        self.toolchain = toolchain
     }
 
     /// Overrides that turn every filter driver a checkout's config names into a no-op.
@@ -122,16 +147,24 @@ struct GitCommand: Sendable {
         return names
     }
 
+    /// Rebuilt when the toolchain changes or the git it allowed is gone (Xcode deleted, so
+    /// xcrun falls back to the Command Line Tools): a stale profile would deny the git the
+    /// shim now starts.
     private func sandboxProfile() async throws -> String {
-        if let cached = profile.value.withLock({ $0 }) { return cached }
-        let built = try await buildProfile()
+        let current = toolchain(gitPath)
+        if let cached = profile.value.withLock({ $0 }), cached.toolchain == current,
+            FileManager.default.fileExists(atPath: cached.realGit)
+        {
+            return cached.text
+        }
+        let built = try await buildProfile(for: current)
         profile.value.withLock { $0 = built }
-        return built
+        return built.text
     }
 
     /// `--exec-path` is answered before git looks for a repository, so this one call runs
     /// outside the sandbox and reads no repo config.
-    private func buildProfile() async throws -> String {
+    private func buildProfile(for toolchain: Toolchain) async throws -> Profile {
         let output = try await runner.run(gitPath, ["--exec-path"])
         let execPath = String(decoding: output, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -140,7 +173,19 @@ struct GitCommand: Sendable {
                 command: "\(gitPath) --exec-path",
                 reason: "printed \(execPath.debugDescription), not an absolute path")
         }
-        return Self.profile(gitPath: gitPath, execPath: execPath)
+        return Profile(
+            toolchain: toolchain, realGit: Self.realGit(execPath: execPath),
+            text: Self.profile(gitPath: gitPath, execPath: execPath))
+    }
+
+    private struct Profile: Sendable {
+        let toolchain: Toolchain
+        let realGit: String
+        let text: String
+    }
+
+    private static func realGit(execPath: String) -> String {
+        resolved(resolved(execPath) + "/../../bin/git")
     }
 
     /// The git binary may be a shim (`/usr/bin/git` runs Xcode's git through `xcrun`) or a
@@ -148,8 +193,7 @@ struct GitCommand: Sendable {
     /// started: no shell, so no filter, hook, fsmonitor, pager, editor or credential helper.
     static func profile(gitPath: String, execPath: String) -> String {
         let execDirectory = resolved(execPath)
-        let realGit = resolved(execDirectory + "/../../bin/git")
-        var literals = [gitPath, resolved(gitPath), realGit]
+        var literals = [gitPath, resolved(gitPath), realGit(execPath: execPath)]
         if gitPath == "/usr/bin/git" { literals.append("/usr/bin/xcrun") }
         var unique: [String] = []
         for path in literals where !unique.contains(path) { unique.append(path) }
@@ -160,7 +204,7 @@ struct GitCommand: Sendable {
 
     /// realpath, not `resolvingSymlinksInPath`: Foundation maps /private/var back to /var, and
     /// the sandbox matches the real path.
-    private static func resolved(_ path: String) -> String {
+    static func resolved(_ path: String) -> String {
         guard let real = realpath(path, nil) else { return path }
         defer { free(real) }
         return String(cString: real)
@@ -172,8 +216,9 @@ struct GitCommand: Sendable {
         return "\"\(escaped)\""
     }
 
-    /// One `--exec-path` lookup per owner (tracker, scanner, Cleaner, resolver), not per call.
+    /// One `--exec-path` lookup per owner (tracker, scanner, Cleaner, resolver) and toolchain,
+    /// not per call.
     private final class ProfileCache: Sendable {
-        let value = Mutex<String?>(nil)
+        let value = Mutex<Profile?>(nil)
     }
 }
