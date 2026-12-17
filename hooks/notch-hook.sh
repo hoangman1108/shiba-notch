@@ -18,19 +18,47 @@ post() {
     --data-binary @- "$@"
 }
 
+# Hook stdin only carries the CLI session id; these env vars tell the app where the session runs.
+# jq first, python3 second; without either (or on a non-object payload) the raw payload is sent.
+add_focus() {
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$1" | jq -c \
+      --arg host_session_id "${CLAUDE_CODE_HOST_SESSION_ID:-}" \
+      --arg entrypoint "${CLAUDE_CODE_ENTRYPOINT:-}" \
+      --arg term_program "${TERM_PROGRAM:-}" \
+      --arg tmux_pane "${TMUX_PANE:-}" \
+      '. + {focus: ($ARGS.named | with_entries(select(.value != "")))}'
+  elif command -v python3 >/dev/null 2>&1; then
+    printf '%s' "$1" | python3 -I -c '
+import json, os, sys
+payload = json.load(sys.stdin)
+names = {"host_session_id": "CLAUDE_CODE_HOST_SESSION_ID", "entrypoint": "CLAUDE_CODE_ENTRYPOINT",
+         "term_program": "TERM_PROGRAM", "tmux_pane": "TMUX_PANE"}
+payload["focus"] = {key: os.environ[var] for key, var in names.items() if os.environ.get(var)}
+json.dump(payload, sys.stdout, separators=(",", ":"))
+'
+  else
+    return 1
+  fi
+}
+
+payload=$(cat)
+body=$(add_focus "$payload" 2>/dev/null) || body="$payload"
+
 case "$1" in
 event)
   # Status updates are best effort: a missing app must never slow down or fail the session.
-  post --max-time 1 --output /dev/null http://localhost/event >/dev/null 2>&1 || true
+  printf '%s' "$body" | post --max-time 1 --output /dev/null http://localhost/event \
+    >/dev/null 2>&1 || true
   ;;
 approval)
   # Any failure prints {} so Claude Code falls back to its own terminal prompt.
-  response=$(post --max-time 120 --write-out '\n%{http_code}' \
+  response=$(printf '%s' "$body" | post --max-time 120 --write-out '\n%{http_code}' \
     http://localhost/approval 2>/dev/null) || response=""
   status="${response##*$'\n'}"
-  body="${response%$'\n'*}"
-  if [[ "$response" == *$'\n'* && "$status" == "200" && -n "$body" ]]; then
-    printf '%s\n' "$body"
+  reply="${response%$'\n'*}"
+  if [[ "$response" == *$'\n'* && "$status" == "200" && -n "$reply" ]]; then
+    printf '%s\n' "$reply"
   else
     printf '{}\n'
   fi

@@ -75,7 +75,9 @@ struct ExpandedNotchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 banners
-                SessionsSection(sessions: model.sessions, links: model.sessionLinks)
+                SessionsSection(sessions: model.sessions, links: model.sessionLinks) {
+                    model.focus(sessionID: $0)
+                }
                 PullRequestsSection(prs: model.prs)
             }
             .padding(.horizontal, Self.horizontalInset)

@@ -30,6 +30,9 @@ public enum SessionReducer {
         if let message = displayMessage(for: event) {
             session.lastMessage = message
         }
+        if let focus = event.focus {
+            session.focus = session.focus.merged(with: focus)
+        }
         sessions[event.sessionId] = session
     }
 

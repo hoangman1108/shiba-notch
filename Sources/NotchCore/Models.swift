@@ -14,17 +14,69 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     public var phase: AgentPhase
     public var lastEventAt: Date
     public var lastMessage: String?
+    public var focus: FocusTarget
 
     public var projectName: String {
         URL(fileURLWithPath: cwd).lastPathComponent
     }
 
-    public init(id: String, cwd: String, phase: AgentPhase, lastEventAt: Date, lastMessage: String? = nil) {
+    public init(
+        id: String,
+        cwd: String,
+        phase: AgentPhase,
+        lastEventAt: Date,
+        lastMessage: String? = nil,
+        focus: FocusTarget = FocusTarget()
+    ) {
         self.id = id
         self.cwd = cwd
         self.phase = phase
         self.lastEventAt = lastEventAt
         self.lastMessage = lastMessage
+        self.focus = focus
+    }
+}
+
+/// Where a session runs, read by the hook script from the hook process's environment.
+public struct FocusTarget: Codable, Sendable, Equatable {
+    public var hostSessionId: String?
+    public var entrypoint: String?
+    public var termProgram: String?
+    public var tmuxPane: String?
+
+    enum CodingKeys: String, CodingKey {
+        case hostSessionId = "host_session_id"
+        case entrypoint
+        case termProgram = "term_program"
+        case tmuxPane = "tmux_pane"
+    }
+
+    public init(
+        hostSessionId: String? = nil,
+        entrypoint: String? = nil,
+        termProgram: String? = nil,
+        tmuxPane: String? = nil
+    ) {
+        self.hostSessionId = hostSessionId
+        self.entrypoint = entrypoint
+        self.termProgram = termProgram
+        self.tmuxPane = tmuxPane
+    }
+
+    /// Fields that `newer` leaves empty keep their old value, so an event from a hook that
+    /// lacks an env var does not erase what an earlier event reported.
+    public func merged(with newer: FocusTarget) -> FocusTarget {
+        FocusTarget(
+            hostSessionId: Self.nonEmpty(newer.hostSessionId) ?? hostSessionId,
+            entrypoint: Self.nonEmpty(newer.entrypoint) ?? entrypoint,
+            termProgram: Self.nonEmpty(newer.termProgram) ?? termProgram,
+            tmuxPane: Self.nonEmpty(newer.tmuxPane) ?? tmuxPane
+        )
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value, !value.isEmpty else { return nil }
+        return value
     }
 }
 

@@ -4,6 +4,7 @@ import SwiftUI
 struct SessionsSection: View {
     let sessions: [AgentSession]
     var links: [String: SessionLink] = [:]
+    let onOpen: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let rowTransition = AnyTransition.asymmetric(
@@ -23,6 +24,7 @@ struct SessionsSection: View {
             }
             ForEach(sessions) { session in
                 SessionRow(session: session, link: links[session.id])
+                    .opensSession { onOpen(session.id) }
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }

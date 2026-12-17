@@ -161,6 +161,7 @@ final class NotchPanelController {
         panel.contentView = hostingView
         model.onNewApproval = { [weak self] in self?.approvalArrived() }
         model.onApprovalsCleared = { [weak self] in self?.approvalsCleared() }
+        model.onFocused = { [weak self] in self?.collapse() }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
