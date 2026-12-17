@@ -9,6 +9,12 @@ struct TurnChanges: Equatable {
     let finishedAt: Date
 }
 
+private struct FinishedTurn {
+    let id = UUID()
+    let prompt: String?
+    let at: Date
+}
+
 /// What the agent detail's Changes section has to show for one session.
 enum TurnChangesState: Equatable {
     case none
@@ -29,8 +35,10 @@ extension AppModel {
             if let prompt = event.prompt { turnPrompts[event.sessionId] = prompt }
             await turnDiffs.promptSubmitted(sessionId: event.sessionId, cwd: event.cwd)
         case "Stop":
-            readingTurnDiffs.insert(event.sessionId)
-            Task { await finishTurnDiff(sessionId: event.sessionId, at: Date()) }
+            // Read now: the next prompt can land while git still runs.
+            let turn = FinishedTurn(prompt: turnPrompts[event.sessionId], at: Date())
+            readingTurnDiffs[event.sessionId] = turn.id
+            Task { await finishTurnDiff(sessionId: event.sessionId, turn: turn) }
         case "SessionEnd":
             forgetTurnChanges(event.sessionId)
             await turnDiffs.sessionEnded(sessionId: event.sessionId)
@@ -48,7 +56,7 @@ extension AppModel {
 
     func turnChangesState(for sessionId: String) -> TurnChangesState {
         let latest = turnChanges[sessionId]
-        if readingTurnDiffs.contains(sessionId) { return .reading(previous: latest) }
+        if readingTurnDiffs[sessionId] != nil { return .reading(previous: latest) }
         if let error = turnDiffErrors[sessionId] { return .failed(error) }
         return latest.map(TurnChangesState.ready) ?? .none
     }
@@ -74,27 +82,30 @@ extension AppModel {
         turnChanges[sessionId] = nil
         turnPrompts[sessionId] = nil
         turnDiffErrors[sessionId] = nil
-        readingTurnDiffs.remove(sessionId)
+        readingTurnDiffs[sessionId] = nil
     }
 
-    private func finishTurnDiff(sessionId: String, at finishedAt: Date) async {
-        defer { readingTurnDiffs.remove(sessionId) }
+    /// Only the latest Stop's task writes the view state; an overlapped one would show
+    /// `.none` or an older diff while the newer one still runs.
+    private func finishTurnDiff(sessionId: String, turn: FinishedTurn) async {
+        var isLatest: Bool { readingTurnDiffs[sessionId] == turn.id }
+        defer { if isLatest { readingTurnDiffs[sessionId] = nil } }
         do {
             let diff = try await turnDiffs.stopped(sessionId: sessionId)
             // The tracker drops the previous diff on Stop and keeps none after a SessionEnd
             // mid-diff, so the view mirrors what it stored: a stored diff can show patches.
             let stored = await turnDiffs.latestDiff(for: sessionId)
             if let diff { completions.attach(diff.summary, sessionId: sessionId) }
-            guard isLive(sessionId) else { return }
+            guard isLatest, isLive(sessionId) else { return }
             turnDiffErrors[sessionId] = nil
             if stored != turnChanges[sessionId]?.diff {
                 turnChanges[sessionId] = stored.map {
-                    TurnChanges(diff: $0, prompt: turnPrompts[sessionId], finishedAt: finishedAt)
+                    TurnChanges(diff: $0, prompt: turn.prompt, finishedAt: turn.at)
                 }
             }
         } catch {
             let reason = error.localizedDescription
-            if isLive(sessionId) {
+            if isLatest, isLive(sessionId) {
                 turnChanges[sessionId] = nil
                 turnDiffErrors[sessionId] = reason
             }

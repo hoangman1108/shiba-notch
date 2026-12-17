@@ -30,7 +30,7 @@ final class AppModel {
     var prLookups: [String: PRLinkState] = [:]
     var turnChanges: [String: TurnChanges] = [:]
     var turnDiffErrors: [String: String] = [:]
-    var readingTurnDiffs: Set<String> = []
+    var readingTurnDiffs: [String: UUID] = [:]
     @ObservationIgnored var turnPrompts: [String: String] = [:]
     var endedWorktrees: [EndedWorktree] = []
     var cleanableWorktrees: [String: CleanableWorktree] = [:]

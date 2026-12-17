@@ -84,7 +84,7 @@ struct FilePatchView: View {
     /// The tracker deletes a diff's objects once a newer turn stops, so a failure then is
     /// expected and names the cause rather than git's error.
     private func failureMessage(_ error: any Error) -> String {
-        let replaced = model.readingTurnDiffs.contains(sessionId)
+        let replaced = model.readingTurnDiffs[sessionId] != nil
             || model.turnChanges[sessionId]?.diff != diff
         if replaced { return "A newer turn replaced this diff." }
         return "Could not read the diff: \(error.localizedDescription)"

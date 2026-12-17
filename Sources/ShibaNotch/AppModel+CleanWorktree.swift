@@ -44,8 +44,14 @@ extension AppModel {
             !freedWorktrees.keys.contains($0.id)
                 && !FileManager.default.fileExists(atPath: $0.git.worktreeRoot)
         }
+        let listed = Set(endedWorktrees.map(\.id))
+        cleanableWorktrees = cleanableWorktrees.filter { listed.contains($0.key) }
         for ended in endedWorktrees where !freedWorktrees.keys.contains(ended.id) {
             let cleanable = await cleanable(ended)
+            // A removal or a newer SessionEnd may have landed during the await.
+            guard !freedWorktrees.keys.contains(ended.id),
+                endedWorktrees.contains(ended)
+            else { continue }
             if cleanableWorktrees[ended.id] != cleanable {
                 cleanableWorktrees[ended.id] = cleanable
             }
@@ -65,6 +71,7 @@ extension AppModel {
     /// The "freed" rows last until the panel next opens.
     func clearFreedWorktrees() {
         endedWorktrees.removeAll { freedWorktrees.keys.contains($0.id) }
+        for id in freedWorktrees.keys { cleanableWorktrees[id] = nil }
         freedWorktrees = [:]
     }
 
