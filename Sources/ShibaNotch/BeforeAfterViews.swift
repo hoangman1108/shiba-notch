@@ -37,7 +37,9 @@ struct BeforeAfterSection: View {
                 CapsSectionHeader(title: "Before / After", count: nil)
                 Spacer(minLength: 8)
                 if turns.count > 1 || turn.hasPair {
-                    TurnPager(index: index, count: turns.count) { selectedTurn = turns[$0].id }
+                    TurnPager(index: index, count: turns.count) {
+                        selectedTurn = $0 == 0 ? nil : turns[$0].id
+                    }
                 }
             }
             if turn.hasPair {

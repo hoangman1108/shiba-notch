@@ -23,7 +23,7 @@ import Testing
         let started = store.begin(sessionId: session, url: url, prompt: "p", at: at)
         let id = try #require(started)
         try store.record(page(), slot: .before, sessionId: session, turn: id, at: at)
-        _ = store.finish(sessionId: session)
+        _ = store.finish(sessionId: session, at: at)
         try store.record(page(), slot: .after, sessionId: session, turn: id, at: at)
         return id
     }
@@ -54,7 +54,15 @@ import Testing
 
     @Test func stopWithoutPromptFinishesNothing() {
         var store = TurnCaptures(temporaryDirectory: temp)
-        #expect(store.finish(sessionId: "s1") == nil)
+        #expect(store.finish(sessionId: "s1", at: at) == nil)
+    }
+
+    @Test func bannerPairBelongsOnlyToItsOwnStop() throws {
+        var store = TurnCaptures(temporaryDirectory: temp)
+        _ = try fullTurn(&store)
+        #expect(store.pair(for: "s1", stoppedAt: at) != nil)
+        // The server stopped: the next turn captured nothing, so its banner shows no pair.
+        #expect(store.pair(for: "s1", stoppedAt: at.addingTimeInterval(60)) == nil)
     }
 
     @Test func failuresAreKeptAsMessages() throws {
@@ -74,7 +82,7 @@ import Testing
             sessionId: "s1", url: url, prompt: nil, at: at,
             before: .failed("No server at the prompt"))
         #expect(id != nil)
-        #expect(store.finish(sessionId: "s1")?.after == .capturing)
+        #expect(store.finish(sessionId: "s1", at: at)?.after == .capturing)
     }
 
     @Test func diffIsSavedNextToTheShots() throws {

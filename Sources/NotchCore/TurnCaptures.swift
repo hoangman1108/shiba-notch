@@ -50,6 +50,8 @@ public struct TurnCapture: Sendable, Equatable, Identifiable {
     public let url: URL
     public let prompt: String?
     public let startedAt: Date
+    /// The Stop that closed the turn, as the completion banner records it.
+    public internal(set) var stoppedAt: Date?
     public internal(set) var before: ShotState
     /// nil while the turn runs.
     public internal(set) var after: ShotState?
@@ -114,10 +116,19 @@ public struct TurnCaptures {
         return turn.id
     }
 
+    /// The pair captured for the turn that stopped at `stoppedAt`. nil when that turn has no
+    /// pair, even if an earlier turn does: a banner must not show another turn's page.
+    public func pair(for sessionId: String, stoppedAt: Date) -> TurnCapture? {
+        turns[sessionId]?.last { $0.stoppedAt == stoppedAt && $0.hasPair }
+    }
+
     /// Marks the open turn's After as capturing and returns it; nil when no turn is open.
-    public mutating func finish(sessionId: String) -> TurnCapture? {
+    public mutating func finish(sessionId: String, at: Date) -> TurnCapture? {
         guard let turn = openTurn(for: sessionId) else { return nil }
-        update(sessionId: sessionId, turn: turn.id) { $0.after = .capturing }
+        update(sessionId: sessionId, turn: turn.id) {
+            $0.after = .capturing
+            $0.stoppedAt = at
+        }
         return storedTurn(sessionId: sessionId, id: turn.id)
     }
 

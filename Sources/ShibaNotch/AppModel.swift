@@ -269,7 +269,7 @@ final class AppModel {
         noteCompletion(for: event, before: before, now: now)
         noteOutbox(for: event)
         Task { await refreshGitContext(for: event) }
-        trackCaptures(for: event)
+        trackCaptures(for: event, now: now)
         if event.hookEventName == "SessionEnd" { replyDrafts[event.sessionId] = nil }
         await trackTurnDiff(for: event)
     }

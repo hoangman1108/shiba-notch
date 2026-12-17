@@ -56,6 +56,14 @@ import Testing
         #expect(url?.absoluteString == "http://localhost:5173/")
     }
 
+    @Test func aSharedPortStillCountsForTheProject() {
+        let url = DevServerURL.choose(
+            prompt: nil, remembered: nil,
+            listeners: [listener(5000, "ControlCenter", cwd: "/"), listener(5000)],
+            projectRoot: root)
+        #expect(url?.port == 5000)
+    }
+
     @Test func noServerMeansNoURL() {
         #expect(DevServerURL.choose(
             prompt: "hi", remembered: nil, listeners: [listener(51_000, "claude")],

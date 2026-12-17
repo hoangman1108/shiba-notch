@@ -14,6 +14,8 @@ final class WebSnapshotter {
     private static let requestTimeout: TimeInterval = 4
     private static let pageCap: Duration = .seconds(5)
     private static let quietPeriod = 500
+    /// After the page cap, for a snapshot of a page whose script never yields.
+    private static let snapshotGrace: Duration = .seconds(2)
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "capture")
 
     private var window: NSWindow?
@@ -48,9 +50,15 @@ final class WebSnapshotter {
         let load = try await loader.load(
             URLRequest(url: url, timeoutInterval: Self.requestTimeout), cap: Self.pageCap)
         let settled = await waitForQuiet(webView, deadline: started + Self.pageCap)
-        let png = try await Self.snapshot(webView)
+        let snapshot = await Self.answer(by: started + Self.pageCap + Self.snapshotGrace) { done in
+            webView.takeSnapshot(with: WKSnapshotConfiguration()) { image, error in
+                done(Self.png(from: image, error: error))
+            }
+        }
+        guard let snapshot else { throw .failed("The page stopped responding") }
+        let png = try snapshot.get()
         Self.log.info(
-            "Captured \(url.absoluteString, privacy: .public) in \(started.duration(to: .now))")
+            "Captured port \(url.port ?? 0) in \(started.duration(to: .now))")
         return WebCapture(
             png: png, finalURL: load.finalURL ?? url, statusCode: load.statusCode,
             isComplete: load.didFinish && settled)
@@ -86,25 +94,45 @@ final class WebSnapshotter {
         -> Bool
     {
         while ContinuousClock.now < deadline {
-            let quiet = try? await webView.evaluateJavaScript("window.__shibaQuietFor()") as? Int
-            if let quiet, quiet >= Self.quietPeriod { return true }
+            let answer = await Self.answer(by: deadline) { done in
+                webView.evaluateJavaScript("window.__shibaQuietFor()") { value, _ in
+                    done(value as? Int)
+                }
+            }
+            if let quiet = answer ?? nil, quiet >= Self.quietPeriod { return true }
             try? await Task.sleep(for: .milliseconds(100))
         }
         return false
     }
 
-    private static func snapshot(_ webView: WKWebView) async throws(WebCaptureError) -> Data {
-        let image: NSImage
-        do {
-            image = try await webView.takeSnapshot(configuration: WKSnapshotConfiguration())
-        } catch {
-            throw .failed(error.localizedDescription)
+    private static func png(from image: NSImage?, error: (any Error)?)
+        -> Result<Data, WebCaptureError>
+    {
+        guard let image else {
+            return .failure(.failed(error?.localizedDescription ?? "The page snapshot failed"))
         }
         guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
               let png = NSBitmapImageRep(cgImage: cgImage)
                   .representation(using: .png, properties: [:])
-        else { throw .failed("The page snapshot could not be encoded as PNG") }
-        return png
+        else { return .failure(.failed("The page snapshot could not be encoded as PNG")) }
+        return .success(png)
+    }
+
+    /// The callback's value, or nil at `deadline`. A script stuck in a loop never answers.
+    /// WebKit's completion-handler calls are used, not the async ones: an abandoned async call
+    /// would keep the web view, and its WebContent process spinning at 100% CPU, alive.
+    private static func answer<T: Sendable>(
+        by deadline: ContinuousClock.Instant,
+        _ start: (@escaping @MainActor (T) -> Void) -> Void
+    ) async -> T? {
+        await withCheckedContinuation { continuation in
+            let gate = ResumeOnce(continuation)
+            start { gate.resume($0) }
+            Task {
+                try? await Task.sleep(until: deadline)
+                gate.resume(nil)
+            }
+        }
     }
 
     private static let activityScript = """
@@ -144,6 +172,20 @@ final class WebSnapshotter {
       };
     })();
     """
+}
+
+@MainActor
+private final class ResumeOnce<T: Sendable> {
+    private var continuation: CheckedContinuation<T?, Never>?
+
+    init(_ continuation: CheckedContinuation<T?, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(_ value: T?) {
+        continuation?.resume(returning: value)
+        continuation = nil
+    }
 }
 
 /// A capture: the PNG plus what the header names, the URL after redirects and the status.

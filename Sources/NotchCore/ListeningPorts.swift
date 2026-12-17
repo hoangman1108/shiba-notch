@@ -1,27 +1,21 @@
 import Darwin
 import Foundation
 
-/// Where `DevServerURL` gets its listeners; tests pass a fixed list.
-public protocol ListenerSource: Sendable {
-    func listeners() -> [Listener]
-}
-
 /// Every TCP socket in LISTEN state on this Mac that the user's processes own, read through
 /// libproc: about 8 ms for 1,300 processes, against 140 ms or more for `lsof`. Processes of
 /// other users refuse `PROC_PIDLISTFDS` and are skipped, which leaves only system services out.
-public struct ListeningPorts: ListenerSource {
+public struct ListeningPorts: Sendable {
     public init() {}
 
     public func listeners() -> [Listener] {
         var found: [Listener] = []
-        var seen = Set<Int>()
         for pid in Self.allPids() {
-            let ports = Self.listeningPorts(of: pid).filter { !seen.contains($0) }
+            // One process often listens on both families of a port; two processes may share one.
+            let ports = Set(Self.listeningPorts(of: pid))
             guard !ports.isEmpty else { continue }
             let name = Self.name(of: pid)
             let cwd = Self.cwd(of: pid)
-            for port in ports {
-                seen.insert(port)
+            for port in ports.sorted() {
                 found.append(Listener(port: port, pid: pid, processName: name, cwd: cwd))
             }
         }

@@ -8,7 +8,7 @@ extension AppModel {
 
     /// Captures run in tasks: one takes 0.4 to 5 s and the hook server answers a hook only
     /// after `handle` returns, which would hold Claude's turn.
-    func trackCaptures(for event: HookEvent) {
+    func trackCaptures(for event: HookEvent, now: Date) {
         let sessionId = event.sessionId
         switch event.hookEventName {
         case "UserPromptSubmit":
@@ -26,7 +26,7 @@ extension AppModel {
             let root = projectRoot(for: event.cwd)
             Task {
                 await pending?.value
-                await captureAfter(sessionId: sessionId, root: root)
+                await captureAfter(sessionId: sessionId, root: root, stoppedAt: now)
             }
         case "SessionEnd":
             forgetCaptures(sessionIds: [sessionId])
@@ -46,10 +46,13 @@ extension AppModel {
         turnCaptures.turns(for: sessionId)
     }
 
-    /// The latest finished turn's pair, for the Finished banner's thumbnails.
-    func latestPair(for sessionId: String) -> TurnCapture? {
-        guard let last = turnCaptures.turns(for: sessionId).last, last.hasPair else { return nil }
-        return last
+    /// The Finished banner's thumbnails: only the pair of the turn that banner is about.
+    func capturePair(for completion: Completion) -> TurnCapture? {
+        turnCaptures.pair(for: completion.sessionId, stoppedAt: completion.finishedAt)
+    }
+
+    private func isLive(session sessionId: String) -> Bool {
+        sessions.contains { $0.id == sessionId }
     }
 
     /// Adds the PNG's path to the session's message draft; Claude reads the file from there.
@@ -74,15 +77,18 @@ extension AppModel {
 
     /// A server started during the turn still gets an After, next to a Before that says why
     /// it is missing.
-    private func captureAfter(sessionId: String, root: String) async {
+    private func captureAfter(sessionId: String, root: String, stoppedAt: Date) async {
+        // The session may have ended while this waited on its Before.
+        guard isLive(session: sessionId) else { return }
         if turnCaptures.openTurn(for: sessionId) == nil {
             guard let url = await resolveURL(sessionId: sessionId, prompt: nil, root: root),
                   turnCaptures.begin(
                       sessionId: sessionId, url: url, prompt: turnPrompts[sessionId],
-                      at: Date(), before: .failed("No server when the prompt was sent")) != nil
+                      at: Date(), before: .failed("No server when the prompt was sent")) != nil,
+                  isLive(session: sessionId)
             else { return }
         }
-        guard let turn = turnCaptures.finish(sessionId: sessionId) else { return }
+        guard let turn = turnCaptures.finish(sessionId: sessionId, at: stoppedAt) else { return }
         await capture(turn.url, slot: .after, sessionId: sessionId, turn: turn.id)
         await diff(sessionId: sessionId, turn: turn.id)
     }
@@ -104,7 +110,7 @@ extension AppModel {
         } catch {
             result = .failure(CaptureFailure(error.message))
             Self.captureLog.error(
-                "Capture of \(url.absoluteString, privacy: .public) failed: \(error.message)")
+                "Capture of port \(url.port ?? 0) failed: \(error.message, privacy: .public)")
         }
         do {
             try turnCaptures.record(

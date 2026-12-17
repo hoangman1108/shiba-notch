@@ -69,7 +69,8 @@ extension AppModel {
     /// The banner's diff summary and thumbnails open the agent detail only while the session
     /// is live, since its diff and captures are discarded at SessionEnd.
     func canShowChanges(sessionId: String) -> Bool {
-        (turnChanges[sessionId] != nil || latestPair(for: sessionId) != nil) && isLive(sessionId)
+        (turnChanges[sessionId] != nil || !captures(for: sessionId).isEmpty)
+            && isLive(sessionId)
     }
 
     private func isLive(_ sessionId: String) -> Bool {

@@ -5,7 +5,11 @@ import SwiftUI
 /// Decoded captures, so a redraw does not read a 2560×1600 PNG again.
 @MainActor
 enum CaptureImages {
-    private static let cache = NSCache<NSURL, NSImage>()
+    private static let cache: NSCache<NSURL, NSImage> = {
+        let cache = NSCache<NSURL, NSImage>()
+        cache.countLimit = 30
+        return cache
+    }()
 
     static func image(at url: URL) -> NSImage? {
         if let image = cache.object(forKey: url as NSURL) { return image }
