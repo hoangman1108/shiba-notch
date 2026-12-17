@@ -46,14 +46,21 @@ struct HeaderBand: View {
     }
 }
 
-/// A dachshund chasing an iced matcha, or a beer from 4 pm. The header only exists while the
-/// panel is expanded, so the run cycle never plays behind a collapsed notch.
+/// A dachshund chasing an iced matcha, or a beer in the hours set in Settings. The header only
+/// exists while the panel is expanded, so the run cycle never plays behind a collapsed notch.
 private struct LogoMark: View {
+    @AppStorage(HeaderDrink.beerFromKey) private var beerFrom = HeaderDrink.defaultBeerFrom
+    @AppStorage(HeaderDrink.beerUntilKey) private var beerUntil = HeaderDrink.defaultBeerUntil
+
     var body: some View {
         // 1.5pt per art pixel (3 device pixels at 2x) makes the 10-row sprites cap-height tall.
         HStack(spacing: 3) {
             TimelineView(.everyMinute) { context in
-                PixelSpriteView(sprite: HeaderDrink.sprite(at: context.date), isAnimating: false)
+                PixelSpriteView(
+                    sprite: HeaderDrink.sprite(
+                        at: context.date, beerFrom: beerFrom, beerUntil: beerUntil),
+                    isAnimating: false
+                )
             }
             .frame(width: 12, height: 15)
             PixelSpriteView(sprite: .dachshundRun, isAnimating: true)

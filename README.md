@@ -93,14 +93,14 @@ The label always repeats the state, so color and motion are never the only signa
 
 A finished turn gets a drink of its own. **Dark** (the default) is a martini with bobbing
 olives; **Bright** is a pink lily swaying on its stem. Up in the header, the dachshund chases an
-iced matcha from 9 am and a beer from 4 pm.
+iced matcha by day and a beer from 4 pm to 9 am; Settings › Header drink changes both hours.
 
 <table align="center">
   <tr>
     <td align="center"><img src="docs/images/sprite-martini-olive.gif" height="64" alt=""><br><sub>Finished, Dark</sub></td>
     <td align="center"><img src="docs/images/sprite-lily-bloom.gif" height="64" alt=""><br><sub>Finished, Bright</sub></td>
-    <td align="center"><img src="docs/images/sprite-matcha-cup.png" height="64" alt=""><br><sub>9 am to 4 pm</sub></td>
-    <td align="center"><img src="docs/images/sprite-beer-mug.png" height="64" alt=""><br><sub>4 pm to 9 am</sub></td>
+    <td align="center"><img src="docs/images/sprite-matcha-cup.png" height="64" alt=""><br><sub>Day</sub></td>
+    <td align="center"><img src="docs/images/sprite-beer-mug.png" height="64" alt=""><br><sub>Evening</sub></td>
   </tr>
 </table>
 

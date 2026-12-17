@@ -36,6 +36,8 @@ struct SettingsView: View {
     let model: AppModel
     @AppStorage(AvatarStyle.defaultsKey) private var avatarStyle: AvatarStyle = .pixel
     @AppStorage(FinishedMood.defaultsKey) private var finishedMood: FinishedMood = .dark
+    @AppStorage(HeaderDrink.beerFromKey) private var beerFrom = HeaderDrink.defaultBeerFrom
+    @AppStorage(HeaderDrink.beerUntilKey) private var beerUntil = HeaderDrink.defaultBeerUntil
     @State private var loginItem = LoginItem()
     @Environment(\.appearsActive) private var appearsActive
 
@@ -61,6 +63,16 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 finishedPreview
+            }
+            Section("Header drink") {
+                hourPicker("Beer from", selection: $beerFrom)
+                hourPicker("Matcha from", selection: $beerUntil)
+                Text(beerFrom == beerUntil
+                    ? "Matcha all day."
+                    : "Beer from \(Self.hourLabel(beerFrom)) until \(Self.hourLabel(beerUntil)), "
+                        + "matcha the rest of the day.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Section("Completion alerts") {
                 Toggle("Show a banner when a turn of 20 s or more finishes", isOn: Binding(
@@ -132,6 +144,20 @@ struct SettingsView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func hourPicker(_ title: String, selection: Binding<Int>) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(0..<24, id: \.self) { hour in
+                Text(Self.hourLabel(hour)).tag(hour)
+            }
+        }
+    }
+
+    /// "4 PM" or "16:00", following the user's clock setting.
+    private static func hourLabel(_ hour: Int) -> String {
+        let date = Calendar.current.date(bySettingHour: hour, minute: 0, second: 0, of: .now)
+        return date?.formatted(date: .omitted, time: .shortened) ?? "\(hour):00"
     }
 
     private var finishedPreview: some View {
