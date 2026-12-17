@@ -100,7 +100,7 @@ struct NotchRootView: View {
             if mode == .banner, let banner = model.banner {
                 bannerView(banner)
                     .padding(.top, layout.notchSize.height)
-                    .frame(width: layout.bannerWidth, height: layout.bannerHeight, alignment: .top)
+                    .frame(width: layout.bannerWidth, height: bannerHeight, alignment: .top)
                     .transition(revealTransition)
             }
             if isExpanded {
@@ -153,10 +153,14 @@ struct NotchRootView: View {
         )
     }
 
+    private var bannerHeight: CGFloat {
+        model.banner?.isQuestion == true ? layout.questionBannerHeight : layout.bannerHeight
+    }
+
     private var bannerShape: NotchShape {
         NotchShape(
             width: layout.bannerWidth,
-            height: layout.bannerHeight,
+            height: bannerHeight,
             bottomRadius: Self.bannerRadius
         )
     }

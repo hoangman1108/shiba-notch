@@ -91,9 +91,11 @@ public struct FocusTarget: Codable, Sendable, Equatable {
     }
 }
 
-public enum ApprovalDecision: String, Codable, Sendable, Equatable {
+public enum ApprovalDecision: Codable, Sendable, Equatable {
     case allow
     case deny
+    /// The option label picked for an AskUserQuestion; ignored for permission requests.
+    case answer(String)
     /// No answer from the notch: Claude Code falls back to its own terminal prompt.
     case passthrough
 }
@@ -106,6 +108,8 @@ public struct PendingApproval: Identifiable, Codable, Sendable, Equatable {
     public let summary: String
     public let createdAt: Date
     public let deadline: Date
+    /// Set when this waits on an AskUserQuestion answer instead of an allow or deny.
+    public let question: AskedQuestion?
 
     public init(
         id: UUID,
@@ -114,7 +118,8 @@ public struct PendingApproval: Identifiable, Codable, Sendable, Equatable {
         toolName: String,
         summary: String,
         createdAt: Date,
-        deadline: Date
+        deadline: Date,
+        question: AskedQuestion? = nil
     ) {
         self.id = id
         self.sessionId = sessionId
@@ -123,6 +128,7 @@ public struct PendingApproval: Identifiable, Codable, Sendable, Equatable {
         self.summary = summary
         self.createdAt = createdAt
         self.deadline = deadline
+        self.question = question
     }
 }
 

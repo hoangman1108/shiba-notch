@@ -15,6 +15,24 @@ struct ApprovalBanner: View {
     private var othersCount: Int { max(0, waitingCount - 1) }
 
     var body: some View {
+        Group {
+            if let question = approval.question {
+                QuestionBannerContent(
+                    approval: approval,
+                    question: question,
+                    othersCount: othersCount,
+                    decide: decide,
+                    onOpen: onOpen
+                )
+            } else {
+                permissionContent
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: NotchGeometry.bannerContentHeight(isQuestion: approval.question != nil))
+    }
+
+    private var permissionContent: some View {
         HStack(spacing: 10) {
             ToolTile(toolName: approval.toolName)
             VStack(alignment: .leading, spacing: 2) {
@@ -27,8 +45,6 @@ struct ApprovalBanner: View {
             denyButton
             allowButton
         }
-        .padding(.horizontal, 14)
-        .frame(height: NotchGeometry.bannerContentHeight)
     }
 
     private var titleLine: some View {
@@ -70,8 +86,8 @@ struct ApprovalBanner: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
-        .help("Show all approvals")
-        .accessibilityLabel("Show all approvals")
+        .help("Show everything waiting")
+        .accessibilityLabel("Show everything waiting")
     }
 
     private var allowButton: some View {

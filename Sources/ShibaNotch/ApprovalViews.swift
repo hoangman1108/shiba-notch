@@ -15,13 +15,25 @@ struct ApprovalsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Approvals", count: approvals.count)
-            ForEach(Array(approvals.enumerated()), id: \.element.id) { index, approval in
-                ApprovalRow(approval: approval, isFirst: index == 0, decide: decide)
-                    .transition(reduceMotion ? .opacity : Self.rowTransition)
+            SectionHeader(title: "Needs you", count: approvals.count)
+            ForEach(approvals) { approval in
+                Group {
+                    if let question = approval.question {
+                        QuestionRow(approval: approval, question: question, decide: decide)
+                    } else {
+                        let isFirst = approval.id == firstPermissionID
+                        ApprovalRow(approval: approval, isFirst: isFirst, decide: decide)
+                    }
+                }
+                .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }
         .animation(.easeOut(duration: 0.2), value: approvals.map(\.id))
+    }
+
+    /// Command-Return and Command-Delete go to the first permission card; questions take none.
+    private var firstPermissionID: UUID? {
+        approvals.first { $0.question == nil }?.id
     }
 }
 

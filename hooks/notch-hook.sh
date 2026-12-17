@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Usage: notch-hook.sh event|approval   (Claude Code hook JSON on stdin)
+# Usage: notch-hook.sh event|approval|question   (Claude Code hook JSON on stdin)
 set -euo pipefail
 
 socket="$HOME/Library/Application Support/ShibaNotch/notch.sock"
 
 usage() {
-  echo "usage: notch-hook.sh event|approval" >&2
+  echo "usage: notch-hook.sh event|approval|question" >&2
   # Not 2: Claude Code treats exit 2 from PreToolUse/PermissionRequest as "block the tool".
   exit 1
 }
@@ -51,10 +51,10 @@ event)
   printf '%s' "$body" | post --max-time 1 --output /dev/null http://localhost/event \
     >/dev/null 2>&1 || true
   ;;
-approval)
-  # Any failure prints {} so Claude Code falls back to its own terminal prompt.
+approval | question)
+  # Any failure prints {} so Claude Code falls back to its own prompt.
   response=$(printf '%s' "$body" | post --max-time 120 --write-out '\n%{http_code}' \
-    http://localhost/approval 2>/dev/null) || response=""
+    "http://localhost/$1" 2>/dev/null) || response=""
   status="${response##*$'\n'}"
   reply="${response%$'\n'*}"
   if [[ "$response" == *$'\n'* && "$status" == "200" && -n "$reply" ]]; then
