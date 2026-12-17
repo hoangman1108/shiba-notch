@@ -115,13 +115,13 @@ struct NotchRootView: View {
         ZStack(alignment: .top) {
             collapsedContent.frame(height: geometry.collapsedHeight)
             .opacity(isExpanded ? 0 : 1)
-            .animation(.easeOut(duration: 0.15), value: isExpanded)
+            .animation(layout.isKeyboardDriven ? nil : .easeOut(duration: 0.15), value: isExpanded)
             .accessibilityHidden(isExpanded)
             if mode == .banner, let banner = model.banner {
                 bannerView(banner)
                     .padding(.top, geometry.collapsedHeight)
                     .frame(width: geometry.bannerWidth, height: bannerHeight, alignment: .top)
-                    .transition(revealTransition)
+                    .transition(bannerTransition)
             }
             if isExpanded {
                 ExpandedNotchView(
@@ -224,6 +224,7 @@ struct NotchRootView: View {
 
     /// Shrinking waits for the content to fade first, so nothing is clipped mid-shrink.
     private var morphAnimation: Animation? {
+        if layout.isKeyboardDriven { return nil }
         if reduceMotion { return .easeInOut(duration: 0.15) }
         return layout.isGrowing
             ? .spring(duration: 0.35, bounce: 0)
@@ -231,7 +232,8 @@ struct NotchRootView: View {
     }
 
     /// Content appears once the shape has mostly grown, and leaves before it shrinks.
-    private var revealAnimation: Animation {
+    private var revealAnimation: Animation? {
+        if layout.isKeyboardDriven { return nil }
         if reduceMotion { return .easeInOut(duration: 0.15) }
         return layout.isGrowing ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.1)
     }
@@ -239,6 +241,15 @@ struct NotchRootView: View {
     private var revealTransition: AnyTransition {
         if reduceMotion { return .opacity }
         return .modifier(active: RevealEffect(hidden: true), identity: RevealEffect(hidden: false))
+    }
+
+    /// When the panel grows out of a banner, the banner leaves at once instead of riding the
+    /// panel's delayed reveal, so the two never show together.
+    private var bannerTransition: AnyTransition {
+        .asymmetric(
+            insertion: revealTransition,
+            removal: revealTransition.animation(.easeOut(duration: 0.1))
+        )
     }
 }
 
