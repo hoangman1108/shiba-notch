@@ -88,6 +88,18 @@ if let index = CommandLine.arguments.firstIndex(of: AgentsShots.flag),
     AgentsShots.run(outputDirectory: URL(fileURLWithPath: CommandLine.arguments[index + 1]))
     exit(0)
 }
+if let index = CommandLine.arguments.firstIndex(of: PerfProbe.flag) {
+    let arguments = CommandLine.arguments.dropFirst(index + 1)
+    guard let scene = arguments.first, let seconds = arguments.dropFirst().first.flatMap(Double.init)
+    else {
+        FileHandle.standardError.write(
+            Data("usage: ShibaNotch \(PerfProbe.flag) <scene> <seconds>\n".utf8))
+        exit(2)
+    }
+    app.setActivationPolicy(.accessory)
+    PerfProbe.run(scene: scene, seconds: seconds)
+    exit(0)
+}
 #endif
 let delegate = AppDelegate()
 app.delegate = delegate

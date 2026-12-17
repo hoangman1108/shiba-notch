@@ -11,8 +11,9 @@ enum BeforeAfterMode: String, CaseIterable, Identifiable {
     var id: Self { self }
 }
 
-/// The agent detail's Before/After: the session's local page at the prompt and at Stop, in
-/// four modes, newest turn first. With no capture it is the code diff alone, with no picker.
+/// The agent detail's Before/After: the session's local page at the prompt and at Stop, and
+/// screenshots the agent sent with `shiba proof`, in four modes, newest first. With neither it
+/// is the code diff alone, with no picker.
 struct BeforeAfterSection: View {
     let model: AppModel
     let sessionId: String
@@ -31,7 +32,11 @@ struct BeforeAfterSection: View {
 
     private func viewer(turns: [TurnCapture], index: Int) -> some View {
         let turn = turns[index]
-        let isLatest = index == 0
+        // The code diff belongs to the newest turn. When that turn is a hidden empty
+        // comparison, the diff goes under the first card shown, on its own.
+        let newest = model.turnCaptures.timeline(for: sessionId).last
+        let isLatest = turn.id == newest?.id
+        let newestHidden = index == 0 && newest?.isEmptyComparison == true
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 CapsSectionHeader(title: "Before / After", count: nil)
@@ -47,7 +52,7 @@ struct BeforeAfterSection: View {
                     get: { model.beforeAfterMode }, set: { model.beforeAfterMode = $0 }))
             }
             TurnCaptureCard(model: model, sessionId: sessionId, turn: turn, mode: activeMode(turn))
-            if isLatest, activeMode(turn) == .changes || !turn.hasPair {
+            if newestHidden || isLatest && (activeMode(turn) == .changes || !turn.hasPair) {
                 ChangesSection(model: model, sessionId: sessionId, showsHeader: false)
             }
         }
@@ -139,7 +144,7 @@ private struct TurnCaptureCard: View {
             }
             if let file = shownFile {
                 CaptureActions(file: file) {
-                    model.attachToReply(file, sessionId: sessionId)
+                    model.attachToReply([file], sessionId: sessionId)
                 }
             }
         }
@@ -170,15 +175,29 @@ private struct CaptureHeader: View {
         return nil
     }
 
+    private var pageURL: URL? { shot?.finalURL ?? turn.url }
+
+    /// The line under the header: the prompt of a page turn, the title of an agent proof.
+    private var caption: String? {
+        if case let .agent(title) = turn.source { return title }
+        return turn.prompt
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(verbatim: Self.pageLabel(shot?.finalURL ?? turn.url))
-                    .font(.system(size: 11).monospaced())
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help((shot?.finalURL ?? turn.url).absoluteString)
+                if turn.source.isAgent {
+                    Tag(text: "Sent by agent", color: Theme.statusWorkingText)
+                        .help("The agent sent these screenshots with shiba proof")
+                }
+                if let pageURL {
+                    Text(verbatim: Self.pageLabel(pageURL))
+                        .font(.system(size: 11).monospaced())
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(pageURL.absoluteString)
+                }
                 if let status = shot?.statusCode, !(200..<300).contains(status) {
                     Tag(text: "\(status)", color: Theme.statusWarning)
                 }
@@ -194,18 +213,18 @@ private struct CaptureHeader: View {
                 Spacer(minLength: 6)
                 if let diff = turn.diff { ChangedPill(label: diff.label) }
             }
-            if let prompt = turn.prompt {
-                Text(verbatim: prompt)
+            if let caption {
+                Text(verbatim: caption)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textUserPrompt)
                     .lineLimit(2)
-                    .help(prompt)
+                    .help(caption)
             }
         }
         .padding(.horizontal, 6)
     }
 
-    /// `localhost:3000 /settings`, as Mote writes it.
+    /// `localhost:3000 /settings`: host and port, then the path.
     static func pageLabel(_ url: URL) -> String {
         let host = url.port.map { "\(url.host ?? "localhost"):\($0)" } ?? (url.host ?? "")
         let path = url.path.isEmpty ? "/" : url.path

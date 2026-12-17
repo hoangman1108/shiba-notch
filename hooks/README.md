@@ -110,3 +110,56 @@ The approval and question `timeout` (130 s) is longer than the script's own
 `curl --max-time 120`, so the script always gets to print `{}` before Claude Code kills it.
 
 Codex shows as coming soon: the app does not read Codex events yet.
+
+## The `shiba` command
+
+`hooks/shiba` lets an agent, or any script, put things in the notch. Link it onto your PATH:
+
+```bash
+ln -s /path/to/shiba-notch/hooks/shiba ~/.local/bin/shiba
+```
+
+- `shiba proof <before.png> <after.png> [--title T] [--url U]` shows the pair in the
+  session's Before/After viewer, labelled "Sent by agent", as the newest entry in its pager.
+  `shiba proof <after.png>` sends an After alone. Outside any agent session the images go to
+  the Inbox as a Photos card instead.
+- `shiba notify "<title>" [--body B] [--project P]` shows a Finished banner and an Inbox
+  card. From a script outside an agent session the card has no Open button.
+- `shiba send <file>…` puts up to 10 files in the Inbox as a Photos or Files card, with Quick
+  Look, Reveal and Attach to reply. It stays until closed.
+
+The session comes from `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for the commands it
+runs; without it the app picks the live session whose folder holds the current directory.
+Images are PNG, JPEG or HEIC (`send` also takes PDF), at most 25 MB each. The CLI checks the
+extension and the app checks the first bytes. The app copies each file into
+`~/Library/Application Support/ShibaNotch/agent-files` (0700) and never reads the original
+again. With Settings › Agent files › Keep agent screenshots off (the default), copies are
+deleted when their session ends or their card is closed, and leftovers at the next launch.
+
+`shiba` exits 3 when ShibaNotch is not running, 2 on bad arguments and 1 when the app refuses
+a file. It needs `curl` and `jq`, both in `/usr/bin` on macOS 15 and later.
+
+### Telling Claude to use it
+
+Paste this into a project's `CLAUDE.md`:
+
+```markdown
+## Showing UI changes
+
+After a change that is visible in the UI (layout, styling, copy, a new screen), take a
+screenshot of the affected screen before and after the change and run
+`shiba proof before.png after.png --title "<what changed>" --url <page URL>`.
+Use `shiba proof after.png` when there is no Before. Skip it for changes nobody can see.
+Run `shiba --help` for the other commands.
+```
+
+For a mobile app, the screenshots come from the simulator or emulator. Add the line for
+your platform to the snippet:
+
+```markdown
+Take iOS Simulator screenshots with `xcrun simctl io booted screenshot <file>.png`.
+Take Android emulator screenshots with `adb exec-out screencap -p > <file>.png`.
+```
+
+ShibaNotch's own page capture only sees localhost web pages, so a simulator or emulator
+screen reaches the notch only through `shiba proof`.

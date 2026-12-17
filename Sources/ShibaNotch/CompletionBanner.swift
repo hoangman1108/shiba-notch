@@ -11,11 +11,11 @@ struct CompletionBanner: View {
     let onShowChanges: (() -> Void)?
     let onOpen: () -> Void
 
-    private var duration: String { CompletionSummary.duration(completion.duration) }
+    private var duration: String? { completion.duration.map(CompletionSummary.duration) }
 
     var body: some View {
         HStack(spacing: 10) {
-            doneTile
+            FinishedAvatar()
             VStack(alignment: .leading, spacing: 2) {
                 titleLine
                 if let summary = completion.summary {
@@ -35,14 +35,18 @@ struct CompletionBanner: View {
                     TurnDiffLabel(summary: diff)
                 }
             }
-            Text(duration)
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(Theme.textTertiary)
-                .fixedSize()
-                .accessibilityLabel("ran \(duration)")
-            Button("Open", action: onOpen)
-                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                .accessibilityLabel("Open \(completion.project)")
+            if let duration {
+                Text(duration)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.textTertiary)
+                    .fixedSize()
+                    .accessibilityLabel("ran \(duration)")
+            }
+            if completion.canOpen {
+                Button("Open", action: onOpen)
+                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                    .accessibilityLabel("Open \(completion.project)")
+            }
         }
         .padding(.horizontal, 14)
         .frame(height: NotchGeometry.bannerContentHeight)
@@ -58,17 +62,6 @@ struct CompletionBanner: View {
         } else {
             CaptureThumbnails(turn: turn)
         }
-    }
-
-    private var doneTile: some View {
-        Image(systemName: "checkmark")
-            .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(Theme.statusSuccess)
-            .frame(width: 24, height: 24)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.surfaceControl)
-            )
-            .accessibilityHidden(true)
     }
 
     private var titleLine: some View {

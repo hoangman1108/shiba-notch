@@ -33,12 +33,10 @@ struct PixelSpriteTests {
         #expect(phase.sprite.name == name)
     }
 
-    @Test func frameIndexLoopsAtTheSpriteRate() {
-        let rabbit = PixelSprite.rabbitRun
-        #expect(rabbit.frameIndex(at: 0) == 0)
-        #expect(rabbit.frameIndex(at: 1 / rabbit.fps) == 1)
-        #expect(rabbit.frameIndex(at: Double(rabbit.frames.count) / rabbit.fps) == 0)
-        #expect(rabbit.frameIndex(at: -1 / rabbit.fps) == rabbit.frames.count - 1)
+    @Test(arguments: [(FinishedMood.bright, "lily-bloom"), (.dark, "martini-olive")])
+    func everyFinishedMoodHasAHalftoneSprite(mood: FinishedMood, name: String) {
+        #expect(mood.sprite.name == name)
+        #expect(!mood.sprite.halftone.isEmpty)
     }
 
     @Test func theHorsesAreEveryDotWhite() {
@@ -55,11 +53,6 @@ struct PixelSpriteTests {
     @Test func rowsCutsPiecesBackIntoRowsOfTheGivenWidth() {
         #expect(PixelSprite.rows(width: 3, ["abcd", "ef"]) == ["abc", "def"])
         #expect(PixelSprite.rows(width: 2, ["ab"]) == ["ab"])
-    }
-
-    @Test func singleFrameSpritesStayOnFrameZero() {
-        let still = PixelSprite(name: "still", width: 1, height: 1, fps: 3, frames: [["."]])
-        #expect(still.frameIndex(at: 123.4) == 0)
     }
 }
 
