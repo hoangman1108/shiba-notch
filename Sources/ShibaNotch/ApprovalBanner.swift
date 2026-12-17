@@ -86,8 +86,8 @@ struct ApprovalBanner: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressScaleStyle())
-        .help("Show all approvals")
-        .accessibilityLabel("Show all approvals")
+        .help("Show everything waiting")
+        .accessibilityLabel("Show everything waiting")
     }
 
     private var allowButton: some View {

@@ -11,7 +11,8 @@ enum SizeText {
     }
 }
 
-/// Now / Cleaner switch. A pending approval pins the panel to Now, so the switch is disabled.
+/// Now / Cleaner switch. A pending approval or question pins the panel to Now, so the switch
+/// is disabled.
 struct PanelTabBar: View {
     @Binding var selection: PanelTab
     let isLocked: Bool
@@ -24,7 +25,7 @@ struct PanelTabBar: View {
         }
         .padding(.horizontal, 8)
         .disabled(isLocked)
-        .help(isLocked ? "Answer the pending approval first" : "")
+        .help(isLocked ? "Answer what's waiting first" : "")
     }
 
     private func tab(_ title: String, _ value: PanelTab) -> some View {

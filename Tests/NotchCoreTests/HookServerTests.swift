@@ -684,6 +684,27 @@ private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
         #expect(error.map { "\($0)" }?.contains("Permission denied") == true)
     }
 
+    @Test func permissionRequestForAQuestionPassesThroughAtOnce() async throws {
+        let harness = try started()
+        defer { harness.cleanUp() }
+        let body = askEvent.replacingOccurrences(of: "PreToolUse", with: "PermissionRequest")
+        let clock = ContinuousClock()
+        let began = clock.now
+
+        let response = try await UnixClient.request(
+            "POST",
+            "/approval",
+            body: body,
+            to: harness.socketPath
+        )
+
+        #expect(clock.now - began < .seconds(5))
+        #expect(response.status == 200)
+        #expect(response.text == "{}")
+        #expect(await harness.broker.pending().isEmpty)
+        #expect(await harness.events.events.map(\.hookEventName) == ["PermissionRequest"])
+    }
+
     @Test func questionWaitsForAChipAndEchoesTheInput() async throws {
         let harness = try started()
         defer { harness.cleanUp() }

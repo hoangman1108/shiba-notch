@@ -303,6 +303,11 @@ public final class HookServer: Sendable {
             return .error(400, "approval event has no tool_name")
         }
         await onEvent(event)
+        // Claude Code asks this after a question hook returned {}. An Allow here carries no
+        // answer, so the question goes straight to Claude Code's own prompt.
+        if toolName == "AskUserQuestion" {
+            return .json(200, Self.hookResponse(for: .passthrough))
+        }
         let now = Date()
         let approval = PendingApproval(
             id: UUID(),

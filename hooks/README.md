@@ -23,6 +23,9 @@
   any other shape, a timeout, a closed app or an error prints `{}` and Claude Code shows its own
   question. It uses the same `approvalWindowSeconds`. While it waits, the app or terminal does
   not show the question, so keep that window short.
+- After a `{}` from the question hook, Claude Code also sends a `PermissionRequest` for
+  `AskUserQuestion`. The app answers that one `{}` at once, so the question is not offered a
+  second time as an Allow/Deny banner.
 - The app treats end-of-input on an approval connection as the hook having gone away and answers
   `{}` at once. A custom client must keep its write side open until the reply arrives; curl does.
 
