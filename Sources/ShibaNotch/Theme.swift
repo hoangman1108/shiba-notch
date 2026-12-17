@@ -13,7 +13,6 @@ enum Theme {
     static let surfaceControl = Color.white.opacity(0.12)
     // Black over the card composites to #0B0B0B; textCode reads 14.12:1 on it.
     static let surfaceCode = Color.black.opacity(0.45)
-    static let surfaceAvatar = Color.white.opacity(0.10)
     // Decorative track (1.44-1.64:1); state always rides on the colored arc drawn over it.
     static let progressTrack = Color.white.opacity(0.16)
     static let separator = Color.white.opacity(0.08)

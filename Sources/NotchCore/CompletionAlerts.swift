@@ -1,0 +1,143 @@
+import Foundation
+
+/// One finished turn worth telling the user about.
+public struct Completion: Identifiable, Equatable, Sendable {
+    public var id: String { sessionId }
+    public let sessionId: String
+    public let project: String
+    public let summary: String?
+    public let duration: TimeInterval
+    public let finishedAt: Date
+    /// Copied at Stop: a SessionEnd right after it removes the session, and Open must still work.
+    public let focus: FocusTarget
+
+    public init(
+        sessionId: String,
+        project: String,
+        summary: String?,
+        duration: TimeInterval,
+        finishedAt: Date,
+        focus: FocusTarget
+    ) {
+        self.sessionId = sessionId
+        self.project = project
+        self.summary = summary
+        self.duration = duration
+        self.finishedAt = finishedAt
+        self.focus = focus
+    }
+}
+
+public enum CompletionDetector {
+    /// Under 20 s the user usually asked a quick question and is still watching the answer
+    /// arrive; past that they tend to switch away, which is when a "Finished" cue helps.
+    public static let minimumTurn: TimeInterval = 20
+
+    /// The completion a Stop event reports, judged against the session as it was before the
+    /// event; nil for other events, unknown turn starts and short turns.
+    public static func completion(
+        for event: HookEvent,
+        before session: AgentSession?,
+        now: Date
+    ) -> Completion? {
+        guard event.hookEventName == "Stop", let session,
+            let start = session.turnStartedAt
+        else { return nil }
+        let duration = now.timeIntervalSince(start)
+        guard duration >= minimumTurn else { return nil }
+        let focus = event.focus.map { session.focus.merged(with: $0) } ?? session.focus
+        return Completion(
+            sessionId: event.sessionId,
+            project: URL(fileURLWithPath: event.cwd).lastPathComponent,
+            summary: CompletionSummary.make(from: event.lastAssistantMessage),
+            duration: duration,
+            finishedAt: now,
+            focus: focus
+        )
+    }
+}
+
+/// Completions waiting to be seen. The banner shows the latest and counts the rest; the whole
+/// group leaves together when its deadline passes with the pointer off the banner.
+public struct CompletionQueue: Equatable, Sendable {
+    public static let displaySeconds: TimeInterval = 6
+    /// Leaving the banner restarts a short timer instead of dismissing it under the pointer.
+    public static let lingerSeconds: TimeInterval = 1.5
+
+    /// Oldest first, one per session.
+    public private(set) var entries: [Completion] = []
+    public private(set) var deadline: Date?
+    public private(set) var isHovered = false
+
+    public init() {}
+
+    public var latest: Completion? { entries.last }
+    public var othersCount: Int { max(0, entries.count - 1) }
+    public var isEmpty: Bool { entries.isEmpty }
+
+    /// Returns whether the completion was queued. While an approval waits or the panel is
+    /// open the user is already looking at the notch, so the completion is dropped.
+    @discardableResult
+    public mutating func add(
+        _ completion: Completion,
+        now: Date,
+        approvalPending: Bool,
+        panelExpanded: Bool
+    ) -> Bool {
+        guard !approvalPending, !panelExpanded else { return false }
+        entries.removeAll { $0.sessionId == completion.sessionId }
+        entries.append(completion)
+        deadline = now.addingTimeInterval(Self.displaySeconds)
+        return true
+    }
+
+    /// An approval takes the banner at once, and the stale completions do not come back.
+    public mutating func approvalArrived() {
+        clear()
+    }
+
+    /// A new prompt in a session means the user already went back to it.
+    public mutating func remove(sessionId: String) {
+        entries.removeAll { $0.sessionId == sessionId }
+        if entries.isEmpty { clear() }
+    }
+
+    public mutating func setHovered(_ hovered: Bool, now: Date) {
+        guard hovered != isHovered else { return }
+        isHovered = hovered
+        guard !hovered, let current = deadline else { return }
+        deadline = max(current, now.addingTimeInterval(Self.lingerSeconds))
+    }
+
+    /// Clears the group once its deadline has passed with the pointer away; returns whether
+    /// it did.
+    @discardableResult
+    public mutating func expire(now: Date) -> Bool {
+        guard !isHovered, let deadline, deadline <= now else { return false }
+        clear()
+        return true
+    }
+
+    public mutating func clear() {
+        entries = []
+        deadline = nil
+    }
+}
+
+/// What the strip under the notch shows. An approval always outranks a completion.
+public enum NotchBanner: Equatable, Sendable {
+    case approval(PendingApproval, waitingCount: Int)
+    case completion(Completion, othersCount: Int)
+
+    public static func current(
+        approvals: [PendingApproval],
+        completions: CompletionQueue,
+        alertsEnabled: Bool
+    ) -> NotchBanner? {
+        if let first = approvals.first {
+            return .approval(first, waitingCount: approvals.count)
+        }
+        guard alertsEnabled, let latest = completions.latest else { return nil }
+        return .completion(latest, othersCount: completions.othersCount)
+    }
+}

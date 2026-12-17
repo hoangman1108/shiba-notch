@@ -35,13 +35,12 @@ struct SessionsSection: View {
 struct SessionRow: View {
     let session: AgentSession
     var link: SessionLink?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    // True until told otherwise, so a missed first callback never freezes a visible ring.
+    // True until told otherwise, so a missed first callback never freezes a visible sprite.
     @State private var isOnScreen = true
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            SessionAvatar(phase: session.phase, isAnimating: !reduceMotion && isOnScreen)
+            SessionAvatar(phase: session.phase, isAnimating: isOnScreen)
                 .frame(width: glyphColumnWidth, height: glyphColumnWidth)
             VStack(alignment: .leading, spacing: 1) {
                 titleLine
