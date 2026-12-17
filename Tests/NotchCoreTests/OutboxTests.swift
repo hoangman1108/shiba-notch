@@ -31,6 +31,42 @@ import Testing
         #expect(outbox.items.isEmpty)
     }
 
+    @Test func attachmentsAloneAreQueuedAndSentAsPaths() {
+        var outbox = Outbox()
+        let image = SentAttachment(kind: .image, path: "/store/s/a b.png")
+
+        let id = outbox.enqueue(" ", attachments: [image], to: "s", sendAt: start, now: start)
+
+        #expect(id != nil)
+        #expect(outbox.items.first?.id == id)
+        #expect(outbox.items.first?.message == "Image: /store/s/a b.png")
+    }
+
+    @Test func pickUpMatchesTheWholeMessageWithItsPaths() {
+        var outbox = Outbox()
+        let image = SentAttachment(kind: .image, path: "/store/s/a.png")
+        _ = outbox.enqueue("look", attachments: [image], to: "s", sendAt: start, now: start)
+        _ = outbox.takeDue(now: start)
+
+        outbox.notePrompt("look", sessionId: "s", at: at(1))
+        #expect(outbox.items.first?.state == .sending)
+
+        outbox.notePrompt(
+            "Another Claude session sent a message:\nlook\nImage: /store/s/a.png\nThis came…",
+            sessionId: "s", at: at(2))
+        #expect(outbox.items.first?.state == .pickedUp(at: at(2)))
+    }
+
+    @Test(arguments: [
+        (AgentPhase.working, "Queued: Claude reads it after the current step"),
+        (.waitingForApproval, "Queued until Claude's waiting prompt is answered"),
+        (.needsInput, "Queued until Claude's waiting prompt is answered"),
+        (.idle, "Delivered, waiting for Claude"),
+    ])
+    func deliveredLabelSaysWhenClaudeIsBusy(phase: AgentPhase, expected: String) {
+        #expect(Outbox.deliveredLabel(phase: phase) == expected)
+    }
+
     @Test func fullLifecycleQueuedSendingDeliveredPickedUp() throws {
         var outbox = Outbox()
         let id = try add(&outbox, "make it purple", to: "s", sendAt: start, now: start)

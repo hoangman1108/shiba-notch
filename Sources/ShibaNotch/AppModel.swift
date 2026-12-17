@@ -34,6 +34,8 @@ final class AppModel {
     @ObservationIgnored var turnPrompts: [String: String] = [:]
     var turnCaptures = TurnCaptures()
     var replyDrafts: [String: String] = [:]
+    /// Images and files waiting in each session's message field, in the order added.
+    var replyAttachments: [String: [ReplyAttachment]] = [:]
     /// One mode for every session, kept while the app runs, as the last one picked.
     var beforeAfterMode: BeforeAfterMode = .split
     @ObservationIgnored var beforeCaptures: [String: Task<Void, Never>] = [:]
@@ -60,6 +62,7 @@ final class AppModel {
     @ObservationIgnored var onPinForTyping: (() -> Void)?
     /// The banner asks for key status while a deny note or typed answer is being written.
     @ObservationIgnored var onBannerTyping: ((Bool) -> Void)?
+    @ObservationIgnored let attachmentStore = ReplyAttachmentStore()
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
@@ -419,7 +422,10 @@ final class AppModel {
         let dropped = before.subtracting(sessionsByID.keys)
         forgetTurnDiffs(sessionIds: dropped)
         forgetCaptures(sessionIds: dropped)
-        for id in dropped { replyDrafts[id] = nil }
+        for id in dropped {
+            replyDrafts[id] = nil
+            replyAttachments[id] = nil
+        }
         pruneGitContexts()
     }
 }

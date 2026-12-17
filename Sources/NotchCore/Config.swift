@@ -44,4 +44,10 @@ public enum NotchPaths {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/ShibaNotch/notch.sock")
     }
+
+    /// Private copies of images sent in replies; see `ReplyAttachmentStore`.
+    public static var attachmentsURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/ShibaNotch/Attachments")
+    }
 }
