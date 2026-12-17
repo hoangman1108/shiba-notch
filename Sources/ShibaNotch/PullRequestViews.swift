@@ -200,7 +200,7 @@ struct PullRequestRow: View {
         } label: {
             // The CI dot takes the 28pt avatar column, so PR and session titles share one edge.
             HStack(alignment: .center, spacing: 10) {
-                CIDot(pr: pr).frame(width: glyphColumnWidth)
+                CIStatusIcon(pr: pr).frame(width: glyphColumnWidth)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     title
                     Spacer(minLength: 8)
@@ -255,35 +255,34 @@ struct PullRequestRow: View {
     }
 }
 
-/// Exact check counts live in the tooltip and the VoiceOver label, not on screen.
-private struct CIDot: View {
+/// A shape per state, not only a color, so failing reads without telling red from green.
+/// Exact check counts live in the VoiceOver label, not on screen.
+private struct CIStatusIcon: View {
     let pr: PullRequest
 
     var body: some View {
-        Group {
-            if pr.ciState == .none {
-                Circle().strokeBorder(pr.ciState.color, lineWidth: 1)
-            } else {
-                Circle().fill(pr.ciState.color)
-            }
-        }
-        .frame(width: 8, height: 8)
-        .animation(.easeOut(duration: 0.2), value: pr.ciState)
-        .help(pr.ciTooltip)
-        .accessibilityHidden(true)
+        Image(systemName: pr.ciState.symbol)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(pr.ciState.color)
+            .animation(.easeOut(duration: 0.2), value: pr.ciState)
+            .accessibilityHidden(true)
     }
 }
 
 extension PullRequest {
     var repoName: String { repo.split(separator: "/").last.map(String.init) ?? repo }
-
-    var ciTooltip: String {
-        guard checksTotal > 0 else { return ciState.label }
-        return "\(ciState.label): \(min(checksPassed, checksTotal)) of \(checksTotal) checks passed"
-    }
 }
 
 extension CIState {
+    var symbol: String {
+        switch self {
+        case .none: "circle"
+        case .pending: "clock.fill"
+        case .passing: "checkmark.circle.fill"
+        case .failing: "xmark.circle.fill"
+        }
+    }
+
     /// Running uses the working hue, not yellow: yellow means "needs you".
     var color: Color {
         switch self {
