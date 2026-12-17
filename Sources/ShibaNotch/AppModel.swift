@@ -262,7 +262,24 @@ final class AppModel {
         noteCompletion(for: event, before: before, now: now)
         noteOutbox(for: event)
         Task { await refreshGitContext(for: event) }
+        Task { await refreshTitle(for: event) }
         await trackTurnDiff(for: event)
+    }
+
+    private static let titleRefreshEvents: Set = ["SessionStart", "UserPromptSubmit", "Stop"]
+
+    /// Re-reads the transcript's title when it can have changed: the desktop app writes one
+    /// shortly after the first prompt and again on a rename, so a turn boundary picks it up.
+    private func refreshTitle(for event: HookEvent) async {
+        guard let session = sessionsByID[event.sessionId],
+              let path = session.transcriptPath
+        else { return }
+        let turnBoundary = Self.titleRefreshEvents.contains(event.hookEventName)
+        guard turnBoundary || session.title == nil else { return }
+        let found = await Task.detached { SessionTitle.read(transcriptAt: path) }.value
+        guard let current = sessionsByID[event.sessionId] else { return }
+        let next = SessionTitle.merged(current: current.title, found: found)
+        if next != current.title { sessionsByID[event.sessionId]?.title = next }
     }
 
     private func loadConfig() {

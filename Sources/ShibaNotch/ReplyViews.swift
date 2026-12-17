@@ -31,7 +31,7 @@ struct ReplySection: View {
 
     private var field: some View {
         HStack(spacing: 6) {
-            TextField("Message \(session.projectName)", text: $draft)
+            TextField("Message \(session.displayName)", text: $draft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .focused($fieldFocused)
