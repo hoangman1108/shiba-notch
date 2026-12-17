@@ -10,4 +10,12 @@ import Testing
     func shortensCounts(count: Int, expected: String) {
         #expect(TokenCount.short(count) == expected)
     }
+
+    @Test(arguments: [
+        (0, 100, "0%"), (5, 0, "0%"), (1, 1000, "<1%"), (10, 1000, "1%"), (505, 1000, "51%"),
+        (991, 1000, ">99%"), (997, 1000, ">99%"), (1000, 1000, "100%"),
+    ])
+    func formatsShare(part: Int, total: Int, expected: String) {
+        #expect(TokenCount.share(part, of: total) == expected)
+    }
 }

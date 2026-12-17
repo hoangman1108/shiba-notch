@@ -115,7 +115,7 @@ private struct UsageGroups: View {
                     Text(TokenCount.short(row.tokens))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.textPrimary)
-                    Text(share(row.tokens))
+                    Text(TokenCount.share(row.tokens, of: summary.week.total))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.textTertiary)
                         .frame(minWidth: 32, alignment: .trailing)
@@ -123,12 +123,6 @@ private struct UsageGroups: View {
                 .accessibilityElement(children: .combine)
             }
         }
-    }
-
-    private func share(_ tokens: Int) -> String {
-        guard summary.week.total > 0 else { return "" }
-        let percent = Double(tokens) * 100 / Double(summary.week.total)
-        return percent < 1 ? "<1%" : "\(Int(percent.rounded()))%"
     }
 }
 
