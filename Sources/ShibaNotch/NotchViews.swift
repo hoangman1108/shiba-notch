@@ -97,16 +97,11 @@ struct NotchRootView: View {
             .opacity(isExpanded ? 0 : 1)
             .animation(.easeOut(duration: 0.15), value: isExpanded)
             .accessibilityHidden(isExpanded)
-            if mode == .banner, let first = model.approvals.first {
-                ApprovalBanner(
-                    approval: first,
-                    waitingCount: model.approvals.count,
-                    decide: { model.decide(id: $0, decision: $1) },
-                    onOpen: onOpenApprovals
-                )
-                .padding(.top, layout.notchSize.height)
-                .frame(width: layout.bannerWidth, height: layout.bannerHeight, alignment: .top)
-                .transition(revealTransition)
+            if mode == .banner, let banner = model.banner {
+                bannerView(banner)
+                    .padding(.top, layout.notchSize.height)
+                    .frame(width: layout.bannerWidth, height: layout.bannerHeight, alignment: .top)
+                    .transition(revealTransition)
             }
             if isExpanded {
                 ExpandedNotchView(
@@ -123,6 +118,22 @@ struct NotchRootView: View {
         }
         .animation(revealAnimation, value: mode)
         .frame(width: layout.expandedWidth, height: layout.maxExpandedHeight, alignment: .top)
+    }
+
+    @ViewBuilder private func bannerView(_ banner: NotchBanner) -> some View {
+        switch banner {
+        case let .approval(approval, waitingCount):
+            ApprovalBanner(
+                approval: approval,
+                waitingCount: waitingCount,
+                decide: { model.decide(id: $0, decision: $1) },
+                onOpen: onOpenApprovals
+            )
+        case let .completion(completion, othersCount):
+            CompletionBanner(completion: completion, othersCount: othersCount) {
+                model.openCompletion(completion)
+            }
+        }
     }
 
     private var collapsedShape: NotchShape {
@@ -202,13 +213,19 @@ struct CollapsedNotchView: View {
         }
         .animation(.easeOut(duration: 0.15), value: activity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.spokenSummary(sessions))
+        .accessibilityLabel(Self.spokenSummary(sessions, activity: activity))
     }
 
     @ViewBuilder private var leading: some View {
         switch activity {
         case .session(let phase, _):
             MiniAvatar(phase: phase).transition(.opacity)
+        case .done:
+            Image(systemName: "checkmark")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(Theme.statusSuccess)
+                .frame(width: 10, height: 10)
+                .transition(.opacity)
         case nil:
             EmptyView()
         }
@@ -218,25 +235,41 @@ struct CollapsedNotchView: View {
     @ViewBuilder private var trailing: some View {
         switch activity {
         case .session(let phase, let count) where count > 1:
-            Text(count > 9 ? "9+" : "\(count)")
-                .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                .foregroundStyle(phase.textColor)
-                .fixedSize()
-                .transition(.opacity)
-        case .session, nil:
+            WingCount(count: count, color: phase.textColor)
+        case .done(let count) where count > 1:
+            WingCount(count: count, color: Theme.statusSuccess)
+        case .session, .done, nil:
             EmptyView()
         }
     }
 
     /// Built from every session: the wings show only the highest-priority one.
-    static func spokenSummary(_ sessions: [AgentSession]) -> String {
-        guard !sessions.isEmpty else { return "No Claude sessions" }
-        var parts = [sessions.count == 1 ? "1 session" : "\(sessions.count) sessions"]
+    static func spokenSummary(_ sessions: [AgentSession], activity: WingActivity?) -> String {
+        var parts: [String] = []
+        if case .done(let count) = activity { parts.append("\(count) just finished") }
+        if sessions.isEmpty {
+            parts.append("No Claude sessions")
+            return parts.joined(separator: ", ")
+        }
+        parts.append(sessions.count == 1 ? "1 session" : "\(sessions.count) sessions")
         let phases: [AgentPhase] = [.waitingForApproval, .needsInput, .working]
         for phase in phases {
             let count = sessions.filter { $0.phase == phase }.count
             if count > 0 { parts.append("\(count) \(phase.label.lowercased())") }
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+private struct WingCount: View {
+    let count: Int
+    let color: Color
+
+    var body: some View {
+        Text(count > 9 ? "9+" : "\(count)")
+            .font(.system(size: 10, weight: .semibold).monospacedDigit())
+            .foregroundStyle(color)
+            .fixedSize()
+            .transition(.opacity)
     }
 }

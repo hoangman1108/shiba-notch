@@ -188,8 +188,9 @@ final class NotchPanelController {
         let hostingView = FirstMouseHostingView(rootView: root)
         hostingView.sizingOptions = []
         panel.contentView = hostingView
-        model.onNewApproval = { [weak self] in self?.approvalArrived() }
-        model.onApprovalsCleared = { [weak self] in self?.approvalsCleared() }
+        model.onNewBanner = { [weak self] in self?.bannerArrived() }
+        model.onBannerCleared = { [weak self] in self?.bannerCleared() }
+        model.isPanelExpanded = { [weak self] in self?.layout.isExpanded ?? false }
         model.onFocused = { [weak self] in self?.collapse() }
         model.cleaner.onPin = { [weak self] in self?.pinForConfirmation() }
         screenObserver = NotificationCenter.default.addObserver(
@@ -222,6 +223,8 @@ final class NotchPanelController {
         } else {
             collapse()
             panel.orderOut(nil)
+            // pointerMoved skips a hidden panel, so a hover hold would never be released.
+            model.setBannerHovered(false)
         }
     }
 
@@ -297,6 +300,7 @@ final class NotchPanelController {
 
     private func updateMouseCapture(at location: NSPoint = NSEvent.mouseLocation) {
         let inside = visibleRect().map { Self.contains($0, location) } ?? false
+        model.setBannerHovered(layout.mode == .banner && inside)
         if panel.ignoresMouseEvents == inside {
             panel.ignoresMouseEvents = !inside
         }
@@ -347,16 +351,16 @@ final class NotchPanelController {
         expand(.hotKey)
     }
 
-    /// An open panel already lists the new approval, so only a collapsed notch changes. A
+    /// An open panel already lists a new approval, so only a collapsed notch changes. A
     /// hover-open already pending on the notch strip stays pending and may still open the panel.
-    private func approvalArrived() {
+    private func bannerArrived() {
         guard expansion == .collapsed else { return }
         expansion = .banner
         layout.mode = .banner
         updateMouseCapture()
     }
 
-    private func approvalsCleared() {
+    private func bannerCleared() {
         guard expansion == .banner else { return }
         collapse()
     }
@@ -375,7 +379,7 @@ final class NotchPanelController {
     /// Settles on the banner while approvals wait, so closing the panel never hides them.
     private func collapse() {
         cancelHover()
-        let resting: Expansion = model.approvals.isEmpty ? .collapsed : .banner
+        let resting: Expansion = model.banner == nil ? .collapsed : .banner
         expansion = resting
         panel.allowsKey = false
         // Reordering hands key status back to the active app; resignKey() must not be called.
