@@ -10,6 +10,9 @@
   is not running, times out or errors, it prints `{}` and Claude Code shows its own terminal
   prompt as usual. If nobody clicks in the notch within `approvalWindowSeconds` (default 30,
   set in `~/.config/shiba-notch/config.json`), the app answers `{}` the same way.
+- `StopFailure` with matcher `rate_limit` makes the Usage section re-read the transcripts at
+  once, so "Limit reached · resets HH:MM" shows without waiting for the 5-minute refresh. It
+  also marks the session idle, since the turn has ended.
 - Both modes add a `focus` object to the payload with `host_session_id`, `entrypoint`,
   `term_program` and `tmux_pane`, read from `CLAUDE_CODE_HOST_SESSION_ID`,
   `CLAUDE_CODE_ENTRYPOINT`, `TERM_PROGRAM` and `TMUX_PANE`; unset ones are left out. Clicking a
@@ -48,6 +51,9 @@ Merge this into `~/.claude/settings.json`, replacing
     ],
     "Stop": [
       { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
+    ],
+    "StopFailure": [
+      { "matcher": "rate_limit", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
     ],
     "SessionEnd": [
       { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }

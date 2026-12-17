@@ -14,6 +14,7 @@ struct SessionPhaseTests {
         ("PreToolUse", .working),
         ("PermissionRequest", .waitingForApproval),
         ("Stop", .idle),
+        ("StopFailure", .idle),
         ("SessionEnd", .ended),
     ])
     func lifecycleEventsSetPhase(name: String, expected: AgentPhase) {

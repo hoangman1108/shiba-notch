@@ -43,7 +43,8 @@ public enum SessionReducer {
         // PreToolUse fires before the permission check, so it clears a wait answered elsewhere.
         case "UserPromptSubmit", "PreToolUse": .working
         case "PermissionRequest": .waitingForApproval
-        case "Stop": .idle
+        // StopFailure replaces Stop when the turn ends on an API error, such as a plan limit.
+        case "Stop", "StopFailure": .idle
         case "SessionEnd": .ended
         case "Notification": phase(forNotification: event.notificationType)
         default: nil

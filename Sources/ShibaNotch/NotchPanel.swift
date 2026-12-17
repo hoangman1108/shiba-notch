@@ -357,6 +357,7 @@ final class NotchPanelController {
         expansion = reason
         panel.allowsKey = reason == .hotKey
         layout.mode = .expanded
+        model.refreshUsage()
         if reason == .hotKey {
             panel.makeKeyAndOrderFront(nil)
         }

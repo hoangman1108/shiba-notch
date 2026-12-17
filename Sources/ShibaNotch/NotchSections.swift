@@ -78,6 +78,7 @@ struct ExpandedNotchView: View {
                 SessionsSection(sessions: model.sessions, links: model.sessionLinks) {
                     model.focus(sessionID: $0)
                 }
+                UsageSection(report: model.usage)
                 PullRequestsSection(prs: model.prs)
             }
             .padding(.horizontal, Self.horizontalInset)
@@ -140,19 +141,21 @@ struct CardBackground: View {
 
 struct SectionHeader: View {
     let title: String
-    let count: Int
+    var count: Int?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(title).font(.headline)
-            Text("\(count)")
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(Theme.textSecondary)
+            if let count {
+                Text("\(count)")
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.textSecondary)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.bottom, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(count)")
+        .accessibilityLabel(count.map { "\(title), \($0)" } ?? title)
         .accessibilityAddTraits(.isHeader)
     }
 }

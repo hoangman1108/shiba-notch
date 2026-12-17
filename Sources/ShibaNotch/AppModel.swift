@@ -15,8 +15,12 @@ final class AppModel {
     private var sessionsByID: [String: AgentSession] = [:]
     var gitContexts: [String: GitContext] = [:]
     var prLookups: [String: PRLinkState] = [:]
+    var usage: UsageReport?
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
     @ObservationIgnored var prLookup: PRLookup?
+    @ObservationIgnored let usageStore = UsageStore()
+    @ObservationIgnored var usageRefresh: Task<Void, Never>?
+    @ObservationIgnored var usageTimer: Task<Void, Never>?
 
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?
@@ -73,12 +77,15 @@ final class AppModel {
         subscribe(to: broker)
         startPRPolling()
         startPruning()
+        startUsagePolling()
     }
 
     func shutdown() async {
         approvalTask?.cancel()
         prTask?.cancel()
         pruneTask?.cancel()
+        usageTimer?.cancel()
+        usageRefresh?.cancel()
         await broker?.cancelAll()
         server?.stop()
     }
@@ -187,6 +194,7 @@ final class AppModel {
 
     private func handle(_ event: HookEvent) {
         SessionReducer.apply(event, to: &sessionsByID, now: Date())
+        if event.hookEventName == "StopFailure" { refreshUsage() }
         Task { await refreshGitContext(for: event) }
     }
 
