@@ -84,6 +84,11 @@ struct ApprovalBanner: View {
 
     private var moreButton: some View {
         Menu {
+            if let rule = approval.repoRule {
+                Button("Always allow \(Self.ruleLabel(rule)) in this repo") {
+                    decide(approval.id, .allowInRepo)
+                }
+            }
             Button("Show everything waiting", action: onOpen)
             if let appName {
                 Button("Open in \(appName)", action: openSession)
@@ -101,6 +106,12 @@ struct ApprovalBanner: View {
         .fixedSize()
         .help("More")
         .accessibilityLabel("More actions")
+    }
+
+    /// Menu items do not wrap, so a long command is cut to keep the menu narrow.
+    static func ruleLabel(_ rule: RepoAllowRule) -> String {
+        let text = rule.rules.joined(separator: ", ")
+        return text.count > 48 ? String(text.prefix(47)) + "…" : text
     }
 
     private var allowButton: some View {

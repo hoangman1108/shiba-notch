@@ -161,6 +161,13 @@ private let bashEvent = #"""
     "tool_name":"Bash","tool_input":{"command":"ls"}}
     """#
 
+private let suggestingEvent = #"""
+    {"hook_event_name":"PermissionRequest","session_id":"s1","cwd":"/tmp/p",
+    "tool_name":"Bash","tool_input":{"command":"npm run dev"},
+    "permission_suggestions":[{"type":"addRules","behavior":"allow",
+    "destination":"localSettings","rules":[{"toolName":"Bash","ruleContent":"npm run dev"}]}]}
+    """#
+
 private let askEvent = #"""
     {"hook_event_name":"PreToolUse","session_id":"s1","cwd":"/tmp/p",
     "tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which color?",
@@ -382,6 +389,25 @@ private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
         let response = try await reply.value
         #expect(response.status == 200)
         #expect(response.body == HookServer.hookResponse(for: decision))
+    }
+
+    @Test func alwaysAllowInRepoRepliesWithClaudeCodesOwnRule() async throws {
+        let harness = try started()
+        defer { harness.cleanUp() }
+        let path = harness.socketPath
+        let reply = Task {
+            try await UnixClient.request("POST", "/approval", body: suggestingEvent, to: path)
+        }
+        try await HookFixtures.waitUntil { await harness.broker.pending().count == 1 }
+
+        let pending = try #require(await harness.broker.pending().first)
+        let rule = try #require(pending.repoRule)
+        #expect(rule.rules == ["Bash(npm run dev)"])
+        await harness.broker.resolve(id: pending.id, decision: .allowInRepo)
+
+        let response = try await reply.value
+        #expect(response.status == 200)
+        #expect(response.body == HookServer.hookResponse(for: .allowInRepo, repoRule: rule))
     }
 
     @Test func unansweredApprovalRepliesExactlyEmptyObject() async throws {

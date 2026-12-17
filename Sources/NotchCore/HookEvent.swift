@@ -14,6 +14,8 @@ public struct HookEvent: Codable, Sendable, Equatable {
     public let lastAssistantMessage: String?
     public let reason: String?
     public let focus: FocusTarget?
+    /// PermissionRequest only: the rules Claude Code would save for "don't ask again".
+    public let permissionSuggestions: JSONValue?
 
     enum CodingKeys: String, CodingKey {
         case hookEventName = "hook_event_name"
@@ -27,6 +29,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         case lastAssistantMessage = "last_assistant_message"
         case reason
         case focus
+        case permissionSuggestions = "permission_suggestions"
     }
 
     public init(
@@ -40,7 +43,8 @@ public struct HookEvent: Codable, Sendable, Equatable {
         prompt: String? = nil,
         lastAssistantMessage: String? = nil,
         reason: String? = nil,
-        focus: FocusTarget? = nil
+        focus: FocusTarget? = nil,
+        permissionSuggestions: JSONValue? = nil
     ) {
         self.hookEventName = hookEventName
         self.sessionId = sessionId
@@ -53,6 +57,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         self.lastAssistantMessage = lastAssistantMessage
         self.reason = reason
         self.focus = focus
+        self.permissionSuggestions = permissionSuggestions
     }
 
     public static func decode(_ data: Data) throws -> HookEvent {

@@ -119,10 +119,17 @@ public final class HookServer: Sendable {
         }
     }
 
-    /// The exact stdout JSON Claude Code expects from a PermissionRequest hook.
-    public static func hookResponse(for decision: ApprovalDecision) -> Data {
+    /// The exact stdout JSON Claude Code expects from a PermissionRequest hook. Without a
+    /// `repoRule`, `.allowInRepo` is a plain allow.
+    public static func hookResponse(
+        for decision: ApprovalDecision,
+        repoRule: RepoAllowRule? = nil
+    ) -> Data {
         let prefix = #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"#
         switch decision {
+        case .allowInRepo:
+            if let repoRule { return allowResponse(updatedPermissions: repoRule.updates) }
+            return Data((prefix + #"{"behavior":"allow"}}}"#).utf8)
         case .allow:
             return Data((prefix + #"{"behavior":"allow"}}}"#).utf8)
         case .deny:
@@ -131,6 +138,22 @@ public final class HookServer: Sendable {
         case .answer, .passthrough:
             return Data("{}".utf8)
         }
+    }
+
+    private static func allowResponse(updatedPermissions: [JSONValue]) -> Data {
+        let output: JSONValue = .object([
+            "hookSpecificOutput": .object([
+                "hookEventName": .string("PermissionRequest"),
+                "decision": .object([
+                    "behavior": .string("allow"),
+                    "updatedPermissions": .array(updatedPermissions),
+                ]),
+            ])
+        ])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        // Encoding fails only on NaN or infinity, which a decoded JSON payload cannot hold.
+        return (try? encoder.encode(output)) ?? Data("{}".utf8)
     }
 
     /// The PreToolUse stdout for an AskUserQuestion hook. Anything but an option label from the
@@ -316,10 +339,11 @@ public final class HookServer: Sendable {
             toolName: toolName,
             summary: summarize(toolName, event.toolInput),
             createdAt: now,
-            deadline: now.addingTimeInterval(windowSeconds)
+            deadline: now.addingTimeInterval(windowSeconds),
+            repoRule: RepoAllowRule.from(suggestions: event.permissionSuggestions)
         )
         let decision = await broker.request(approval)
-        return .json(200, Self.hookResponse(for: decision))
+        return .json(200, Self.hookResponse(for: decision, repoRule: approval.repoRule))
     }
 
     /// The session's own `event` hook already posts this PreToolUse, so it is not re-applied.
