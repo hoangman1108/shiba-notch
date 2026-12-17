@@ -9,7 +9,7 @@ final class SettingsWindowController {
     private let model: AppModel
     private let selection = SettingsSelection()
     private var window: NSWindow?
-    private var resizeObserver: (any NSObjectProtocol)?
+    private var observers: [any NSObjectProtocol] = []
 
     init(model: AppModel) {
         self.model = model
@@ -32,23 +32,40 @@ final class SettingsWindowController {
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.center()
-        resizeObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didResizeNotification, object: window, queue: .main
-        ) { [weak self, weak window] _ in
-            MainActor.assumeIsolated {
-                guard let self, let window else { return }
-                self.fit(window)
-            }
+        observe(NSWindow.didResizeNotification, from: window) { $0.fit(window) }
+        // Only the cap: a shorter one resizes the window, which then fits it.
+        observe(NSWindow.didChangeScreenNotification, from: window) { $0.capHeight(of: window) }
+        observe(NSApplication.didChangeScreenParametersNotification, from: nil) {
+            $0.capHeight(of: window)
         }
         return window
+    }
+
+    private func observe(
+        _ name: Notification.Name, from object: NSWindow?,
+        _ action: @escaping @MainActor (SettingsWindowController) -> Void
+    ) {
+        observers.append(NotificationCenter.default.addObserver(
+            forName: name, object: object, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                action(self)
+            }
+        })
+    }
+
+    private func capHeight(of window: NSWindow) {
+        guard let visible = (window.screen ?? .main)?.visibleFrame else { return }
+        let titleBar = window.frame.height - window.contentLayoutRect.height
+        selection.maxHeight = visible.height - titleBar
     }
 
     /// Caps the content at the screen's height, and moves a window that grew past the screen's
     /// edge back onto it.
     private func fit(_ window: NSWindow) {
+        capHeight(of: window)
         guard let visible = (window.screen ?? .main)?.visibleFrame else { return }
-        let titleBar = window.frame.height - window.contentLayoutRect.height
-        selection.maxHeight = visible.height - titleBar
         let top = min(window.frame.maxY, visible.maxY)
         let originY = max(top - window.frame.height, visible.minY)
         if originY != window.frame.minY {
