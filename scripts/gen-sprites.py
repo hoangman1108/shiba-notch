@@ -70,8 +70,9 @@ def render(sprites, palette):
             lines += [f'                "{row}",' for row in frame]
             lines.append("            ],")
         lines += ["        ]", "    )"]
-    names = ", ".join(swift_name(sprite["name"]) for sprite in sprites)
-    lines += ["", f"    public static let all: [PixelSprite] = [{names}]", "}", ""]
+    lines += ["", "    public static let all: [PixelSprite] = ["]
+    lines += [f"        {swift_name(sprite['name'])}," for sprite in sprites]
+    lines += ["    ]", "}", ""]
     return "\n".join(lines)
 
 

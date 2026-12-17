@@ -14,19 +14,19 @@ struct HeaderBand: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 20)
             Color.clear.frame(width: notchWidth)
-            HeaderStats(stats: stats)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.trailing, 20)
+            HStack(spacing: 10) {
+                HeaderStats(stats: stats)
+                SettingsButton { model.openSettings() }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.trailing, 14)
         }
         .frame(height: height)
     }
 
     private var identity: some View {
         HStack(spacing: 6) {
-            PawGlyph()
-                .fill(Theme.textPrimary)
-                .frame(width: 14, height: 14)
-                .accessibilityHidden(true)
+            LogoMark()
             Text("ShibaNotch")
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
@@ -60,6 +60,40 @@ struct HeaderBand: View {
                 spoken: failing == 1 ? "1 failing pull request" : "\(failing) failing pull requests"
             ),
         ].filter { $0.count > 0 }
+    }
+}
+
+/// A dachshund chasing a bowl of matcha. The header only exists while the panel is expanded,
+/// so the run cycle never plays behind a collapsed notch.
+private struct LogoMark: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            PixelSpriteView(sprite: .matchaBowl, isAnimating: false)
+                .frame(width: 16, height: 16)
+            PixelSpriteView(sprite: .dachshundRun, isAnimating: true)
+                .frame(width: 16, height: 16)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SettingsButton: View {
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "gearshape.fill")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(isHovered ? Theme.textPrimary : Theme.textSecondary)
+                .frame(width: 22, height: 22)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.15), value: isHovered)
+        .help("Settings")
+        .accessibilityLabel("Settings")
     }
 }
 

@@ -21,6 +21,7 @@ final class AppModel {
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?
     @ObservationIgnored var onFocused: (() -> Void)?
+    @ObservationIgnored var onOpenSettings: (() -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
@@ -114,6 +115,10 @@ final class AppModel {
             activate(app)
         }
         onFocused?()
+    }
+
+    func openSettings() {
+        onOpenSettings?()
     }
 
     /// Hook input reaches tmux only as one argv element, already validated by SessionFocuser.

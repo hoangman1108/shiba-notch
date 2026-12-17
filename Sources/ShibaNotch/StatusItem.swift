@@ -12,6 +12,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         self.panel = panel
         settings = SettingsWindowController(model: model)
         super.init()
+        model.onOpenSettings = { [weak self] in self?.openSettings() }
         statusItem.button?.image = NSImage(
             systemSymbolName: "pawprint.fill",
             accessibilityDescription: "ShibaNotch"

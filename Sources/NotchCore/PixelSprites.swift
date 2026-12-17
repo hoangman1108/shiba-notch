@@ -18,6 +18,10 @@ extension PixelSprite {
         "g": PixelColor(0xB9A897),
         "p": PixelColor(0xFFF1F5),
         "q": PixelColor(0xF4C5D3),
+        "M": PixelColor(0x8CC152),
+        "L": PixelColor(0xD4ECAA),
+        "N": PixelColor(0x3D5AA8),
+        "n": PixelColor(0x2B3F7A),
     ]
 
     public static let catPlead = PixelSprite(
@@ -96,6 +100,112 @@ extension PixelSprite {
                 "KggKWKggKKggKK..",
                 ".KKKKKKKKKKKK...",
                 "................",
+            ],
+        ]
+    )
+
+    public static let dachshundRun = PixelSprite(
+        name: "dachshund-run",
+        size: 16,
+        fps: 8,
+        frames: [
+            [
+                "................",
+                "................",
+                "................",
+                "................",
+                "..KKKK..........",
+                ".KBBBBK.........",
+                "KBEBbbbK..rrr..K",
+                "EBBBbbbKrrr...KB",
+                "PKBBbbbrrKKKKKBK",
+                ".KrrKZZSZZSBBBK.",
+                "...KZZZSZZSBBBK.",
+                "...KZZZSZZSBBBK.",
+                "...KKKKKKKKKKKK.",
+                "....KK......KK..",
+                "....KK......KK..",
+                "................",
+            ],
+            [
+                "................",
+                "................",
+                "................",
+                "................",
+                "..KKKK..........",
+                ".KBBBBK.........",
+                "KBEBbbbK..rrr..K",
+                "EBBBbbbKrrr...KB",
+                "PKBBbbbrrKKKKKBK",
+                ".KrrKZZSZZSBBBK.",
+                "...KZZZSZZSBBBK.",
+                "...KZZZSZZSBBBK.",
+                "...KKKKKKKKKKKK.",
+                "...KK........KK.",
+                "..KK..........KK",
+                "................",
+            ],
+            [
+                "................",
+                "................",
+                "................",
+                "................",
+                "..KKKK..........",
+                ".KBBBBK.........",
+                "KBEBbbbK..rrr..K",
+                "EBBBbbbKrrr...KB",
+                "PKBBbbbrrKKKKKBK",
+                ".KrrKZZSZZSBBBK.",
+                "...KZZZSZZSBBBK.",
+                "...KZZZSZZSBBBK.",
+                "...KKKKKKKKKKKK.",
+                "....KK......KK..",
+                "....KK......KK..",
+                "................",
+            ],
+            [
+                "................",
+                "................",
+                "................",
+                "................",
+                "..KKKK..........",
+                ".KBBBBK.........",
+                "KBEBbbbK..rrr..K",
+                "EBBBbbbKrrr...KB",
+                "PKBBbbbrrKKKKKBK",
+                ".KrrKZZSZZSBBBK.",
+                "...KZZZSZZSBBBK.",
+                "...KZZZSZZSBBBK.",
+                "...KKKKKKKKKKKK.",
+                ".....KK....KK...",
+                ".....KK...KK....",
+                "................",
+            ],
+        ]
+    )
+
+    public static let matchaBowl = PixelSprite(
+        name: "matcha-bowl",
+        size: 16,
+        fps: 1,
+        frames: [
+            [
+                "................",
+                ".............C..",
+                "............C...",
+                "...w........r...",
+                "..w........C....",
+                "...w......C.....",
+                "..KKKKKKKKKK....",
+                ".KLLMMMMMMLLK...",
+                "KMMMMLMMMMMMMK..",
+                "KnMMMMMMMMMMnK..",
+                "KNNNNNNNNNNNNK..",
+                "KNNPNNNNNPPNNK..",
+                ".KNPPPNNNNPNK...",
+                "..KNPNNNNNNK....",
+                "...KKCCCCKK.....",
+                "....KKKKKK......",
             ],
         ]
     )
@@ -304,5 +414,12 @@ extension PixelSprite {
         ]
     )
 
-    public static let all: [PixelSprite] = [catPlead, otterSleep, rabbitRun, shibaAsk]
+    public static let all: [PixelSprite] = [
+        catPlead,
+        dachshundRun,
+        matchaBowl,
+        otterSleep,
+        rabbitRun,
+        shibaAsk,
+    ]
 }
