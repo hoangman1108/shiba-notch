@@ -3,14 +3,23 @@
 /// hardware. New live sources (now playing, timers) become cases ranked against these.
 public enum WingActivity: Equatable, Sendable {
     case session(phase: AgentPhase, count: Int)
+    /// Turns that finished moments ago, while their completions are still queued.
+    case done(count: Int)
 
-    private static let sessionPriority: [AgentPhase] = [.waitingForApproval, .needsInput, .working]
+    private static let needsUser: [AgentPhase] = [.waitingForApproval, .needsInput]
 
-    public static func current(for sessions: [AgentSession]) -> WingActivity? {
-        for phase in sessionPriority {
+    /// `finishedCount` ranks below anything that needs the user and above work in progress:
+    /// it lasts seconds, and below .working it would rarely show while other agents run.
+    public static func current(
+        for sessions: [AgentSession],
+        finishedCount: Int = 0
+    ) -> WingActivity? {
+        for phase in needsUser {
             let count = sessions.filter { $0.phase == phase }.count
             if count > 0 { return .session(phase: phase, count: count) }
         }
-        return nil
+        if finishedCount > 0 { return .done(count: finishedCount) }
+        let working = sessions.filter { $0.phase == .working }.count
+        return working > 0 ? .session(phase: .working, count: working) : nil
     }
 }

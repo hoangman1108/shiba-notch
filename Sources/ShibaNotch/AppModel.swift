@@ -13,13 +13,19 @@ final class AppModel {
     private(set) var hotKeyError: String?
     private(set) var config: NotchConfig = .default
     private var sessionsByID: [String: AgentSession] = [:]
+    var completions = CompletionQueue()
+    var alertsEnabled = !UserDefaults.standard.bool(forKey: AppModel.alertsDisabledKey) {
+        didSet { UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsDisabledKey) }
+    }
     var gitContexts: [String: GitContext] = [:]
     var prLookups: [String: PRLinkState] = [:]
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
     @ObservationIgnored var prLookup: PRLookup?
 
-    @ObservationIgnored var onNewApproval: (() -> Void)?
-    @ObservationIgnored var onApprovalsCleared: (() -> Void)?
+    @ObservationIgnored var onNewBanner: (() -> Void)?
+    @ObservationIgnored var onBannerCleared: (() -> Void)?
+    @ObservationIgnored var isPanelExpanded: () -> Bool = { false }
+    @ObservationIgnored var completionExpiryTask: Task<Void, Never>?
     @ObservationIgnored var onFocused: (() -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
@@ -32,6 +38,7 @@ final class AppModel {
     private static let pruneInterval: Duration = .seconds(60)
     private static let maxIdle: TimeInterval = 30 * 60
     private static let minimumPRRefreshSeconds = 30
+    static let alertsDisabledKey = "completionAlertsDisabled"
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
@@ -43,7 +50,14 @@ final class AppModel {
             .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
     }
 
-    var wingActivity: WingActivity? { WingActivity.current(for: sessions) }
+    var wingActivity: WingActivity? {
+        WingActivity.current(for: sessions, finishedCount: completions.entries.count)
+    }
+
+    var banner: NotchBanner? {
+        NotchBanner.current(
+            approvals: approvals, completions: completions, alertsEnabled: alertsEnabled)
+    }
 
     private static func rank(_ phase: AgentPhase) -> Int {
         switch phase {
@@ -79,6 +93,7 @@ final class AppModel {
         approvalTask?.cancel()
         prTask?.cancel()
         pruneTask?.cancel()
+        completionExpiryTask?.cancel()
         await broker?.cancelAll()
         server?.stop()
     }
@@ -102,7 +117,11 @@ final class AppModel {
     /// Brings up the app (and tmux pane) the session runs in, then collapses the notch.
     func focus(sessionID: String) {
         guard let session = sessionsByID[sessionID] else { return }
-        switch SessionFocuser.action(for: session.focus) {
+        focus(target: session.focus)
+    }
+
+    func focus(target: FocusTarget) {
+        switch SessionFocuser.action(for: target) {
         case let .openURL(url):
             if !NSWorkspace.shared.open(url) {
                 Self.log.error("Could not open \(url.absoluteString, privacy: .public)")
@@ -186,7 +205,10 @@ final class AppModel {
     }
 
     private func handle(_ event: HookEvent) {
-        SessionReducer.apply(event, to: &sessionsByID, now: Date())
+        let now = Date()
+        let before = sessionsByID[event.sessionId]
+        SessionReducer.apply(event, to: &sessionsByID, now: now)
+        noteCompletion(for: event, before: before, now: now)
         Task { await refreshGitContext(for: event) }
     }
 
@@ -244,9 +266,10 @@ final class AppModel {
         let wasEmpty = approvals.isEmpty
         approvals = list.sorted { $0.deadline < $1.deadline }
         if hasNew {
-            onNewApproval?()
+            completions.approvalArrived()
+            onNewBanner?()
         } else if list.isEmpty, !wasEmpty {
-            onApprovalsCleared?()
+            onBannerCleared?()
         }
     }
 

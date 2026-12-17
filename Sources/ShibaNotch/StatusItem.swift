@@ -7,6 +7,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let model: AppModel
     private let panel: NotchPanelController
     private let toggleItem = NSMenuItem(title: "Hide notch", action: nil, keyEquivalent: "")
+    private let alertsItem = NSMenuItem(title: "Completion alerts", action: nil, keyEquivalent: "")
 
     init(model: AppModel, panel: NotchPanelController) {
         self.model = model
@@ -25,6 +26,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         toggleItem.action = #selector(toggleNotch)
         toggleItem.target = self
         menu.addItem(toggleItem)
+        alertsItem.action = #selector(toggleAlerts)
+        alertsItem.target = self
+        menu.addItem(alertsItem)
         menu.addItem(item("Reload config", #selector(reloadConfig)))
         menu.addItem(item("Open config folder", #selector(openConfigFolder)))
         menu.addItem(.separator())
@@ -40,6 +44,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         toggleItem.title = panel.isShown ? "Hide notch" : "Show notch"
+        alertsItem.state = model.alertsEnabled ? .on : .off
+    }
+
+    @objc private func toggleAlerts() {
+        model.toggleAlerts()
     }
 
     @objc private func toggleNotch() {
