@@ -55,10 +55,13 @@ final class SettingsWindowController {
         })
     }
 
+    /// Past this the settings scroll, so the window stays a panel rather than a full-height sheet.
+    private static let contentHeightLimit: CGFloat = 640
+
     private func capHeight(of window: NSWindow) {
         guard let visible = (window.screen ?? .main)?.visibleFrame else { return }
         let titleBar = window.frame.height - window.contentLayoutRect.height
-        selection.maxHeight = visible.height - titleBar
+        selection.maxHeight = min(visible.height - titleBar, Self.contentHeightLimit)
     }
 
     /// Caps the content at the screen's height, and moves a window that grew past the screen's

@@ -18,7 +18,9 @@ struct ChatThreadView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            // Above the messages, so an action's hover hint is drawn over them.
             ChatThreadHeader(model: model, chat: chat, isAnswering: activity != nil)
+                .zIndex(1)
             if let notice = model.chatNotice { ErrorBanner(text: notice) }
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(chat.messages) { message in
@@ -78,6 +80,7 @@ private struct ChatThreadHeader: View {
                 Spacer(minLength: 8)
                 if confirmingDelete { deleteConfirmation } else { actions }
             }
+            .zIndex(1)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: chat.title)
                     .font(.system(size: 14, weight: .semibold))
@@ -113,6 +116,16 @@ private struct ChatThreadHeader: View {
             }
             // While an answer streams the CLI is writing the session; two writers would clash.
             .disabled(!chat.sessionStarted || isAnswering)
+            if chat.agent == .claude {
+                IconButton(
+                    symbol: "macwindow",
+                    help: "Move this chat to Claude Desktop"
+                ) {
+                    Task { await model.openChatInDesktop(chat.id) }
+                }
+                // The CLI refuses a session that a running claude process still holds.
+                .disabled(!chat.sessionStarted || isAnswering)
+            }
             IconButton(symbol: "square.and.pencil", help: "New chat") { model.selectedChatID = nil }
             IconButton(symbol: "trash", help: "Delete chat") { confirmingDelete = true }
         }
@@ -138,6 +151,10 @@ private struct IconButton: View {
     let help: String
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
+    /// Drawn here because AppKit tooltips (`.help`) don't show in the non-activating panel
+    /// while another app is active.
+    @State private var showsHint = false
+    @State private var hintTask: Task<Void, Never>?
 
     var body: some View {
         Button(action: action) {
@@ -148,7 +165,35 @@ private struct IconButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
-        .help(help)
+        .overlay(alignment: .topTrailing) {
+            if showsHint {
+                Text(help)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Theme.surfaceTooltip, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.surfaceCardRing))
+                    .shadow(color: .black.opacity(0.5), radius: 6, y: 2)
+                    .fixedSize()
+                    .offset(y: 26)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .onHover { hovering in
+            hintTask?.cancel()
+            guard hovering else {
+                showsHint = false
+                return
+            }
+            hintTask = Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.12)) { showsHint = true }
+            }
+        }
         .accessibilityLabel(help)
     }
 }

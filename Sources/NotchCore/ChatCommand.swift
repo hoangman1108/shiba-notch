@@ -140,6 +140,38 @@ public enum ChatCommand {
         return "cd \(shellQuote(directory.path)) && \(resume)"
     }
 
+    /// `script` and its arguments for Open in Claude Desktop: `claude --desktop --resume`, which
+    /// refuses to run unless stdin and stdout are a terminal, so `script` gives it a pseudo-tty
+    /// instead of a Terminal window. Claude only; Codex has no desktop handoff. Like a chat run,
+    /// the CLI's own folder leads PATH (an npm install needs its `node`) and the launching
+    /// session's variables are dropped.
+    public static func desktopHandoff(for chat: Chat, directory: URL, claude: String) -> [String]? {
+        guard chat.agent == .claude, let sessionID = chat.sessionID, chat.sessionStarted else {
+            return nil
+        }
+        let folder = (claude as NSString).deletingLastPathComponent
+        let line =
+            "unset \(hostSessionVariables.sorted().joined(separator: " ")); "
+            + "PATH=\(shellQuote(folder)):\"$PATH\"; export PATH; "
+            + "cd \(shellQuote(directory.path)) && "
+            + "exec \(shellQuote(claude)) --desktop --resume \(shellQuote(sessionID))"
+        return ["/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c", line]
+    }
+
+    /// What `claude --desktop` printed through the pseudo-tty, without its colour codes and the
+    /// `^D` and backspaces the tty echoes when `script` reads the end of its stdin, for the
+    /// notice when the handoff fails.
+    public static func desktopHandoffMessage(_ output: Data) -> String {
+        let visible = String(decoding: output, as: UTF8.self)
+            .replacingOccurrences(
+                of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "^D", with: "")
+            .unicodeScalars.filter { $0 == "\n" || $0.properties.generalCategory != .control }
+        let text = String(String.UnicodeScalarView(visible))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? "Claude Desktop couldn't open this chat." : text
+    }
+
     static func shellQuote(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
