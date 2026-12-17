@@ -20,12 +20,22 @@ enum InstanceTakeover {
     }
 
     /// Matches installed and dev-bundle copies by bundle id, and `swift run` binaries by name.
+    /// Only older copies count, so two copies launched together do not quit each other.
     private static func otherCopies() -> [NSRunningApplication] {
         let me = NSRunningApplication.current
         return NSWorkspace.shared.runningApplications.filter { app in
-            guard app.processIdentifier != me.processIdentifier else { return false }
+            guard app.processIdentifier != me.processIdentifier, isOlder(app, than: me) else {
+                return false
+            }
             if let id = app.bundleIdentifier, id == me.bundleIdentifier { return true }
             return app.executableURL?.lastPathComponent == "ShibaNotch"
         }
+    }
+
+    private static func isOlder(_ app: NSRunningApplication, than me: NSRunningApplication) -> Bool {
+        guard let theirs = app.launchDate, let mine = me.launchDate, theirs != mine else {
+            return app.processIdentifier < me.processIdentifier
+        }
+        return theirs < mine
     }
 }

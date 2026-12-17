@@ -45,7 +45,8 @@ To create the identity once:
    **Code Signing**. Click **Create**, keep the login keychain.
 4. Check that it shows up: `security find-identity -p codesigning`
 5. Run `scripts/install.sh`. If macOS asks whether `codesign` may use the key, click
-   **Always Allow**.
+   **Allow**. **Always Allow** skips the prompt on later builds, but then any program running as
+   you can sign a swapped binary as ShibaNotch and keep its permissions.
 
 The first signed build is a new signer, so grant Automation again when asked. Later builds keep
 the grants.

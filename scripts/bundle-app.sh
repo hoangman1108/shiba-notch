@@ -45,7 +45,8 @@ plutil -lint "$app/Contents/Info.plist"
 # A stable identity keeps the designated requirement fixed across rebuilds, so TCC grants and
 # the login item survive. -v is left off: a self-signed cert counts as untrusted but still signs.
 identity="${SIGN_IDENTITY:-ShibaNotch Local}"
-if security find-identity -p codesigning 2>/dev/null | grep -qF "\"$identity\""; then
+identities="$(security find-identity -p codesigning 2>/dev/null || true)"
+if grep -qF "\"$identity\"" <<<"$identities"; then
 	codesign --force --sign "$identity" "$app"
 	echo "Signed with \"$identity\""
 else

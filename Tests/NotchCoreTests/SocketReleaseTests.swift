@@ -57,6 +57,21 @@ import Testing
         #expect(freed)
     }
 
+    @Test func stoppedServerDoesNotRemoveItsSuccessorsSocket() async throws {
+        let directory = Self.uniqueDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let old = Self.server(in: directory)
+        try old.start()
+        old.stop()
+        let new = Self.server(in: directory)
+        try new.start()
+        defer { new.stop() }
+
+        try await Task.sleep(for: .milliseconds(500))
+
+        #expect(try UnixSocketFile.isLive(path: directory.appendingPathComponent("n.sock").path))
+    }
+
     @Test func staleSocketFileCountsAsFree() async throws {
         let directory = Self.uniqueDirectory()
         let server = Self.server(in: directory)

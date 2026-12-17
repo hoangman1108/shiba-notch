@@ -48,13 +48,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "ShibaNotch could not start its hook server"
-        alert.informativeText = """
-            \(error)
-
-            Socket: \(NotchPaths.socketURL.path)
-            Another program still holds the socket after ShibaNotch asked older copies to quit.
-            Quit it and open ShibaNotch again.
-            """
+        var details = "\(error)\n\nSocket: \(NotchPaths.socketURL.path)"
+        if case HookServerError.anotherInstanceRunning = error {
+            details += "\nSomething still holds it after ShibaNotch asked older copies to quit."
+                + " Quit that program and open ShibaNotch again."
+        }
+        alert.informativeText = details
         NSApp.activate()
         alert.runModal()
         NSApp.terminate(nil)

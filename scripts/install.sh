@@ -4,7 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bundle_id="dev.shiba.notch"
 built="$root/build/ShibaNotch.app"
-apps_dir="${INSTALL_DIR:-$HOME/Applications}"
+apps_dir="$HOME/Applications"
 target="$apps_dir/ShibaNotch.app"
 
 is_running() {
