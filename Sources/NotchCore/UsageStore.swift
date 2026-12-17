@@ -23,7 +23,8 @@ public actor UsageStore {
     /// Eight days so the rolling seven-day total still has every entry right after midnight.
     static let retention: TimeInterval = 8 * 86400
     private static let chunkSize = 8 << 20
-    private static let cacheVersion = 1
+    // 2: TokenEntry gained cacheWrite1h, so entries cached by version 1 are read again.
+    private static let cacheVersion = 2
 
     public static var defaultProjectsRoot: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
