@@ -18,6 +18,7 @@ struct AgentDetailView: View {
                 if let message = session.lastMessage { lastMessage(message) }
             }
             ReplySection(model: model, session: session)
+            ChangesSection(model: model, sessionId: session.id)
             ActivitySection(entries: Array(model.activityLog.recent(for: session.id).reversed()))
         }
     }

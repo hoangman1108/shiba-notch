@@ -40,6 +40,10 @@ enum Theme {
     static let statusWorkingText = Color(red: 0x64 / 255, green: 0xB5 / 255, blue: 1)
     static let statusDangerText = Color(red: 1, green: 0x73 / 255, blue: 0x73 / 255)
 
+    // Line tints under textCode in the Changes diff; the +/− prefix carries the meaning too.
+    static let diffAddedFill = Color(nsColor: .systemGreen).opacity(0.16)
+    static let diffRemovedFill = Color(nsColor: .systemRed).opacity(0.16)
+
     // #1A7F37: white label 5.08:1. System green would measure 2.02:1.
     static let actionApprove = Color(red: 0x1A / 255, green: 0x7F / 255, blue: 0x37 / 255)
     // #B42318: white label 6.57:1, for actions that delete without the Trash.

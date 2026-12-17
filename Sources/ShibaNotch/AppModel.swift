@@ -28,6 +28,10 @@ final class AppModel {
     var gitContexts: [String: GitContext] = [:]
     var outbox = Outbox()
     var prLookups: [String: PRLinkState] = [:]
+    var turnChanges: [String: TurnChanges] = [:]
+    var turnDiffErrors: [String: String] = [:]
+    var readingTurnDiffs: Set<String> = []
+    @ObservationIgnored var turnPrompts: [String: String] = [:]
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
     @ObservationIgnored let turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?

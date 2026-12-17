@@ -203,7 +203,11 @@ final class NotchPanelController {
             model: model,
             layout: layout,
             onCollapse: { [weak self] in self?.collapse() },
-            onOpenApprovals: { [weak self] in self?.expand(.hover) }
+            onOpenApprovals: { [weak self] in self?.expand(.hover) },
+            onShowChanges: { [weak self] sessionId in
+                self?.expand(.hover)
+                model.showChanges(sessionId: sessionId)
+            }
         )
         let hostingView = FirstMouseHostingView(rootView: root)
         hostingView.sizingOptions = []
