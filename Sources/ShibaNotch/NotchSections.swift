@@ -73,7 +73,7 @@ struct ExpandedNotchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 banners
-                SessionsSection(sessions: model.sessions)
+                SessionsSection(sessions: model.sessions, links: model.sessionLinks)
                 PullRequestsSection(prs: model.prs)
             }
             .padding(.horizontal, Self.horizontalInset)
@@ -282,6 +282,7 @@ struct ApprovalRow: View {
 
 struct SessionsSection: View {
     let sessions: [AgentSession]
+    var links: [String: SessionLink] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let rowTransition = AnyTransition.asymmetric(
@@ -296,7 +297,7 @@ struct SessionsSection: View {
                 EmptyRow(text: "No Claude Code sessions")
             }
             ForEach(sessions) { session in
-                SessionRow(session: session)
+                SessionRow(session: session, link: links[session.id])
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }
@@ -309,6 +310,7 @@ private let glyphColumnWidth: CGFloat = 14
 
 struct SessionRow: View {
     let session: AgentSession
+    var link: SessionLink?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -334,6 +336,7 @@ struct SessionRow: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
+                if let link { SessionPRLine(link: link) }
                 if let message = session.lastMessage, !message.isEmpty {
                     Text(message)
                         .font(.caption)

@@ -87,6 +87,10 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
     public var ciState: CIState
     public var reviewDecision: String?
     public var updatedAt: Date?
+    /// Empty until known: search hits get it from the GraphQL enrichment.
+    public var headRefName: String
+    /// nil when not fetched (watched-repo listings carry no review threads).
+    public var unresolvedThreads: Int?
 
     public init(
         repo: String,
@@ -97,7 +101,9 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
         role: PRRole,
         ciState: CIState = .none,
         reviewDecision: String? = nil,
-        updatedAt: Date? = nil
+        updatedAt: Date? = nil,
+        headRefName: String = "",
+        unresolvedThreads: Int? = nil
     ) {
         self.repo = repo
         self.number = number
@@ -108,5 +114,7 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
         self.ciState = ciState
         self.reviewDecision = reviewDecision
         self.updatedAt = updatedAt
+        self.headRefName = headRefName
+        self.unresolvedThreads = unresolvedThreads
     }
 }

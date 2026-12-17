@@ -199,7 +199,8 @@ public enum PRServiceError: LocalizedError, Equatable, CustomStringConvertible {
 
 public struct PRService: Sendable {
     static let searchFields = "id,number,title,url,repository,isDraft,updatedAt"
-    static let repoFields = "number,title,url,isDraft,updatedAt,reviewDecision,statusCheckRollup"
+    static let repoFields =
+        "number,title,url,isDraft,updatedAt,reviewDecision,statusCheckRollup,headRefName"
     static let ghCandidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
 
     private let runner: any CommandRunner
@@ -308,7 +309,11 @@ public struct PRService: Sendable {
             "--json", Self.repoFields, "--limit", "30",
         ])
         let items = try Self.decoder.decode([RepoListItem].self, from: data)
-        return items.map { $0.pullRequest(repo: repo) }
+        return items.map { item in
+            var pr = item.pullRequest(repo: repo)
+            pr.headRefName = item.headRefName ?? ""
+            return pr
+        }
     }
 
     // One GraphQL round trip covers up to 100 PRs, versus one gh process per PR.
@@ -321,6 +326,7 @@ public struct PRService: Sendable {
             "api", "graphql", "-f", "query=\(Self.enrichmentQuery(nodeIDs: ids))",
         ])
         let statuses = try Self.parseEnrichment(data)
+        let reviews = try Self.parseReviewInfo(data)
         let idToKey = Dictionary(nodeIDs.map { ($1, $0) }) { first, _ in first }
         var byKey: [String: NodeStatus] = [:]
         for status in statuses {
@@ -331,6 +337,10 @@ public struct PRService: Sendable {
             var enriched = pr
             enriched.ciState = status.ciState
             enriched.reviewDecision = status.reviewDecision
+            if let review = reviews[status.id] {
+                enriched.headRefName = review.headRefName
+                enriched.unresolvedThreads = review.unresolvedThreads
+            }
             return enriched
         }
     }
@@ -413,6 +423,7 @@ extension PRService {
         }
         return """
             query { nodes(ids: [\(literals.joined(separator: ","))]) { ... on PullRequest { id \
+            headRefName reviewThreads(first: 100) { nodes { isResolved } } \
             reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state \
             contexts(first: 100) { nodes { __typename ... on CheckRun { status conclusion } \
             ... on StatusContext { state } } } } } } } } } }
@@ -546,6 +557,7 @@ struct RepoListItem: Decodable {
     let updatedAt: Date?
     let reviewDecision: String?
     let statusCheckRollup: [CheckContext]?
+    let headRefName: String?
 
     func pullRequest(repo configured: String) -> PullRequest {
         PullRequest(
@@ -610,4 +622,46 @@ extension Optional where Wrapped == String {
         guard let value = self, !value.isEmpty else { return nil }
         return value
     }
+}
+
+extension PRService {
+    /// Head branch and open review threads, decoded in a pass separate from the CI parsing.
+    static func parseReviewInfo(_ data: Data) throws -> [String: ReviewInfo] {
+        let response = try decoder.decode(ReviewInfoResponse.self, from: data)
+        var byID: [String: ReviewInfo] = [:]
+        for node in response.data?.nodes ?? [] {
+            guard let node else { continue }
+            let threads = node.reviewThreads?.nodes.filter { !$0.isResolved }.count
+            byID[node.id] = ReviewInfo(
+                headRefName: node.headRefName ?? "", unresolvedThreads: threads)
+        }
+        return byID
+    }
+}
+
+struct ReviewInfo: Equatable {
+    let headRefName: String
+    let unresolvedThreads: Int?
+}
+
+struct ReviewInfoResponse: Decodable {
+    struct Payload: Decodable {
+        let nodes: [Node?]
+    }
+
+    struct Node: Decodable {
+        let id: String
+        let headRefName: String?
+        let reviewThreads: Threads?
+    }
+
+    struct Threads: Decodable {
+        let nodes: [Thread]
+    }
+
+    struct Thread: Decodable {
+        let isResolved: Bool
+    }
+
+    let data: Payload?
 }
