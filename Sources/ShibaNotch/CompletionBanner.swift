@@ -5,6 +5,8 @@ import SwiftUI
 struct CompletionBanner: View {
     let completion: Completion
     let othersCount: Int
+    /// The turn's before/after pair of the session's local page, when one was captured.
+    var captures: TurnCapture?
     /// Nil once the session has ended, since its diff went with it.
     let onShowChanges: (() -> Void)?
     let onOpen: () -> Void
@@ -25,6 +27,7 @@ struct CompletionBanner: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if let captures { thumbnails(captures) }
             if let diff = completion.turnDiff, !diff.isEmpty {
                 if let onShowChanges {
                     ShowChangesButton(summary: diff, action: onShowChanges)
@@ -44,6 +47,17 @@ struct CompletionBanner: View {
         .padding(.horizontal, 14)
         .frame(height: NotchGeometry.bannerContentHeight)
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func thumbnails(_ turn: TurnCapture) -> some View {
+        if let onShowChanges {
+            Button(action: onShowChanges) { CaptureThumbnails(turn: turn) }
+                .buttonStyle(PressScaleStyle())
+                .help(turn.diff.map { "Show before and after, \($0.label)" }
+                    ?? "Show before and after")
+        } else {
+            CaptureThumbnails(turn: turn)
+        }
     }
 
     private var doneTile: some View {
