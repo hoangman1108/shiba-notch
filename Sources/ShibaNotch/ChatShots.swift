@@ -43,7 +43,7 @@
             }
         }
 
-        func view(storeIn folder: URL) throws -> some View {
+        func view(storeIn folder: URL, size: CGSize? = nil) throws -> some View {
             let now = Date()
             let store = ChatStore(directory: folder.appendingPathComponent("store-\(rawValue)"))
             let fixtures = ChatShotFixtures(now: now)
@@ -70,7 +70,7 @@
             }
             let layout = NotchLayout()
             layout.mode = .expanded
-            return ShotBackdrop(size: canvasSize) {
+            return ShotBackdrop(size: size ?? canvasSize) {
                 NotchRootView(
                     model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
                     onShowChanges: { _ in }
