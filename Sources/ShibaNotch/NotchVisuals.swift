@@ -138,39 +138,6 @@ struct CountdownRing: View {
     }
 }
 
-/// A rounded square, unlike the round session avatars, so repos never read as sessions.
-struct RepoMonogram: View {
-    let repo: String
-
-    var body: some View {
-        let entry = Self.paletteEntry(for: repo)
-        Text(Self.letters(for: repo))
-            .font(.system(size: 9, weight: .bold, design: .rounded))
-            .foregroundStyle(entry.text)
-            .frame(width: 20, height: 20)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(entry.fill))
-            .accessibilityHidden(true)
-    }
-
-    static func letters(for repo: String) -> String {
-        let name = repo.split(separator: "/").last ?? Substring(repo)
-        let parts = name.split(whereSeparator: { "-_.".contains($0) })
-        guard parts.count >= 2 else { return (parts.first?.prefix(2) ?? "").uppercased() }
-        return (parts[0].prefix(1) + parts[1].prefix(1)).uppercased()
-    }
-
-    /// FNV-1a, never `String.hashValue`: that is reseeded per launch and would reshuffle colors.
-    static func paletteEntry(for repo: String) -> (fill: Color, text: Color) {
-        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-        for byte in repo.utf8 {
-            hash ^= UInt64(byte)
-            hash = hash &* 0x100_0000_01b3
-        }
-        let palette = Theme.monogramPalette
-        return palette[Int(hash % UInt64(palette.count))]
-    }
-}
-
 /// Static on purpose: empty states sit in a panel opened many times a day.
 struct EmptyIllustration: View {
     enum Kind {

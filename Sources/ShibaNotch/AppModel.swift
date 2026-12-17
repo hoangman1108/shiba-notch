@@ -35,9 +35,7 @@ final class AppModel {
             .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
     }
 
-    var hasActiveSessions: Bool {
-        sessionsByID.values.contains { $0.phase != .ended }
-    }
+    var wingActivity: WingActivity? { WingActivity.current(for: sessions) }
 
     private static func rank(_ phase: AgentPhase) -> Int {
         switch phase {

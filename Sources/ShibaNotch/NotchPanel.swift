@@ -225,7 +225,7 @@ final class NotchPanelController {
     }
 
     private func collapsedRect(_ geometry: NotchGeometry) -> NSRect {
-        let width = geometry.collapsedWidth(showWings: model.hasActiveSessions)
+        let width = geometry.collapsedWidth(showWings: model.wingActivity != nil)
         return geometry.visibleRect(width: width, height: geometry.notchSize.height)
     }
 

@@ -128,13 +128,17 @@ struct PullRequestRow: View {
         Button {
             NSWorkspace.shared.open(pr.url)
         } label: {
-            // Same 28pt column and 10pt gap as session rows, so titles share one leading edge.
+            // The CI dot takes the 28pt avatar column, so PR and session titles share one edge.
             HStack(alignment: .center, spacing: 10) {
-                RepoMonogram(repo: pr.repo).frame(width: glyphColumnWidth)
-                HStack(alignment: .center, spacing: 8) {
+                CIDot(pr: pr).frame(width: glyphColumnWidth)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     title
                     Spacer(minLength: 8)
-                    PRStatusCluster(pr: pr)
+                    Text(pr.repoName)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
             .padding(.horizontal, 8)
@@ -177,7 +181,7 @@ struct PullRequestRow: View {
     }
 
     private var accessibilityText: String {
-        let repoName = pr.repo.split(separator: "/").last.map(String.init) ?? pr.repo
+        let repoName = pr.repoName
         let state = pr.isDraft ? ", draft" : ""
         var ci = pr.ciState.label
         if pr.checksTotal > 0 {
@@ -190,9 +194,8 @@ struct PullRequestRow: View {
     }
 }
 
-/// One fixed column of CI dots at the trailing edge of every row. Exact check counts live in the
-/// tooltip and the VoiceOver label, not on screen.
-private struct PRStatusCluster: View {
+/// Exact check counts live in the tooltip and the VoiceOver label, not on screen.
+private struct CIDot: View {
     let pr: PullRequest
 
     var body: some View {
@@ -204,7 +207,6 @@ private struct PRStatusCluster: View {
             }
         }
         .frame(width: 8, height: 8)
-        .frame(width: 14)
         .animation(.easeOut(duration: 0.2), value: pr.ciState)
         .help(pr.ciTooltip)
         .accessibilityHidden(true)
@@ -212,6 +214,8 @@ private struct PRStatusCluster: View {
 }
 
 extension PullRequest {
+    var repoName: String { repo.split(separator: "/").last.map(String.init) ?? repo }
+
     var ciTooltip: String {
         guard checksTotal > 0 else { return ciState.label }
         return "\(ciState.label): \(min(checksPassed, checksTotal)) of \(checksTotal) checks passed"

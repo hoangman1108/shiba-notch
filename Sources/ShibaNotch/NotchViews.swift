@@ -58,7 +58,7 @@ struct NotchRootView: View {
             content.clipShape(reduceMotion ? expandedShape : currentShape)
         }
         .frame(width: layout.expandedWidth, height: layout.maxExpandedHeight, alignment: .top)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.hasActiveSessions)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.wingActivity)
         .animation(
             reduceMotion ? nil : .spring(duration: 0.3, bounce: 0),
             value: layout.expandedHeight
@@ -85,6 +85,7 @@ struct NotchRootView: View {
     private var content: some View {
         ZStack(alignment: .top) {
             CollapsedNotchView(
+                activity: model.wingActivity,
                 sessions: model.sessions,
                 notchWidth: layout.notchSize.width
             )
@@ -110,7 +111,7 @@ struct NotchRootView: View {
     }
 
     private var collapsedShape: NotchShape {
-        let wings = model.hasActiveSessions ? 2 * NotchGeometry.wingWidth : 0
+        let wings = model.wingActivity != nil ? 2 * NotchGeometry.wingWidth : 0
         return NotchShape(
             width: layout.notchSize.width + wings,
             height: layout.notchSize.height,
@@ -149,31 +150,50 @@ struct NotchRootView: View {
 }
 
 /// Stays mounted at opacity 0 while expanded, so it runs no repeating effect: one would keep
-/// drawing behind the expanded panel, and a dismissed notch must not nag.
+/// drawing behind the expanded panel, and a dismissed notch must not nag. Each wing holds one
+/// item of the current `WingActivity`: the leading wing its glyph, the trailing wing a count.
 struct CollapsedNotchView: View {
+    let activity: WingActivity?
     let sessions: [AgentSession]
     let notchWidth: CGFloat
 
-    private static let dotsPerWing = 2
-
     var body: some View {
-        let wings = Self.split(sessions)
         HStack(spacing: 0) {
-            wing(wings.left, overflow: 0)
-                .padding(.trailing, 6)
-                .frame(width: NotchGeometry.wingWidth, alignment: .trailing)
+            leading
+                .frame(width: NotchGeometry.wingWidth)
             Color.clear.frame(width: notchWidth)
-            wing(wings.right, overflow: wings.overflow)
-                .padding(.leading, 6)
-                .frame(width: NotchGeometry.wingWidth, alignment: .leading)
+            trailing
+                .frame(width: NotchGeometry.wingWidth)
         }
-        .animation(.easeOut(duration: 0.15), value: wings.left.map(\.id) + wings.right.map(\.id))
+        .animation(.easeOut(duration: 0.15), value: activity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spokenSummary(sessions))
     }
 
-    /// Built from every session, overflow included, because the wing avatars differ by color
-    /// and shape only.
+    @ViewBuilder private var leading: some View {
+        switch activity {
+        case .session(let phase, _):
+            MiniAvatar(phase: phase).transition(.opacity)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    /// A count of 1 says nothing the glyph does not, so the wing stays empty.
+    @ViewBuilder private var trailing: some View {
+        switch activity {
+        case .session(let phase, let count) where count > 1:
+            Text(count > 9 ? "9+" : "\(count)")
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundStyle(phase.textColor)
+                .fixedSize()
+                .transition(.opacity)
+        case .session, nil:
+            EmptyView()
+        }
+    }
+
+    /// Built from every session: the wings show only the highest-priority one.
     static func spokenSummary(_ sessions: [AgentSession]) -> String {
         guard !sessions.isEmpty else { return "No Claude sessions" }
         var parts = [sessions.count == 1 ? "1 session" : "\(sessions.count) sessions"]
@@ -183,42 +203,5 @@ struct CollapsedNotchView: View {
             if count > 0 { parts.append("\(count) \(phase.label.lowercased())") }
         }
         return parts.joined(separator: ", ")
-    }
-
-    /// Stable id order so an avatar keeps its slot while its session works, filled alternately
-    /// so both wings stay balanced. Two 10pt avatars fill the 24pt a wing has inside its
-    /// padding, so past four sessions the right wing ends in a "+N" count.
-    private static func split(
-        _ sessions: [AgentSession]
-    ) -> (left: [AgentSession], right: [AgentSession], overflow: Int) {
-        let ordered = sessions.sorted { $0.id < $1.id }
-        let capacity = 2 * dotsPerWing
-        guard ordered.count > capacity else {
-            let indices = Array(ordered.indices)
-            return (
-                indices.filter { $0.isMultiple(of: 2) }.map { ordered[$0] },
-                indices.filter { !$0.isMultiple(of: 2) }.map { ordered[$0] },
-                0
-            )
-        }
-        let left = Array(ordered.prefix(dotsPerWing))
-        let right = [ordered[dotsPerWing]]
-        return (left, right, ordered.count - left.count - right.count)
-    }
-
-    private func wing(_ items: [AgentSession], overflow: Int) -> some View {
-        HStack(spacing: 3) {
-            ForEach(items) { session in
-                MiniAvatar(phase: session.phase)
-                    .transition(.opacity)
-            }
-            if overflow > 0 {
-                // Two digits would run past the 30pt wing into the corner curve.
-                Text(overflow > 9 ? "9+" : "+\(overflow)")
-                    .font(.system(size: 9, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize()
-            }
-        }
     }
 }

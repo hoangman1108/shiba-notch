@@ -46,28 +46,9 @@ enum Theme {
     static let actionApprove = Color(red: 0x1A / 255, green: 0x7F / 255, blue: 0x37 / 255)
     static let actionLabel = Color.white
 
-    // Chromatic entries stay >= 29 degrees (HSL) from every status hue, stone is near-neutral,
-    // so a repo badge never reads as a state.
-    // Letters on fill measure 7.1-11.5:1 across black, card and hover.
-    static let monogramPalette: [(fill: Color, text: Color)] = [
-        (fill: hex(0x8B5CF6).opacity(0.24), text: hex(0xC4B5FD)),
-        (fill: hex(0xD946EF).opacity(0.24), text: hex(0xF0ABFC)),
-        (fill: hex(0xEC4899).opacity(0.24), text: hex(0xF9A8D4)),
-        (fill: hex(0x14B8A6).opacity(0.24), text: hex(0x5EEAD4)),
-        (fill: hex(0x78716C).opacity(0.24), text: hex(0xD6D3D1)),
-    ]
-
     static let fadeMask = LinearGradient(
         colors: [.black, .clear],
         startPoint: .top,
         endPoint: .bottom
     )
-
-    private static func hex(_ value: UInt32) -> Color {
-        Color(
-            red: Double((value >> 16) & 0xFF) / 255,
-            green: Double((value >> 8) & 0xFF) / 255,
-            blue: Double(value & 0xFF) / 255
-        )
-    }
 }
