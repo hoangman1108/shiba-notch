@@ -43,7 +43,7 @@ struct HeaderBand: View {
                 symbol: "hand.raised.fill",
                 color: Theme.statusAttention,
                 count: approvals,
-                spoken: approvals == 1 ? "1 approval waiting" : "\(approvals) approvals waiting"
+                spoken: "\(approvals) waiting on you"
             ),
             HeaderStat(
                 id: "working",

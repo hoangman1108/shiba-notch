@@ -172,6 +172,20 @@ struct CompletionQueueTests {
         return queue
     }
 
+    @Test func onlyAQuestionApprovalMakesAQuestionBanner() {
+        let question = AskedQuestion(question: "Which?", header: nil, options: ["A", "B"])
+        let plain = approval()
+        let asking = PendingApproval(
+            id: UUID(), sessionId: "other", cwd: "/x", toolName: "AskUserQuestion",
+            summary: "Which?", createdAt: now, deadline: now.addingTimeInterval(30),
+            question: question
+        )
+
+        #expect(banner([asking], queue())?.isQuestion == true)
+        #expect(banner([plain], queue())?.isQuestion == false)
+        #expect(banner([], queue("s1"))?.isQuestion == false)
+    }
+
     @Test func showsTheLatestAndCountsTheRest() {
         let queue = queue("a", "b", "c")
         #expect(queue.latest?.sessionId == "c")

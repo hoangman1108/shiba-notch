@@ -31,7 +31,7 @@ public enum HookServerError: Error, Equatable, CustomStringConvertible {
 }
 
 /// Minimal HTTP/1.1 server on a Unix domain socket for `hooks/notch-hook.sh`.
-/// Routes: POST /event, POST /approval, GET /state.
+/// Routes: POST /event, POST /approval, POST /question, GET /state.
 public final class HookServer: Sendable {
     public typealias EventHandler = @Sendable (HookEvent) async -> Void
     public typealias SnapshotProvider = @Sendable () async -> Data
@@ -128,9 +128,20 @@ public final class HookServer: Sendable {
         case .deny:
             let body = #"{"behavior":"deny","message":"Denied from ShibaNotch"}}}"#
             return Data((prefix + body).utf8)
-        case .passthrough:
+        case .answer, .passthrough:
             return Data("{}".utf8)
         }
+    }
+
+    /// The PreToolUse stdout for an AskUserQuestion hook. Anything but an option label from the
+    /// question itself answers `{}`, so Claude Code shows its own question prompt.
+    public static func questionResponse(for decision: ApprovalDecision, toolInput: JSONValue)
+        -> Data
+    {
+        guard case .answer(let label) = decision,
+            let data = AskedQuestion.hookResponse(answer: label, toolInput: toolInput)
+        else { return Data("{}".utf8) }
+        return data
     }
 
     private func makeListener(path: String) throws -> NWListener {
@@ -261,6 +272,8 @@ public final class HookServer: Sendable {
             return await handleEvent(request.body)
         case ("POST", "/approval"):
             return await handleApproval(request.body)
+        case ("POST", "/question"):
+            return await handleQuestion(request.body)
         case ("GET", "/state"):
             return .json(200, await snapshot())
         default:
@@ -290,10 +303,12 @@ public final class HookServer: Sendable {
             return .error(400, "approval event has no tool_name")
         }
         await onEvent(event)
+        // Claude Code asks this after a question hook returned {}. An Allow here carries no
+        // answer, so the question goes straight to Claude Code's own prompt.
+        if toolName == "AskUserQuestion" {
+            return .json(200, Self.hookResponse(for: .passthrough))
+        }
         let now = Date()
-        let window =
-            TimeInterval(approvalWindow.components.seconds)
-            + TimeInterval(approvalWindow.components.attoseconds) / 1e18
         let approval = PendingApproval(
             id: UUID(),
             sessionId: event.sessionId,
@@ -301,10 +316,42 @@ public final class HookServer: Sendable {
             toolName: toolName,
             summary: summarize(toolName, event.toolInput),
             createdAt: now,
-            deadline: now.addingTimeInterval(window)
+            deadline: now.addingTimeInterval(windowSeconds)
         )
         let decision = await broker.request(approval)
         return .json(200, Self.hookResponse(for: decision))
+    }
+
+    /// The session's own `event` hook already posts this PreToolUse, so it is not re-applied.
+    private func handleQuestion(_ body: Data) async -> HTTPResponse {
+        let event: HookEvent
+        do {
+            event = try HookEvent.decode(body)
+        } catch {
+            return .error(400, "invalid hook event JSON: \(error)")
+        }
+        let passthrough = HTTPResponse.json(200, Data("{}".utf8))
+        guard event.toolName == "AskUserQuestion", let toolInput = event.toolInput,
+            let asked = AskedQuestion.chipEligible(from: toolInput)
+        else { return passthrough }
+        let now = Date()
+        let approval = PendingApproval(
+            id: UUID(),
+            sessionId: event.sessionId,
+            cwd: event.cwd,
+            toolName: "AskUserQuestion",
+            summary: asked.question,
+            createdAt: now,
+            deadline: now.addingTimeInterval(windowSeconds),
+            question: asked
+        )
+        let decision = await broker.request(approval)
+        return .json(200, Self.questionResponse(for: decision, toolInput: toolInput))
+    }
+
+    private var windowSeconds: TimeInterval {
+        TimeInterval(approvalWindow.components.seconds)
+            + TimeInterval(approvalWindow.components.attoseconds) / 1e18
     }
 }
 

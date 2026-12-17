@@ -18,6 +18,14 @@
   payload is posted unchanged and click-to-focus falls back to activating Claude. On a Mac
   without the Command Line Tools, `/usr/bin/python3` is a stub that offers to install them, so
   keep `jq` (shipped in `/usr/bin` since macOS 15) on PATH.
+- `notch-hook.sh question` posts an AskUserQuestion call and prints the notch's answer as
+  `allow` plus `updatedInput` with `answers`. Only a single, single-choice question gets chips;
+  any other shape, a timeout, a closed app or an error prints `{}` and Claude Code shows its own
+  question. It uses the same `approvalWindowSeconds`. While it waits, the app or terminal does
+  not show the question, so keep that window short.
+- After a `{}` from the question hook, Claude Code also sends a `PermissionRequest` for
+  `AskUserQuestion`. The app answers that one `{}` at once, so the question is not offered a
+  second time as an Allow/Deny banner.
 - The app treats end-of-input on an approval connection as the hook having gone away and answers
   `{}` at once. A custom client must keep its write side open until the reply arrives; curl does.
 
@@ -41,7 +49,8 @@ Merge this into `~/.claude/settings.json`, replacing
       { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
     ],
     "PreToolUse": [
-      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
+      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] },
+      { "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh question", "timeout": 130 }] }
     ],
     "Notification": [
       { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
@@ -56,8 +65,8 @@ Merge this into `~/.claude/settings.json`, replacing
 }
 ```
 
-The approval `timeout` (130 s) is longer than the script's own `curl --max-time 120`, so the
-script always gets to print `{}` before Claude Code kills it.
+The approval and question `timeout` (130 s) is longer than the script's own
+`curl --max-time 120`, so the script always gets to print `{}` before Claude Code kills it.
 
 ## Why the app does not install these itself
 

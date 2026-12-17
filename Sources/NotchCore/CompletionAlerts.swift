@@ -140,4 +140,10 @@ public enum NotchBanner: Equatable, Sendable {
         guard alertsEnabled, let latest = completions.latest else { return nil }
         return .completion(latest, othersCount: completions.othersCount)
     }
+
+    /// A question banner is taller: its chips get a row of their own.
+    public var isQuestion: Bool {
+        guard case .approval(let approval, _) = self else { return false }
+        return approval.question != nil
+    }
 }
