@@ -13,6 +13,10 @@ final class AppModel {
     private(set) var hotKeyError: String?
     private(set) var config: NotchConfig = .default
     private var sessionsByID: [String: AgentSession] = [:]
+    var gitContexts: [String: GitContext] = [:]
+    var prLookups: [String: PRLinkState] = [:]
+    @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
+    @ObservationIgnored var prLookup: PRLookup?
 
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?
@@ -183,6 +187,7 @@ final class AppModel {
 
     private func handle(_ event: HookEvent) {
         SessionReducer.apply(event, to: &sessionsByID, now: Date())
+        Task { await refreshGitContext(for: event) }
     }
 
     private func loadConfig() {
@@ -250,14 +255,18 @@ final class AppModel {
         guard let ghPath = PRService.locateGH() else {
             prError = "gh not found, install with brew install gh"
             prs = []
+            prLookup = nil
             return
         }
         let service = PRService(runner: ProcessRunner(), ghPath: ghPath)
         let repos = config.watchedRepos
         let interval = Duration.seconds(config.prRefreshSeconds)
+        prLookup = PRLookup(
+            runner: ProcessRunner(), ghPath: ghPath, ttl: TimeInterval(config.prRefreshSeconds))
         prTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshPRs(service: service, repos: repos)
+                await self?.lookUpUnmatchedPRs()
                 do {
                     try await Task.sleep(for: interval)
                 } catch {
@@ -297,6 +306,7 @@ final class AppModel {
 
     private func prune() {
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
+        pruneGitContexts()
     }
 }
 

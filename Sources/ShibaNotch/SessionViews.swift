@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SessionsSection: View {
     let sessions: [AgentSession]
+    var links: [String: SessionLink] = [:]
     let onOpen: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -22,7 +23,7 @@ struct SessionsSection: View {
                 )
             }
             ForEach(sessions) { session in
-                SessionRow(session: session)
+                SessionRow(session: session, link: links[session.id])
                     .opensSession { onOpen(session.id) }
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
@@ -33,6 +34,7 @@ struct SessionsSection: View {
 
 struct SessionRow: View {
     let session: AgentSession
+    var link: SessionLink?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // True until told otherwise, so a missed first callback never freezes a visible ring.
     @State private var isOnScreen = true
@@ -43,6 +45,7 @@ struct SessionRow: View {
                 .frame(width: glyphColumnWidth, height: glyphColumnWidth)
             VStack(alignment: .leading, spacing: 1) {
                 titleLine
+                SessionMetaLine(link: link, lastEventAt: session.lastEventAt)
                 if let message = session.lastMessage, !message.isEmpty {
                     Text(message)
                         .font(.system(size: 11))
@@ -69,11 +72,7 @@ struct SessionRow: View {
                 .lineLimit(1)
                 .fixedSize()
             Spacer(minLength: 8)
-            Text(session.lastEventAt, style: .relative)
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .fixedSize()
+            if let link { SessionPRStatus(link: link) }
         }
     }
 }
