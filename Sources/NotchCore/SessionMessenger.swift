@@ -60,13 +60,12 @@ public actor SessionMessenger {
     /// One newline-terminated JSON line. No auth line: the token would make the CLI treat the
     /// notch as the session's own child and drop the peer-message framing.
     public static func wireLine(for text: String) -> Data {
-        let line = WireMessage(type: "user", message: .init(role: "user", content: text))
-        // JSONEncoder's key order varies between runs; sorted keys keep the bytes stable.
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .sortedKeys
-        // Encoding a struct of strings cannot fail.
-        var data = (try? encoder.encode(line)) ?? Data()
-        data.append(UInt8(ascii: "\n"))
+        // Built by hand: JSONEncoder's key order varies between runs, and these bytes keep the
+        // key order the reply spike sent to a live session. Encoding a String cannot fail.
+        let content = (try? JSONEncoder().encode(text)) ?? Data(#""""#.utf8)
+        var data = Data(#"{"type":"user","message":{"role":"user","content":"#.utf8)
+        data.append(content)
+        data.append(contentsOf: Array("}}\n".utf8))
         return data
     }
 
@@ -157,14 +156,4 @@ public actor SessionMessenger {
             offset += written
         }
     }
-}
-
-private struct WireMessage: Encodable {
-    struct Body: Encodable {
-        let role: String
-        let content: String
-    }
-
-    let type: String
-    let message: Body
 }
