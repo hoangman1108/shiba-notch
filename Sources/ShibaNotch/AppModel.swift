@@ -41,6 +41,7 @@ final class AppModel {
     @ObservationIgnored var onOpenSettings: (() -> Void)?
     @ObservationIgnored let messenger = SessionMessenger()
     @ObservationIgnored var outboxTask: Task<Void, Never>?
+    @ObservationIgnored var onPinForTyping: (() -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
