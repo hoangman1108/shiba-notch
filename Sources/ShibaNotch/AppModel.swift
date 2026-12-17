@@ -1,0 +1,216 @@
+import Foundation
+import NotchCore
+import Observation
+
+@MainActor
+@Observable
+final class AppModel {
+    private(set) var approvals: [PendingApproval] = []
+    private(set) var prs: [PullRequest] = []
+    private(set) var prError: String?
+    private(set) var configError: String?
+    private(set) var hotKeyError: String?
+    private(set) var config: NotchConfig = .default
+    private var sessionsByID: [String: AgentSession] = [:]
+
+    @ObservationIgnored var onNewApproval: (() -> Void)?
+    @ObservationIgnored var onApprovalsCleared: (() -> Void)?
+    @ObservationIgnored var onSessionsChanged: (() -> Void)?
+
+    @ObservationIgnored private var broker: ApprovalBroker?
+    @ObservationIgnored private var server: HookServer?
+    @ObservationIgnored private var serverApprovalWindow: Int?
+    @ObservationIgnored private var approvalTask: Task<Void, Never>?
+    @ObservationIgnored private var prTask: Task<Void, Never>?
+    @ObservationIgnored private var pruneTask: Task<Void, Never>?
+
+    private static let pruneInterval: Duration = .seconds(60)
+    private static let maxIdle: TimeInterval = 30 * 60
+    private static let minimumPRRefreshSeconds = 30
+
+    var sessions: [AgentSession] {
+        sessionsByID.values
+            .filter { $0.phase != .ended }
+            .sorted { $0.lastEventAt > $1.lastEventAt }
+    }
+
+    /// Throws when the hook server cannot bind its socket (usually another instance is running).
+    func start() throws {
+        loadConfig()
+        let broker = ApprovalBroker()
+        let server = HookServer(
+            socketURL: NotchPaths.socketURL,
+            broker: broker,
+            approvalWindow: .seconds(config.approvalWindowSeconds),
+            onEvent: { [weak self] event in await self?.handle(event) },
+            snapshot: { [weak self] in await self?.snapshot() ?? Data() }
+        )
+        try server.start()
+        self.broker = broker
+        self.server = server
+        serverApprovalWindow = config.approvalWindowSeconds
+        subscribe(to: broker)
+        startPRPolling()
+        startPruning()
+    }
+
+    func shutdown() async {
+        approvalTask?.cancel()
+        prTask?.cancel()
+        pruneTask?.cancel()
+        await broker?.cancelAll()
+        server?.stop()
+    }
+
+    func decide(id: UUID, decision: ApprovalDecision) {
+        guard let broker else { return }
+        Task { await broker.resolve(id: id, decision: decision) }
+    }
+
+    /// The hook server's approval window is fixed at launch; only PR settings apply live.
+    func reloadConfig() {
+        loadConfig()
+        startPRPolling()
+    }
+
+    func reportHotKeyFailure(_ error: any Error) {
+        hotKeyError = "Ctrl+Option+Space is unavailable (\(error)). Hover the notch instead."
+    }
+
+    func snapshot() -> Data {
+        let state = Snapshot(sessions: sessions, approvals: approvals, prs: prs)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        do {
+            return try encoder.encode(state)
+        } catch {
+            return Data(#"{"error":"snapshot encoding failed: \#(error)"}"#.utf8)
+        }
+    }
+
+    private func handle(_ event: HookEvent) {
+        SessionReducer.apply(event, to: &sessionsByID, now: Date())
+        onSessionsChanged?()
+    }
+
+    private func loadConfig() {
+        var problems: [String] = []
+        do {
+            config = try NotchConfig.load()
+        } catch {
+            problems.append("Config at \(NotchConfig.fileURL.path) is invalid: "
+                + "\(Self.describe(error)). Keeping the last valid settings.")
+        }
+        if config.prRefreshSeconds < Self.minimumPRRefreshSeconds {
+            problems.append("prRefreshSeconds must be at least \(Self.minimumPRRefreshSeconds); "
+                + "using \(Self.minimumPRRefreshSeconds).")
+            config.prRefreshSeconds = Self.minimumPRRefreshSeconds
+        }
+        if config.approvalWindowSeconds < 1 {
+            problems.append("approvalWindowSeconds must be at least 1; using the default "
+                + "\(NotchConfig.default.approvalWindowSeconds).")
+            config.approvalWindowSeconds = NotchConfig.default.approvalWindowSeconds
+        }
+        if let serverApprovalWindow, serverApprovalWindow != config.approvalWindowSeconds {
+            problems.append("approvalWindowSeconds change applies after relaunching ShibaNotch.")
+        }
+        configError = problems.isEmpty ? nil : problems.joined(separator: "\n")
+    }
+
+    /// DecodingError's localizedDescription drops the key path, which is what the user needs.
+    private static func describe(_ error: any Error) -> String {
+        guard let decoding = error as? DecodingError else { return error.localizedDescription }
+        let context: DecodingError.Context
+        switch decoding {
+        case let .typeMismatch(_, ctx), let .valueNotFound(_, ctx), let .keyNotFound(_, ctx),
+             let .dataCorrupted(ctx):
+            context = ctx
+        @unknown default:
+            return error.localizedDescription
+        }
+        let path = context.codingPath.map(\.stringValue).joined(separator: ".")
+        return path.isEmpty ? context.debugDescription : "\(path): \(context.debugDescription)"
+    }
+
+    private func subscribe(to broker: ApprovalBroker) {
+        let changes = broker.changes
+        approvalTask = Task { [weak self] in
+            for await list in changes {
+                self?.receive(list)
+            }
+        }
+    }
+
+    private func receive(_ list: [PendingApproval]) {
+        let known = Set(approvals.map(\.id))
+        let hasNew = list.contains { !known.contains($0.id) }
+        let wasEmpty = approvals.isEmpty
+        approvals = list.sorted { $0.deadline < $1.deadline }
+        if hasNew {
+            onNewApproval?()
+        } else if list.isEmpty, !wasEmpty {
+            onApprovalsCleared?()
+        }
+    }
+
+    private func startPRPolling() {
+        prTask?.cancel()
+        guard let ghPath = PRService.locateGH() else {
+            prError = "gh not found, install with brew install gh"
+            prs = []
+            return
+        }
+        let service = PRService(runner: ProcessRunner(), ghPath: ghPath)
+        let repos = config.watchedRepos
+        let interval = Duration.seconds(config.prRefreshSeconds)
+        prTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshPRs(service: service, repos: repos)
+                do {
+                    try await Task.sleep(for: interval)
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func refreshPRs(service: PRService, repos: [String]) async {
+        do {
+            let fetched = try await service.fetch(watchedRepos: repos)
+            guard !Task.isCancelled else { return }
+            prs = fetched
+            prError = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            if case let .partial(pullRequests, _)? = error as? PRServiceError {
+                prs = pullRequests
+            }
+            prError = "Could not load pull requests: \(error.localizedDescription)"
+        }
+    }
+
+    private func startPruning() {
+        pruneTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: Self.pruneInterval)
+                } catch {
+                    return
+                }
+                self?.prune()
+            }
+        }
+    }
+
+    private func prune() {
+        SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
+        onSessionsChanged?()
+    }
+}
+
+private struct Snapshot: Encodable {
+    let sessions: [AgentSession]
+    let approvals: [PendingApproval]
+    let prs: [PullRequest]
+}

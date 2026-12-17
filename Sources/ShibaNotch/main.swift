@@ -1,0 +1,60 @@
+import AppKit
+import NotchCore
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var model: AppModel?
+    private var panel: NotchPanelController?
+    private var statusItem: StatusItemController?
+    private var hotKey: HotKey?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let model = AppModel()
+        do {
+            try model.start()
+        } catch {
+            failLaunch(error)
+            return
+        }
+        let panel = NotchPanelController(model: model)
+        do {
+            hotKey = try HotKey { [weak panel] in panel?.toggleFromHotKey() }
+        } catch {
+            model.reportHotKeyFailure(error)
+        }
+        self.model = model
+        self.panel = panel
+        statusItem = StatusItemController(model: model, panel: panel)
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model else { return .terminateNow }
+        // Exit can beat the passthrough replies out; notch-hook.sh maps a dropped reply to {}.
+        Task {
+            await model.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    private func failLaunch(_ error: any Error) {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "ShibaNotch could not start its hook server"
+        alert.informativeText = """
+            \(error)
+
+            Socket: \(NotchPaths.socketURL.path)
+            Another ShibaNotch may already be running. Quit it and open ShibaNotch again.
+            """
+        NSApp.activate()
+        alert.runModal()
+        NSApp.terminate(nil)
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
