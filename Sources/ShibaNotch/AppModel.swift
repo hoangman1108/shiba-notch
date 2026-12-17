@@ -225,7 +225,7 @@ final class AppModel {
 
     private func setClaudeLimits(_ limits: PlanLimits) {
         claudeLimits = limits
-        usage = usage?.preferring(limits)
+        usage = usage?.preferring(limits, now: Date())
     }
 
     private func handle(_ event: HookEvent) {

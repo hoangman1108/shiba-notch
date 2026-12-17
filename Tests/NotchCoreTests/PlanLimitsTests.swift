@@ -152,19 +152,32 @@ private let statuslineInput = #"""
     }
 
     @Test func newerStatuslineLimitsReplaceThePlanFile() {
-        let plan = report(planAt: now - 600).preferring(limits(at: now)).summary.plan
+        let plan = report(planAt: now - 600).preferring(limits(at: now), now: now).summary.plan
         #expect(plan == PlanUsage(sampledAt: now, fiveHourPercent: 99, sevenDayPercent: nil))
     }
 
     @Test func statuslineLimitsFillInWithoutAPlanFile() {
-        let plan = report(planAt: nil).preferring(limits(at: now)).summary.plan
+        let plan = report(planAt: nil).preferring(limits(at: now), now: now).summary.plan
         #expect(plan?.fiveHourPercent == 99)
+    }
+
+    @Test func resetWindowsDropOutOfTheStatuslinePlan() {
+        let gauge = { (reset: Date) in LimitGauge(usedPercent: 99.7, resetsAt: reset) }
+        let mixed = PlanLimits(
+            agent: .claude, fiveHour: gauge(now - 60), weekly: gauge(now + 60),
+            observedAt: now - 600)
+        let plan = report(planAt: nil).preferring(mixed, now: now).summary.plan
+        #expect(plan == PlanUsage(sampledAt: now - 600, fiveHourPercent: nil, sevenDayPercent: 99))
+        let allReset = PlanLimits(
+            agent: .claude, fiveHour: gauge(now - 60), weekly: nil, observedAt: now - 600)
+        let base = report(planAt: now - 3600)
+        #expect(base.preferring(allReset, now: now) == base)
     }
 
     @Test func olderOrCodexLimitsLeaveThePlanFile() {
         let base = report(planAt: now)
-        #expect(base.preferring(limits(at: now - 1)) == base)
-        #expect(base.preferring(limits(at: now + 1, agent: .codex)) == base)
-        #expect(base.preferring(nil) == base)
+        #expect(base.preferring(limits(at: now - 1), now: now) == base)
+        #expect(base.preferring(limits(at: now + 1, agent: .codex), now: now) == base)
+        #expect(base.preferring(nil, now: now) == base)
     }
 }

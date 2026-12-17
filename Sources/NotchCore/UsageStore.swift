@@ -6,9 +6,11 @@ public struct UsageReport: Sendable, Equatable {
     public let problems: [String]
 
     /// Shows the statusLine limits in place of the desktop app's plan file when they are newer,
-    /// which they are for anyone using only the CLI.
-    public func preferring(_ limits: PlanLimits?) -> UsageReport {
-        guard let limits, limits.agent == .claude,
+    /// which they are for anyone using only the CLI. Windows that reset before `now` are left
+    /// out, since Claude Code may not post again until the next turn.
+    public func preferring(_ limits: PlanLimits?, now: Date) -> UsageReport {
+        guard let limits = limits?.dropping(expiredAt: now), limits.agent == .claude,
+            limits.fiveHour != nil || limits.weekly != nil,
             limits.observedAt > summary.plan?.sampledAt ?? .distantPast
         else { return self }
         let plan = PlanUsage(
