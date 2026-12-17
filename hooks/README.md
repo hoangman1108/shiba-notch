@@ -71,7 +71,8 @@ script always gets to print `{}` before Claude Code kills it.
 Claude Code passes the 5-hour and weekly limit (`rate_limits.five_hour` / `.seven_day`, Pro,
 Max and Ultra plans, after the session's first response) only to the statusLine command. This
 covers CLI use without the desktop app, whose `plan-usage-history.json` the Usage section
-reads otherwise. `statusline-tee.sh` posts that JSON to `POST /statusline` on the notch socket
+reads otherwise: when the statusLine report is newer than the plan file, the Usage tab's plan
+bars use it. `statusline-tee.sh` posts that JSON to `POST /statusline` on the notch socket
 in the background (1 second cap, output discarded), then runs the original statusLine command
 with the same stdin, so the status line looks exactly as before. With the app closed nothing
 changes.

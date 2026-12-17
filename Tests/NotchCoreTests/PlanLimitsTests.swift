@@ -131,3 +131,40 @@ private let statuslineInput = #"""
         #expect(try HookEvent.decode(Data(json.utf8)).error == "rate_limit")
     }
 }
+
+@Suite struct StatuslinePlanTests {
+    let now = Date(timeIntervalSince1970: 1_797_508_800)
+
+    func report(planAt sampled: Date?) -> UsageReport {
+        let plan = sampled.map {
+            PlanUsage(sampledAt: $0, fiveHourPercent: 10, sevenDayPercent: 20)
+        }
+        let summary = UsageSummary.make(entries: [], hits: [], plan: plan, now: now)
+        return UsageReport(summary: summary, problems: [])
+    }
+
+    func limits(at observed: Date, agent: UsageAgent = .claude) -> PlanLimits {
+        PlanLimits(
+            agent: agent,
+            fiveHour: LimitGauge(usedPercent: 99.7, resetsAt: nil),
+            weekly: nil,
+            observedAt: observed)
+    }
+
+    @Test func newerStatuslineLimitsReplaceThePlanFile() {
+        let plan = report(planAt: now - 600).preferring(limits(at: now)).summary.plan
+        #expect(plan == PlanUsage(sampledAt: now, fiveHourPercent: 99, sevenDayPercent: nil))
+    }
+
+    @Test func statuslineLimitsFillInWithoutAPlanFile() {
+        let plan = report(planAt: nil).preferring(limits(at: now)).summary.plan
+        #expect(plan?.fiveHourPercent == 99)
+    }
+
+    @Test func olderOrCodexLimitsLeaveThePlanFile() {
+        let base = report(planAt: now)
+        #expect(base.preferring(limits(at: now - 1)) == base)
+        #expect(base.preferring(limits(at: now + 1, agent: .codex)) == base)
+        #expect(base.preferring(nil) == base)
+    }
+}

@@ -4,6 +4,23 @@ public struct UsageReport: Sendable, Equatable {
     public let summary: UsageSummary
     /// Things the view should mention, such as an unreadable plan file. Empty when all is well.
     public let problems: [String]
+
+    /// Shows the statusLine limits in place of the desktop app's plan file when they are newer,
+    /// which they are for anyone using only the CLI.
+    public func preferring(_ limits: PlanLimits?) -> UsageReport {
+        guard let limits, limits.agent == .claude,
+            limits.observedAt > summary.plan?.sampledAt ?? .distantPast
+        else { return self }
+        let plan = PlanUsage(
+            sampledAt: limits.observedAt,
+            fiveHourPercent: limits.fiveHour.map { Int($0.usedPercent.rounded(.down)) },
+            sevenDayPercent: limits.weekly.map { Int($0.usedPercent.rounded(.down)) })
+        let old = summary
+        return UsageReport(
+            summary: UsageSummary(
+                today: old.today, week: old.week, block: old.block, limits: old.limits, plan: plan),
+            problems: problems)
+    }
 }
 
 /// Keeps token entries and limit hits from Claude Code transcripts, reading each file only past
