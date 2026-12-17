@@ -84,7 +84,7 @@ extension AppModel {
     /// Called after the panel expands: `panelWillExpand` clears the selection.
     func showChanges(sessionId: String) {
         guard canShowChanges(sessionId: sessionId) else { return }
-        panelTab = .agents
+        panelTab = .sessions
         selectedAgentID = sessionId
     }
 

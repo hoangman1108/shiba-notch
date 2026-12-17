@@ -28,7 +28,7 @@ extension AppModel {
         let blocking = items.filter(\.isBlocking).count
         return [
             .inbox: TabCount(value: blocking > 0 ? blocking : items.count, isUrgent: blocking > 0),
-            .agents: TabCount(value: sessions.count),
+            .sessions: TabCount(value: sessions.count),
             .prs: TabCount(value: prs.count),
         ]
     }
@@ -54,7 +54,7 @@ extension AppModel {
         selectedAgentID = nil
         clearFreedWorktrees()
         if !approvals.isEmpty { panelTab = .inbox }
-        if !panelTab.isShipped { panelTab = .agents }
+        if !panelTab.isShipped { panelTab = .sessions }
     }
 
     func dismissInboxCompletion(sessionId: String) {

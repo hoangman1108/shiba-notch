@@ -2,7 +2,7 @@ import AppKit
 import NotchCore
 import SwiftUI
 
-/// The header, then one scrolling page: a tab, or the agent detail pushed over the Agents tab.
+/// The header, then one scrolling page: a tab, or the agent detail pushed over the Sessions tab.
 /// The panel reports its content height so the shape can hug it; a detail view may grow past
 /// the tab height up to `detailMaxHeight`.
 struct ExpandedNotchView: View {
@@ -21,7 +21,7 @@ struct ExpandedNotchView: View {
     private static let horizontalInset: CGFloat = 12
 
     private var detail: AgentSession? {
-        model.panelTab == .agents ? model.selectedSession : nil
+        model.panelTab == .sessions ? model.selectedSession : nil
     }
 
     private var chatThread: Chat? {
@@ -148,7 +148,7 @@ private struct PanelTabContent: View {
             switch model.panelTab {
             case .inbox:
                 InboxSection(model: model)
-            case .agents:
+            case .sessions:
                 SessionsSection(
                     sessions: model.sessions,
                     links: model.sessionLinks,

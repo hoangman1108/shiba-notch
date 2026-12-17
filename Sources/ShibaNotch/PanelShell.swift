@@ -5,7 +5,7 @@ import SwiftUI
 /// left out of `shipped`, so the bar never offers an empty screen.
 enum PanelTab: Hashable, CaseIterable {
     case inbox
-    case agents
+    case sessions
     case prs
     case chat
     case servers
@@ -13,14 +13,14 @@ enum PanelTab: Hashable, CaseIterable {
     case cleaner
     case device
 
-    static let shipped: [PanelTab] = [.inbox, .agents, .prs, .chat, .cleaner]
+    static let shipped: [PanelTab] = [.inbox, .sessions, .prs, .chat, .cleaner]
 
     var isShipped: Bool { Self.shipped.contains(self) }
 
     var title: String {
         switch self {
         case .inbox: "Inbox"
-        case .agents: "Agents"
+        case .sessions: "Sessions"
         case .prs: "PRs"
         case .chat: "Chat"
         case .servers: "Servers"

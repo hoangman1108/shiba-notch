@@ -16,8 +16,8 @@ final class AppModel {
     var completions = CompletionQueue()
     var inboxCompletions = InboxCompletions()
     private(set) var activityLog = ToolActivityLog()
-    var panelTab: PanelTab = .agents
-    /// The agent whose detail view is pushed inside the Agents tab.
+    var panelTab: PanelTab = .sessions
+    /// The agent whose detail view is pushed inside the Sessions tab.
     var selectedAgentID: String?
     var hotKeyUses = UserDefaults.standard.integer(forKey: AppModel.hotKeyUsesKey) {
         didSet { UserDefaults.standard.set(hotKeyUses, forKey: Self.hotKeyUsesKey) }

@@ -1,7 +1,7 @@
 import NotchCore
 import SwiftUI
 
-/// One agent, pushed over the Agents tab: who it is, where it stands, a field to message it,
+/// One agent, pushed over the Sessions tab: who it is, where it stands, a field to message it,
 /// what the notch sent it, and its recent tool calls.
 struct AgentDetailView: View {
     let model: AppModel
@@ -9,7 +9,7 @@ struct AgentDetailView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            BackButton(title: "Agents") { model.selectedAgentID = nil }
+            BackButton(title: "Sessions") { model.selectedAgentID = nil }
             VStack(alignment: .leading, spacing: 8) {
                 AgentDetailHeader(
                     session: session,
