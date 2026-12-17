@@ -221,7 +221,9 @@ public struct Cleaner: Sendable {
     ) async throws -> Data {
         try CommandPolicy.check(arguments)
         do {
-            return try await git.run(in: directory, arguments, readingContentOf: worktree)
+            var filters: GitCommand.FilterBlanks?
+            if let worktree { filters = try await git.filterBlanks(of: worktree) }
+            return try await git.run(in: directory, arguments, filters: filters)
         } catch let ProcessRunnerError.nonZeroExit(command, _, stderr, _) {
             throw CleanerError.refused(command: command, message: stderr)
         }

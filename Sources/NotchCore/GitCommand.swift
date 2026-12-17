@@ -38,15 +38,18 @@ struct GitCommand: Sendable {
         self.gitPath = gitPath
     }
 
-    /// `git -C directory arguments…`. Pass `readingContentOf` for commands that hash or compare
-    /// file content (`add`, `status`, `write-tree`, `worktree remove`): the checkout git reads,
-    /// whose own `config.worktree` may define filters the repo's config does not.
+    /// Overrides that turn every filter driver a checkout's config names into a no-op.
+    struct FilterBlanks: Sendable {
+        let overrides: [(key: String, value: String)]
+    }
+
+    /// `git -C directory arguments…`. Commands that hash or compare file content (`add`,
+    /// `status`, `write-tree`, `worktree remove`) take `filters`, from `filterBlanks(of:)`.
     func run(
         in directory: String, _ arguments: [String], environment: [String: String] = [:],
-        readingContentOf worktree: String? = nil
+        filters: FilterBlanks? = nil
     ) async throws -> Data {
-        var overrides = Self.fixedOverrides
-        if let worktree { overrides += try await filterBlanks(worktree) }
+        let overrides = Self.fixedOverrides + (filters?.overrides ?? [])
         let assignments = Self.assignments(overrides) + Self.noTransport
             + environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
         let launch = [Self.sandboxExecPath, "-p", try await sandboxProfile(), gitPath]
@@ -85,21 +88,23 @@ struct GitCommand: Sendable {
         return result
     }
 
-    /// `git config` reads files and runs nothing. Exit 1 means no key matched.
-    private func filterBlanks(_ worktree: String) async throws -> [(key: String, value: String)] {
+    /// Read in the checkout git reads content from: its own `config.worktree` may define
+    /// filters the repo's config does not. `git config` reads files and runs nothing; exit 1
+    /// means no key matched.
+    func filterBlanks(of worktree: String) async throws -> FilterBlanks {
         let output: Data
         do {
             output = try await run(
                 in: worktree, ["config", "-z", "--name-only", "--get-regexp", #"^filter\."#])
         } catch let ProcessRunnerError.nonZeroExit(_, code, _, _) where code == 1 {
-            return []
+            return FilterBlanks(overrides: [])
         }
-        return Self.filterNames(output).flatMap { name in
+        return FilterBlanks(overrides: Self.filterNames(output).flatMap { name in
             [
                 ("filter.\(name).clean", ""), ("filter.\(name).smudge", ""),
                 ("filter.\(name).process", ""), ("filter.\(name).required", "false"),
             ]
-        }
+        })
     }
 
     /// Drivers named in `filter.<name>.<key>` entries. The name may hold dots; the key never.

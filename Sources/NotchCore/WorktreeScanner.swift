@@ -332,8 +332,8 @@ public struct WorktreeScanner: Sendable {
     private func git(
         _ directory: String, _ arguments: [String], readsContent: Bool = false
     ) async throws -> String {
-        let data = try await gitCommand.run(
-            in: directory, arguments, readingContentOf: readsContent ? directory : nil)
+        let filters = readsContent ? try await gitCommand.filterBlanks(of: directory) : nil
+        let data = try await gitCommand.run(in: directory, arguments, filters: filters)
         return String(decoding: data, as: UTF8.self)
     }
 }

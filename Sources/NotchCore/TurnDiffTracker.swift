@@ -42,11 +42,12 @@ struct TreeSnapshotter: Sendable {
             try FileManager.default.copyItem(
                 at: URL(fileURLWithPath: location.index), to: scratch)
         }
-        try await addAll(location.root, objects: objects, index: scratch.path)
+        let filters = try await git.filterBlanks(of: location.root)
+        try await addAll(location.root, objects: objects, index: scratch.path, filters: filters)
         // write-tree hashes racily clean entries again, through their filters.
         let output = try await run(
             location.root, ["write-tree"], objects: objects, index: scratch.path,
-            readsContent: true)
+            filters: filters)
         let tree = String(decoding: output, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tree.isEmpty else { throw TurnDiffError.unexpectedOutput(command: "write-tree") }
@@ -55,11 +56,13 @@ struct TreeSnapshotter: Sendable {
 
     /// A nested repo with no commit checked out makes plain `add -A` abort, so errors are
     /// skipped and the exit code 1 they leave is accepted; the rest of the tree is still added.
-    private func addAll(_ root: String, objects: TurnObjects, index: String) async throws {
+    private func addAll(
+        _ root: String, objects: TurnObjects, index: String, filters: GitCommand.FilterBlanks
+    ) async throws {
         do {
             _ = try await run(
                 root, ["-c", "advice.addEmbeddedRepo=false", "add", "-A", "--ignore-errors"],
-                objects: objects, index: index, readsContent: true)
+                objects: objects, index: index, filters: filters)
         } catch let ProcessRunnerError.nonZeroExit(_, code, _, _) where code == 1 {
             return
         }
@@ -135,7 +138,7 @@ struct TreeSnapshotter: Sendable {
     /// The object directory and index are swapped through the environment.
     private func run(
         _ root: String, _ arguments: [String], objects: TurnObjects? = nil, index: String? = nil,
-        readsContent: Bool = false
+        filters: GitCommand.FilterBlanks? = nil
     ) async throws -> Data {
         var environment: [String: String] = [:]
         if let objects {
@@ -145,7 +148,7 @@ struct TreeSnapshotter: Sendable {
         if let index { environment["GIT_INDEX_FILE"] = index }
         return try await git.run(
             in: root, ["--no-optional-locks"] + arguments, environment: environment,
-            readingContentOf: readsContent ? root : nil)
+            filters: filters)
     }
 }
 
