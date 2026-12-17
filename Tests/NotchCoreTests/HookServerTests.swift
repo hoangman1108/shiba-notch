@@ -161,6 +161,15 @@ private let bashEvent = #"""
     "tool_name":"Bash","tool_input":{"command":"ls"}}
     """#
 
+private let askEvent = #"""
+    {"hook_event_name":"PreToolUse","session_id":"s1","cwd":"/tmp/p",
+    "tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Which color?",
+    "header":"Color","multiSelect":false,"options":[{"label":"Red","description":"r"},
+    {"label":"Blue","description":"b"}]}]}}
+    """#
+
+private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
+
 @Suite struct HTTPRequestParserTests {
     private func parse(_ text: String) throws(HTTPParseError) -> HTTPParseResult {
         try HTTPRequestParser.parse(Data(text.utf8))
@@ -293,6 +302,17 @@ private let bashEvent = #"""
 
     @Test func passthroughIsExactlyEmptyObject() {
         #expect(HookServer.hookResponse(for: .passthrough) == Data("{}".utf8))
+    }
+
+    @Test func aChipAnswerNeverApprovesAPermission() {
+        #expect(HookServer.hookResponse(for: .answer("Blue")) == Data("{}".utf8))
+    }
+
+    @Test(arguments: [ApprovalDecision.allow, .deny, .passthrough, .answer("Green")])
+    func questionWithoutAnOptionAnswerIsEmptyObject(decision: ApprovalDecision) {
+        let data = HookServer.questionResponse(for: decision, toolInput: askInput)
+
+        #expect(data == Data("{}".utf8))
     }
 }
 
@@ -662,6 +682,90 @@ private let bashEvent = #"""
 
         #expect(clock.now - began < .seconds(2))
         #expect(error.map { "\($0)" }?.contains("Permission denied") == true)
+    }
+
+    @Test func questionWaitsForAChipAndEchoesTheInput() async throws {
+        let harness = try started()
+        defer { harness.cleanUp() }
+        let path = harness.socketPath
+        let reply = Task {
+            try await UnixClient.request("POST", "/question", body: askEvent, to: path)
+        }
+        try await HookFixtures.waitUntil { await harness.broker.pending().count == 1 }
+
+        let pending = try #require(await harness.broker.pending().first)
+        #expect(pending.toolName == "AskUserQuestion")
+        #expect(pending.summary == "Which color?")
+        #expect(pending.question?.options == ["Red", "Blue"])
+        #expect(pending.deadline.timeIntervalSince(pending.createdAt) == 30)
+        await harness.broker.resolve(id: pending.id, decision: .answer("Blue"))
+
+        let response = try await reply.value
+        #expect(response.status == 200)
+        #expect(response.body == AskedQuestion.hookResponse(answer: "Blue", toolInput: askInput))
+        #expect(await harness.events.events.isEmpty)
+    }
+
+    @Test func questionWithoutChipsRepliesAtOnce() async throws {
+        let harness = try started()
+        defer { harness.cleanUp() }
+        let multi = askEvent.replacingOccurrences(
+            of: #""multiSelect":false"#,
+            with: #""multiSelect":true"#
+        )
+        let otherTool = askEvent.replacingOccurrences(of: "AskUserQuestion", with: "Bash")
+
+        for body in [multi, otherTool] {
+            let response = try await UnixClient.request(
+                "POST",
+                "/question",
+                body: body,
+                to: harness.socketPath
+            )
+            #expect(response.status == 200)
+            #expect(response.text == "{}")
+        }
+        #expect(await harness.broker.pending().isEmpty)
+    }
+
+    @Test func unansweredQuestionRepliesExactlyEmptyObject() async throws {
+        let harness = try started(window: .milliseconds(100))
+        defer { harness.cleanUp() }
+
+        let response = try await UnixClient.request(
+            "POST",
+            "/question",
+            body: askEvent,
+            to: harness.socketPath
+        )
+
+        #expect(response.status == 200)
+        #expect(response.text == "{}")
+    }
+
+    @Test func hookScriptRelaysTheChipAnswer() async throws {
+        let harness = try started()
+        defer { harness.cleanUp() }
+        let home = try HookScript.home(linkingTo: harness.socketPath, in: harness.directory)
+        let script = Task { try await HookScript.run(["question"], stdin: askEvent, home: home) }
+        try await HookFixtures.waitUntil { await harness.broker.pending().count == 1 }
+        let pending = try #require(await harness.broker.pending().first)
+        await harness.broker.resolve(id: pending.id, decision: .answer("Red"))
+
+        let result = try await script.value
+        let expected = try #require(AskedQuestion.hookResponse(answer: "Red", toolInput: askInput))
+        #expect(result.status == 0)
+        #expect(result.stdout == String(decoding: expected, as: UTF8.self) + "\n")
+    }
+
+    @Test func hookScriptQuestionFallsBackWhenTheAppIsNotRunning() async throws {
+        let home = Harness.uniqueDirectory()
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let result = try await HookScript.run(["question"], stdin: askEvent, home: home)
+
+        #expect(result == HookScript.Result(status: 0, stdout: "{}\n"))
     }
 
     private func bindAndAbandonSocket(at path: String) throws {

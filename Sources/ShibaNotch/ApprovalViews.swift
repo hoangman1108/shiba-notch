@@ -17,8 +17,14 @@ struct ApprovalsSection: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Approvals", count: approvals.count)
             ForEach(Array(approvals.enumerated()), id: \.element.id) { index, approval in
-                ApprovalRow(approval: approval, isFirst: index == 0, decide: decide)
-                    .transition(reduceMotion ? .opacity : Self.rowTransition)
+                Group {
+                    if let question = approval.question {
+                        QuestionRow(approval: approval, question: question, decide: decide)
+                    } else {
+                        ApprovalRow(approval: approval, isFirst: index == 0, decide: decide)
+                    }
+                }
+                .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }
         .animation(.easeOut(duration: 0.2), value: approvals.map(\.id))

@@ -46,6 +46,7 @@ struct ToolTile: View {
         case "Edit", "MultiEdit", "Write", "NotebookEdit": return "pencil.and.list.clipboard"
         case "Read": return "doc.text"
         case "WebFetch", "WebSearch": return "globe"
+        case "AskUserQuestion": return "questionmark.bubble"
         default: break
         }
         return toolName.hasPrefix("mcp__") ? "puzzlepiece.extension" : "wrench.adjustable"
