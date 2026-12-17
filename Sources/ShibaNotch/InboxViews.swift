@@ -22,6 +22,10 @@ struct InboxSection: View {
                     title: "Nothing needs you",
                     subtitle: "Approvals, questions, finished turns and failing CI land here."
                 )
+                .onAppear { model.agentHooks.refresh() }
+                if model.agentHooks.status == .notConnected {
+                    ConnectAgentsLink { model.openSettings(tab: .agents) }
+                }
             }
             ForEach(items) { item in
                 row(item, firstPermissionID: Self.firstPermissionID(items))
@@ -188,5 +192,21 @@ struct AgeText: View {
                 .fixedSize()
         }
         .help(since.formatted(date: .abbreviated, time: .shortened))
+    }
+}
+
+/// First run: no agent sends events yet, so point at the screen that wires them up.
+private struct ConnectAgentsLink: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Connect Claude Code in Settings", systemImage: "arrow.up.right")
+                .labelStyle(.titleAndIcon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.statusWorkingText)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
     }
 }

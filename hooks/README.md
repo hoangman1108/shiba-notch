@@ -34,8 +34,46 @@
 
 ## Install
 
-Merge this into `~/.claude/settings.json`, replacing
-`/path/to/shiba-notch` with the clone's path:
+Open Settings → **Agents** in the installed app and click **Connect** next to Claude Code.
+Connect edits `~/.claude/settings.json`:
+
+- It adds one matcher group per row below to the `hooks` object, each holding a single
+  `{"type": "command", "command": "<script> <mode>", "timeout": <seconds>}` hook. `<script>`
+  is `ShibaNotch.app/Contents/Resources/notch-hook.sh` inside the running app, shell-quoted
+  when the path needs it.
+
+  | Event | Matcher | Mode | Timeout |
+  |---|---|---|---|
+  | `PermissionRequest` | `""` | `approval` | 130 |
+  | `UserPromptSubmit` | `""` | `event` | 5 |
+  | `PreToolUse` | `""` | `event` | 5 |
+  | `PreToolUse` | `AskUserQuestion` | `question` | 130 |
+  | `Notification` | `""` | `event` | 5 |
+  | `Stop` | `""` | `event` | 5 |
+  | `SessionEnd` | `""` | `event` | 5 |
+
+- A hook whose program is named `notch-hook.sh` counts as ShibaNotch's, wherever it lives. One
+  that already fills a row (same event, matcher and mode) is rewritten in place to the app's
+  path and timeout; that is how an install pointing at a repo checkout moves to the app. Extra
+  copies are removed. Every other key, hook and matcher group is left as it was, in its order.
+- Before writing it copies the file to `settings.json.shibanotch-backup-<UTC time>` in the same
+  folder and keeps the newest 5. The new file is written beside the old one and renamed over
+  it. If `settings.json` is a symlink, the file it points at is replaced and the link stays;
+  the backups go beside the link, so none land in a dotfiles repo.
+- The file is printed back with its own indent, the way Claude Code writes it. A file in that
+  format differs only in the hooks Connect touched; a hand-formatted one is re-indented.
+- It refuses, and changes nothing, when the file is not valid JSON, when the top level or
+  `hooks` is not an object, or when an event it needs is not an array.
+- **Disconnect** removes only the `notch-hook.sh` hooks, then any matcher group, event or
+  `hooks` object that removing them left empty.
+
+The status line next to Claude Code reads Connected, Not connected, Partially connected (and
+which rows are missing) or Outdated (hooks run a `notch-hook.sh` at another path).
+
+Connect is off while the app runs from outside an `Applications` folder, so hooks never point
+at a `build/` copy that a later clean removes. Install with `scripts/install.sh` first.
+
+To wire it by hand instead, add the same block with your own script path:
 
 ```json
 {
@@ -44,25 +82,25 @@ Merge this into `~/.claude/settings.json`, replacing
       {
         "matcher": "",
         "hooks": [
-          { "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh approval", "timeout": 130 }
+          { "type": "command", "command": "/path/to/notch-hook.sh approval", "timeout": 130 }
         ]
       }
     ],
     "UserPromptSubmit": [
-      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
+      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/notch-hook.sh event", "timeout": 5 }] }
     ],
     "PreToolUse": [
-      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] },
-      { "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh question", "timeout": 130 }] }
+      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/notch-hook.sh event", "timeout": 5 }] },
+      { "matcher": "AskUserQuestion", "hooks": [{ "type": "command", "command": "/path/to/notch-hook.sh question", "timeout": 130 }] }
     ],
     "Notification": [
-      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
+      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/notch-hook.sh event", "timeout": 5 }] }
     ],
     "Stop": [
-      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
+      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/notch-hook.sh event", "timeout": 5 }] }
     ],
     "SessionEnd": [
-      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/shiba-notch/hooks/notch-hook.sh event", "timeout": 5 }] }
+      { "matcher": "", "hooks": [{ "type": "command", "command": "/path/to/notch-hook.sh event", "timeout": 5 }] }
     ]
   }
 }
@@ -71,8 +109,4 @@ Merge this into `~/.claude/settings.json`, replacing
 The approval and question `timeout` (130 s) is longer than the script's own
 `curl --max-time 120`, so the script always gets to print `{}` before Claude Code kills it.
 
-## Why the app does not install these itself
-
-shiba's `~/.claude/settings.json` is a symlink into the dotfiles repo. A program that rewrites
-it would either replace the symlink with a plain file or leave an unreviewed change in the
-dotfiles repo. The hooks block stays a manual, reviewed edit.
+Codex shows as coming soon: the app does not read Codex events yet.

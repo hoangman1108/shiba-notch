@@ -47,13 +47,14 @@ final class AppModel {
     @ObservationIgnored let turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?
     let cleaner = CleanerModel()
+    var agentHooks = AgentHooksModel()
 
     @ObservationIgnored var onNewBanner: (() -> Void)?
     @ObservationIgnored var onBannerCleared: (() -> Void)?
     @ObservationIgnored var isPanelExpanded: () -> Bool = { false }
     @ObservationIgnored var completionExpiryTask: Task<Void, Never>?
     @ObservationIgnored var onFocused: (() -> Void)?
-    @ObservationIgnored var onOpenSettings: (() -> Void)?
+    @ObservationIgnored var onOpenSettings: ((SettingsTab) -> Void)?
     @ObservationIgnored let messenger = SessionMessenger()
     @ObservationIgnored var outboxTask: Task<Void, Never>?
     @ObservationIgnored var onPinForTyping: (() -> Void)?
@@ -185,8 +186,8 @@ final class AppModel {
         sessionsByID[sessionID]?.focus.messagingSocket
     }
 
-    func openSettings() {
-        onOpenSettings?()
+    func openSettings(tab: SettingsTab = .general) {
+        onOpenSettings?(tab)
     }
 
     /// Hook input reaches tmux only as one argv element, already validated by SessionFocuser.
