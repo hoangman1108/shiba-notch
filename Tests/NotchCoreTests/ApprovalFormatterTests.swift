@@ -147,4 +147,20 @@ import Testing
     @Test func emptyToolNameDoesNotCrash() {
         #expect(ApprovalFormatter.summary(toolName: "", toolInput: nil) == "")
     }
+
+    @Test(arguments: [
+        ("Bash", "Run this command?"),
+        ("Edit", "Edit this file?"),
+        ("MultiEdit", "Edit this file?"),
+        ("NotebookEdit", "Edit this file?"),
+        ("Write", "Write this file?"),
+        ("Read", "Read this file?"),
+        ("WebFetch", "Fetch this page?"),
+        ("WebSearch", "Search the web?"),
+        ("mcp__slack__send_message", "Use send_message?"),
+        ("Frobnicate", "Use Frobnicate?"),
+    ])
+    func promptUsesToolVerb(tool: String, expected: String) {
+        #expect(ApprovalFormatter.prompt(toolName: tool) == expected)
+    }
 }
