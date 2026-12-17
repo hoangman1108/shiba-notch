@@ -61,8 +61,9 @@ struct QuestionBannerContent: View {
                     .truncationMode(.tail)
                     .help(question.question)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
             CountdownRing(createdAt: approval.createdAt, deadline: approval.deadline)
+            // Sized first, so the chips get every point the question text can spare.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     QuestionChips(approval: approval, question: question, decide: decide)
@@ -72,6 +73,7 @@ struct QuestionBannerContent: View {
                     .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
                     .help("Show the question")
             }
+            .layoutPriority(1)
         }
     }
 
