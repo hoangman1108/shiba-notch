@@ -34,12 +34,14 @@
         case streaming
         case finished
         case error
+        case attached
 
         var canvasSize: CGSize {
             switch self {
             case .empty: CGSize(width: 960, height: 400)
             case .list: CGSize(width: 960, height: 430)
             case .streaming, .finished, .error: CGSize(width: 960, height: 470)
+            case .attached: CGSize(width: 960, height: 520)
             }
         }
 
@@ -54,6 +56,7 @@
                 case .streaming: [fixtures.streaming]
                 case .finished: [fixtures.finished]
                 case .error: [fixtures.codexFailed]
+                case .attached: [fixtures.attached]
                 }
             for chat in chats { try store.save(chat) }
 
@@ -67,6 +70,10 @@
             if self == .streaming, let id = chats.first?.id {
                 model.stagedChatActivities[id] = fixtures.streamingActivity
                 model.chatDrafts[id] = ""
+            }
+            if self == .attached, let id = chats.first?.id {
+                model.chatDraftAttachments[id] = [fixtures.file(.text, "Package.swift", 1_204)]
+                model.chatDrafts[id] = "And this one?"
             }
             let layout = NotchLayout()
             layout.mode = .expanded
@@ -139,7 +146,28 @@
                 text: "Say `feature` was cut from `topic` instead of `main`, and `topic` isn't "
                     + "merged yet. Plain `git rebase main` would bring `topic`'s commits along. "
                     + "With `--onto` you skip them:",
-                queued: "And how do I undo it if it goes wrong?")
+                queued: ChatDraft(text: "And how do I undo it if it goes wrong?"))
+        }
+
+        func file(_ kind: ChatAttachment.Kind, _ name: String, _ bytes: Int) -> ChatAttachment {
+            ChatAttachment(kind: kind, name: name, storedName: name, byteCount: bytes)
+        }
+
+        var attached: Chat {
+            var question = user("Why does this build fail?", minutesAgo: 3)
+            question.attachments = [
+                file(.image, "build-error.png", 48_000), file(.text, "build.log", 9_800),
+            ]
+            return chat(
+                .claude, model: "sonnet", minutesAgo: 3,
+                [
+                    question,
+                    answer(
+                        "The log stops at `ld: symbol(s) not found for architecture arm64`, and "
+                            + "the screenshot shows `Charts` linked only for the app target. Add "
+                            + "it to the test target's dependencies too.",
+                        minutesAgo: 2),
+                ])
         }
 
         var codexFailed: Chat {

@@ -14,6 +14,7 @@ struct ChatSection: View {
                         + "read and are left as they are in Application Support.")
             }
             if let error = model.chat.saveError { ErrorBanner(text: error) }
+            if let notice = model.chatNotice { ErrorBanner(text: notice) }
             if model.chat.chats.isEmpty {
                 ChatEmptyState()
             } else {
@@ -38,7 +39,7 @@ private struct NewChatCard: View {
                 ModelMenu(model: model)
             }
             ChatField(
-                model: model,
+                model: model, chatID: nil,
                 text: Binding(get: { model.newChatDraft }, set: { model.newChatDraft = $0 }),
                 placeholder: "Ask \(model.chatAgent.displayName) a quick question",
                 sendTitle: "Ask"
@@ -100,8 +101,10 @@ private struct ModelMenu: View {
 }
 
 /// A one-to-five line field with its send button; Return sends, Option-Return breaks a line.
+/// The paperclip adds files to the draft of `chatID` (the new-chat card for `nil`).
 struct ChatField: View {
     let model: AppModel
+    let chatID: UUID?
     @Binding var text: String
     let placeholder: String
     let sendTitle: String
@@ -110,10 +113,41 @@ struct ChatField: View {
     let onSend: () -> Void
     @FocusState private var focused: Bool
 
-    private var isBlank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var attachments: [ChatAttachment] { model.chatAttachments(for: chatID) }
+
+    private var isBlank: Bool { ChatDraft(text: text, attachments: attachments).isEmpty }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
+            if !attachments.isEmpty {
+                AttachmentChips(
+                    attachments: attachments,
+                    onOpen: model.openChatAttachment,
+                    onRemove: { model.removeChatAttachment($0, from: chatID) })
+                .padding(.top, 4)
+            }
+            fieldRow
+        }
+        .padding(.leading, 4)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
+    }
+
+    private var fieldRow: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            Button {
+                model.pickChatAttachments(for: chatID)
+            } label: {
+                Image(systemName: "paperclip")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .help("Attach images, PDFs or text files")
+            .accessibilityLabel("Attach files")
             TextField(placeholder, text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
@@ -131,10 +165,6 @@ struct ChatField: View {
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
                 .disabled(isBlank)
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 4)
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
     }
 }
 

@@ -23,7 +23,10 @@ struct ChatThreadView: View {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(chat.messages) { message in
                     switch message.role {
-                    case .user: UserBubble(text: message.text)
+                    case .user:
+                        UserBubble(
+                            text: message.text, attachments: message.attachments ?? [],
+                            onOpen: model.openChatAttachment)
                     case .assistant: AnswerView(message: message)
                     }
                 }
@@ -42,9 +45,9 @@ struct ChatThreadView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let queued = activity?.queued { QueuedNote(text: queued) }
+            if let queued = activity?.queued { QueuedNote(draft: queued) }
             ChatField(
-                model: model, text: draft,
+                model: model, chatID: chat.id, text: draft,
                 placeholder: "Message \(chat.agent.displayName)",
                 sendTitle: activity == nil ? "Send" : "Queue",
                 fill: Theme.surfaceCard
@@ -138,21 +141,35 @@ private struct IconButton: View {
 
 private struct UserBubble: View {
     let text: String
+    let attachments: [ChatAttachment]
+    let onOpen: (ChatAttachment) -> Void
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 48)
-            Text(verbatim: text)
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textPrimary)
-                .textSelection(.enabled)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Theme.surfaceControl))
+        VStack(alignment: .trailing, spacing: 6) {
+            if !attachments.isEmpty {
+                HStack {
+                    Spacer(minLength: 48)
+                    AttachmentChips(attachments: attachments, onOpen: onOpen)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            if !text.isEmpty {
+                HStack {
+                    Spacer(minLength: 48)
+                    Text(verbatim: text)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.textPrimary)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Theme.surfaceControl))
+                }
+                .accessibilityLabel("You: \(text)")
+            }
         }
-        .accessibilityLabel("You: \(text)")
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -243,7 +260,12 @@ private struct StreamingAnswer: View {
 }
 
 private struct QueuedNote: View {
-    let text: String
+    let draft: ChatDraft
+
+    private var text: String {
+        let files = draft.attachments.map(\.name).joined(separator: ", ")
+        return [draft.text, files].filter { !$0.isEmpty }.joined(separator: "\n")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {

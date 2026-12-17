@@ -73,6 +73,8 @@ public enum ChatStreamParser {
         case "authentication_failed": .notLoggedIn(.claude)
         case "rate_limit": .rateLimited(.claude)
         case "model_not_found": .modelUnavailable(model ?? "this model")
+        // A file the API refused; the CLI answers anyway and leaves `is_error` false.
+        case "invalid_request": .fileRejected(.claude)
         default: .other(text)
         }
     }

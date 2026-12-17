@@ -10,6 +10,8 @@ struct ChatFakeCLI {
 
     var argumentLog: [String] { lines(of: "arguments") }
     var promptLog: [String] { lines(of: "prompts") }
+    /// What each run read on stdin; for Claude one stream-json line per run.
+    var stdinLog: [String] { lines(of: "stdin") }
     var stubbornPID: pid_t? {
         lines(of: "stubborn").first.flatMap { pid_t($0) }
     }
@@ -55,8 +57,18 @@ struct ChatFakeCLI {
 
     private static let script = #"""
     #!/bin/bash
-    prompt=$(cat)
+    raw=$(cat)
     printf '%s\n' "$*" >> "$FAKE_DIR/arguments"
+    printf '%s\n' "$raw" >> "$FAKE_DIR/stdin"
+    prompt=$raw
+    if [[ " $* " == *" --input-format stream-json "* ]]; then
+      field() { plutil -extract "$1" raw -o - - <<< "$raw"; }
+      if [[ $(plutil -type message.content - <<< "$raw") == array ]]; then
+        prompt=$(field "message.content.$(($(field message.content) - 1)).text")
+      else
+        prompt=$(field message.content)
+      fi
+    fi
     printf '%s\n' "$prompt" >> "$FAKE_DIR/prompts"
     init() { printf '{"type":"system","subtype":"init","session_id":"fake","tools":[]}\n'; }
     block() {
@@ -94,6 +106,12 @@ struct ChatFakeCLI {
         echo $! > "$FAKE_DIR/grandchild"
         init; block; delta "partial"
         sleep 30 ;;
+      rejectfile*)
+        init
+        printf '{"type":"assistant","error":"invalid_request","message":{"model":"<synthetic>",'
+        printf '"content":[{"type":"text","text":"API Error: a document in the conversation '
+        printf 'could not be processed and was removed."}]}}\n'
+        block; delta "I don't see a file."; result ;;
       auth*)
         printf '{"type":"assistant","error":"authentication_failed","message":{"content":'
         printf '[{"type":"text","text":"Not logged in · Please run /login"}]}}\n'

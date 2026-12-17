@@ -42,18 +42,43 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     public var text: String
     public var status: ChatMessageStatus
     public var errorMessage: String?
+    /// Optional so chat files written before attachments existed still decode.
+    public var attachments: [ChatAttachment]?
     public let at: Date
 
     public init(
         id: UUID = UUID(), role: ChatRole, text: String, status: ChatMessageStatus = .done,
-        errorMessage: String? = nil, at: Date
+        errorMessage: String? = nil, attachments: [ChatAttachment]? = nil, at: Date
     ) {
         self.id = id
         self.role = role
         self.text = text
         self.status = status
         self.errorMessage = errorMessage
+        self.attachments = attachments
         self.at = at
+    }
+}
+
+/// A message not sent yet: typed while an answer streams, or handed back after Stop.
+public struct ChatDraft: Equatable, Sendable {
+    public var text: String
+    public var attachments: [ChatAttachment]
+
+    public init(text: String, attachments: [ChatAttachment] = []) {
+        self.text = text
+        self.attachments = attachments
+    }
+
+    public var isEmpty: Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachments.isEmpty
+    }
+
+    /// Two drafts as one message: texts joined by a blank line, files in order.
+    public func appending(_ other: ChatDraft) -> ChatDraft {
+        let texts = [text, other.text].filter { !$0.isEmpty }
+        return ChatDraft(
+            text: texts.joined(separator: "\n\n"), attachments: attachments + other.attachments)
     }
 }
 
@@ -85,7 +110,8 @@ public struct Chat: Codable, Equatable, Identifiable, Sendable {
     public var title: String {
         guard let first = messages.first(where: { $0.role == .user }) else { return "New chat" }
         let line = first.text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        var trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { trimmed = first.attachments?.first?.name ?? "New chat" }
         return trimmed.count > 60 ? String(trimmed.prefix(59)) + "…" : trimmed
     }
 }
@@ -96,6 +122,10 @@ public enum ChatFailure: Error, Equatable, Sendable {
     case modelUnavailable(String)
     case binaryMissing(ChatAgent)
     case sessionMissing
+    case attachment(ChatAttachmentError)
+    /// The CLI couldn't process a file in the conversation (this message or an earlier one,
+    /// since each turn resends the history) and answered without it.
+    case fileRejected(ChatAgent)
     case other(String)
 
     public var message: String {
@@ -112,6 +142,12 @@ public enum ChatFailure: Error, Equatable, Sendable {
                 + "CLI, then send again."
         case .sessionMissing:
             "The CLI lost this conversation. Start a new chat."
+        case .attachment(let error):
+            error.message
+        case .fileRejected(let agent):
+            "\(agent.displayName) couldn't read a file in this chat, so the answer may have "
+                + "ignored it. Check that the file opens on this Mac, or start a new chat "
+                + "without it."
         case .other(let text):
             text
         }

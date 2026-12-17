@@ -54,7 +54,9 @@ final class AppModel {
     var chatAgent: ChatAgent = .claude
     var chatModel: String?
     var newChatDraft = ""
+    var newChatAttachments: [ChatAttachment] = []
     var chatDrafts: [UUID: String] = [:]
+    var chatDraftAttachments: [UUID: [ChatAttachment]] = [:]
     var chatNotice: String?
     @ObservationIgnored let codexModels = ChatModelCatalog.codex()
     #if DEBUG

@@ -37,28 +37,115 @@ extension AppModel {
     }
 
     func startChat() {
-        guard let id = chat.startChat(agent: chatAgent, model: chatModel, text: newChatDraft)
+        guard
+            let id = chat.startChat(
+                agent: chatAgent, model: chatModel, text: newChatDraft,
+                attachments: newChatAttachments)
         else { return }
         newChatDraft = ""
+        newChatAttachments = []
         selectedChatID = id
     }
 
     func sendChat(_ id: UUID) {
-        let text = chatDrafts[id] ?? ""
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        chat.send(text, to: id)
+        let draft = ChatDraft(text: chatDrafts[id] ?? "", attachments: chatAttachments(for: id))
+        guard !draft.isEmpty else { return }
+        chat.send(draft.text, attachments: draft.attachments, to: id)
         chatDrafts[id] = nil
+        chatDraftAttachments[id] = nil
     }
 
     /// Puts a queued message that was not sent back in the field, ahead of anything typed since.
     func restoreReturnedChatDraft(_ id: UUID) {
         guard let returned = chat.takeReturnedDraft(id) else { return }
-        let typed = chatDrafts[id] ?? ""
-        chatDrafts[id] = typed.isEmpty ? returned : returned + "\n\n" + typed
+        let merged = returned.appending(
+            ChatDraft(text: chatDrafts[id] ?? "", attachments: chatAttachments(for: id)))
+        chatDrafts[id] = merged.text.isEmpty ? nil : merged.text
+        chatDraftAttachments[id] = merged.attachments.isEmpty ? nil : merged.attachments
     }
+
+    /// The files waiting in a field: a thread's composer, or the new-chat card for `nil`.
+    func chatAttachments(for id: UUID?) -> [ChatAttachment] {
+        guard let id else { return newChatAttachments }
+        return chatDraftAttachments[id] ?? []
+    }
+
+    private func setChatAttachments(_ attachments: [ChatAttachment], for id: UUID?) {
+        if let id {
+            chatDraftAttachments[id] = attachments.isEmpty ? nil : attachments
+        } else {
+            newChatAttachments = attachments
+        }
+    }
+
+    func removeChatAttachment(_ attachment: ChatAttachment, from id: UUID?) {
+        setChatAttachments(chatAttachments(for: id).filter { $0.id != attachment.id }, for: id)
+        chat.attachmentStore.discard([attachment])
+    }
+
+    func openChatAttachment(_ attachment: ChatAttachment) {
+        if !NSWorkspace.shared.open(chat.attachmentStore.url(for: attachment)) {
+            chatNotice = "macOS couldn't open \(attachment.name)."
+        }
+    }
+
+    /// The panel stays open while the picker is up: pinning ignores the pointer leaving, and
+    /// the picker sits above the notch's window level. The app is an accessory app, so it
+    /// activates first or the picker opens behind the frontmost app.
+    func pickChatAttachments(for id: UUID?) {
+        onPinForTyping?()
+        NSApp.activate()
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "Attach images, PDFs or text files"
+        panel.prompt = "Attach"
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
+        panel.begin { [weak self] response in
+            let urls = response == .OK ? panel.urls : []
+            Task { @MainActor in
+                await self?.importChatAttachments(urls, for: id)
+                self?.onPinForTyping?()
+            }
+        }
+    }
+
+    /// Copies the files in off the main actor (an image may be converted to PNG), keeping the
+    /// message under the per-message total; each file that can't be attached gets a line.
+    func importChatAttachments(_ urls: [URL], for id: UUID?) async {
+        guard !urls.isEmpty else { return }
+        let store = chat.attachmentStore
+        let results = await Task.detached(priority: .userInitiated) {
+            urls.map { url in Result { try store.importFile(url) } }
+        }.value
+        var attachments = chatAttachments(for: id)
+        var problems: [String] = []
+        for result in results {
+            switch result {
+            case .success(let attachment):
+                let total = attachments.reduce(0) { $0 + $1.byteCount } + attachment.byteCount
+                if total > Self.chatMessageLimit {
+                    store.discard([attachment])
+                    problems.append("\(attachment.name) would take this message over 20 MB.")
+                } else {
+                    attachments.append(attachment)
+                }
+            case .failure(let error):
+                problems.append(
+                    (error as? ChatAttachmentError)?.message ?? error.localizedDescription)
+            }
+        }
+        setChatAttachments(attachments, for: id)
+        chatNotice = problems.isEmpty ? nil : problems.joined(separator: " ")
+    }
+
+    /// One stdin line carries every file as base64; the spike sent 16 MB lines without trouble.
+    static let chatMessageLimit = 20 * 1024 * 1024
 
     func deleteChat(_ id: UUID) {
         chat.delete(id)
+        chat.attachmentStore.discard(chatAttachments(for: id))
+        chatDraftAttachments[id] = nil
         chatDrafts[id] = nil
         try? FileManager.default.removeItem(at: Self.terminalScriptURL(for: id))
         if selectedChatID == id { selectedChatID = nil }

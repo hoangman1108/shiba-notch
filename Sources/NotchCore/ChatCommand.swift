@@ -2,7 +2,8 @@ import Foundation
 
 /// Argument lists for one chat message. Every launch strips tools, MCP servers, hooks and user
 /// settings, so a quick question can never edit files or run commands (docs/spike-chat.md).
-/// The prompt goes on stdin, so a prompt that starts with "-" is never read as a flag.
+/// The prompt goes on stdin, so a prompt that starts with "-" is never read as a flag: for
+/// Claude as one stream-json message (which can carry files), for Codex as plain text.
 public enum ChatCommand {
     static let claudeSystemPrompt =
         "You are answering a quick question in a chat window. "
@@ -12,7 +13,7 @@ public enum ChatCommand {
         sessionID: String, resume: Bool, model: String?
     ) -> [String] {
         var arguments = [
-            "-p",
+            "-p", "--input-format", "stream-json",
             "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             resume ? "--resume" : "--session-id", sessionID,
             "--tools", "", "--strict-mcp-config", "--setting-sources", "",
@@ -23,8 +24,10 @@ public enum ChatCommand {
         return arguments
     }
 
+    /// Images go before `resume` in the `--image=` form: a bare `-i` takes several values and
+    /// would read the trailing `-` as a second image.
     public static func codexArguments(
-        threadID: String?, model: String?, workspace: URL
+        threadID: String?, model: String?, workspace: URL, images: [URL] = []
     ) -> [String] {
         var arguments = [
             "exec", "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
@@ -32,6 +35,7 @@ public enum ChatCommand {
             "-C", workspace.path,
         ]
         if let model { arguments += ["-m", model] }
+        arguments += images.map { "--image=\($0.path)" }
         if let threadID { arguments += ["resume", threadID] }
         arguments.append("-")
         return arguments

@@ -111,3 +111,62 @@ signed in.
   a login shell (`zsh -lc 'command -v <name>'`) once.
 - Error text shown to the user comes from the code, not from the CLI's own wording, except for
   unknown errors, which show the CLI's message.
+
+## Attachments
+
+Spiked with claude 2.1.301 (`--model haiku`) and codex-cli 0.141.0, the same no-tools flags
+as above. Each row was rerun by a second agent trying to refute it; all held.
+
+### Claude
+
+| Question | Answer | Proof |
+| --- | --- | --- |
+| How files go in | `--input-format stream-json`: one user message per stdin line, `{"type":"user","message":{"role":"user","content":[blocks…, {"type":"text","text":…}]}}`, then stdin closes | 4 |
+| Images | base64 `image` block. PNG, JPEG, GIF, WebP and HEIC all worked; the CLI decodes the bytes and re-encodes, so the declared `media_type` barely matters | 4 |
+| PDFs | base64 `document` block, `application/pdf` | 4 |
+| Text and code | `document` block with `source.type: "text"` and `media_type: "text/plain"`; base64 text, or `text/x-python` / `text/markdown`, is rejected | 4 |
+| Resume | `--resume` with stream-json input recalls an image sent earlier | 4 |
+| stdin | the process answers each line and exits only when stdin closes | 4 |
+| A refused file | a synthetic `assistant` line with `error: "invalid_request"` and `model: "<synthetic>"`, then a normal answer; `result.is_error` stays false and the error text never streams as `text_delta` | 4 |
+| Silent drops | bytes that are not an image, and a PDF between 15 MB (worked) and 25 MB (dropped), are removed with no error at all | 4 |
+| Transcript size | every file is kept as base64 in `~/.claude/projects/<cwd>/<id>.jsonl` | 4 |
+
+### Codex
+
+| Question | Answer | Proof |
+| --- | --- | --- |
+| How files go in | images only, `-i/--image`; the CLI reads the file itself and inlines it as `input_image`, so the read-only sandbox and the disabled shell do not matter | 4 |
+| Argument order | in `exec`, `-i` takes several values, so `-i a.png -` reads `-` as a second image. `--image=<path>` (one per file) before `resume <id> -` parses cleanly | 4 |
+| Commas | `--image=a.png,b.png` is two images, so a path with a comma breaks | 4 |
+| Formats | PNG, JPEG, WebP as they are; GIF and TIFF converted; BMP, HEIC, SVG, PDF and text refused with only a note in the prompt, never an error | 4 |
+| Paths | relative paths resolve against the process cwd, not `-C` | 4 |
+| Non-image files | no option for them; the docs list images only | 2 |
+| A signed-in answer about an image | **unproven**: Codex is signed out here; every run stops at the login error after the image is read | — |
+
+### Decisions for the app
+
+- Every Claude message is sent as stream-json, with or without files, so there is one path.
+  The line is written by a compact encoder (the CLI reads one JSON value per line).
+- Files are checked when they are attached, because both CLIs drop bad files silently: an
+  image must decode (HEIC, TIFF and BMP are converted to PNG, which both CLIs take), a PDF must
+  start with `%PDF` and open, and text must be UTF-8 with no NUL byte. Limits: 10 MB per image,
+  15 MB per PDF, 256 KB per text file, 20 MB per message.
+- An attached file is copied to `~/Library/Application Support/ShibaNotch/chat-attachments/`
+  as `<uuid>.<ext>`, so the chat keeps working when the original moves and no path holds a
+  comma. Deleting a chat deletes its files; at launch, files no chat refers to are removed.
+- Codex gets images as `--image=<absolute path>` before `resume`, and text files and a PDF's
+  text (PDFKit) inlined into the prompt inside `<file name="…">` tags. A PDF with no text
+  layer fails the message with a clear error instead of sending nothing.
+- A message with files and no text sends "Here is the attached file." (or "files"), since
+  neither CLI is proven to take an empty prompt next to a file.
+- `invalid_request` from Claude marks the answer failed with "couldn't read a file in this
+  chat", keeping the answer text.
+
+### Checked through ChatRunner with the real `claude` (level 4)
+
+- An image, a PDF and a Swift file each answered correctly (`Red`, `PINEAPPLE42`,
+  `TURQUOISE-PELICAN`); a follow-up recalled the image's colour after `--resume`.
+- A file-only message was read; Stop mid-answer kept the partial text; the workspace stayed
+  empty; a prompt starting with `--` worked.
+- Encoding a 12 MB PDF took about 35 ms when run on the main actor; the runner builds the
+  payload on a detached task instead (6–12 ms of main-actor gap measured).
