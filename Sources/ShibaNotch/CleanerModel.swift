@@ -319,7 +319,7 @@ final class CleanerModel {
             do {
                 try await work(cleaner)
             } catch {
-                actionError = "\(error.localizedDescription)\nPress Rescan, then try again."
+                actionError = "\(error.localizedDescription)\nTry again; if it fails again, rescan in Cleaner."
             }
             isWorking = false
         }
