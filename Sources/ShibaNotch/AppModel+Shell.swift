@@ -1,0 +1,63 @@
+import AppKit
+import NotchCore
+
+extension AppModel {
+    private static let hotKeyHintUses = 3
+
+    var inboxItems: [InboxItem] {
+        InboxFeed.items(approvals: approvals, completions: inboxCompletions.entries, prs: prs)
+    }
+
+    var headerSummaryParts: [String] {
+        HeaderSummary.parts(sessions: sessions, approvals: approvals)
+    }
+
+    var isAnyoneWaiting: Bool {
+        !approvals.isEmpty
+            || sessions.contains { $0.phase == .waitingForApproval || $0.phase == .needsInput }
+    }
+
+    var showsHotKeyHint: Bool {
+        hotKeyError == nil && hotKeyUses < Self.hotKeyHintUses
+    }
+
+    var tabCounts: [PanelTab: TabCount] {
+        let items = inboxItems
+        let blocking = items.filter(\.isBlocking).count
+        return [
+            .inbox: TabCount(value: blocking > 0 ? blocking : items.count, isUrgent: blocking > 0),
+            .agents: TabCount(value: sessions.count),
+            .prs: TabCount(value: prs.count),
+        ]
+    }
+
+    /// Only sessions mid tool call get a tag; the log's last entry names the tool.
+    var toolTags: [String: String] {
+        var tags: [String: String] = [:]
+        for session in sessions where session.activity != nil {
+            if let tool = activityLog.recent(for: session.id).last?.tool { tags[session.id] = tool }
+        }
+        return tags
+    }
+
+    var selectedSession: AgentSession? {
+        guard let selectedAgentID else { return nil }
+        return sessions.first { $0.id == selectedAgentID }
+    }
+
+    /// Opening while something waits lands on Inbox; otherwise the last tab stays. A pushed
+    /// detail view does not survive a collapse.
+    func panelWillExpand() {
+        selectedAgentID = nil
+        if !approvals.isEmpty { panelTab = .inbox }
+        if !panelTab.isShipped { panelTab = .agents }
+    }
+
+    func dismissInboxCompletion(sessionId: String) {
+        inboxCompletions.remove(sessionId: sessionId)
+    }
+
+    func openPullRequest(_ pr: PullRequest) {
+        NSWorkspace.shared.open(pr.url)
+    }
+}

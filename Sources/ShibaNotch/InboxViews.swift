@@ -1,0 +1,192 @@
+import NotchCore
+import SwiftUI
+
+/// Everything waiting on the user, newest first: approvals, questions, finished turns and the
+/// user's own red CI. It replaces the old pinned approvals block, so no tab is ever locked.
+struct InboxSection: View {
+    let model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let rowTransition = AnyTransition.asymmetric(
+        insertion: .opacity
+            .combined(with: .offset(y: -8))
+            .combined(with: .scale(scale: 0.96, anchor: .top)),
+        removal: .opacity.combined(with: .offset(y: -4))
+    )
+
+    var body: some View {
+        let items = model.inboxItems
+        VStack(alignment: .leading, spacing: 8) {
+            if items.isEmpty {
+                HorseEmptyState(
+                    title: "Nothing needs you",
+                    subtitle: "Approvals, questions, finished turns and failing CI land here."
+                )
+            }
+            ForEach(items) { item in
+                row(item, firstPermissionID: Self.firstPermissionID(items))
+                    .transition(reduceMotion ? .opacity : Self.rowTransition)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: items.map(\.id))
+    }
+
+    @ViewBuilder private func row(_ item: InboxItem, firstPermissionID: UUID?) -> some View {
+        let decide = { (id: UUID, decision: ApprovalDecision) in
+            model.decide(id: id, decision: decision)
+        }
+        switch item {
+        case let .approval(approval):
+            if let question = approval.question {
+                QuestionRow(approval: approval, question: question, decide: decide)
+            } else {
+                ApprovalRow(
+                    approval: approval, isFirst: approval.id == firstPermissionID, decide: decide)
+            }
+        case let .completion(completion):
+            InboxCompletionCard(
+                completion: completion,
+                onOpen: { model.openCompletion(completion) },
+                onDismiss: { model.dismissInboxCompletion(sessionId: completion.sessionId) }
+            )
+        case let .failingCI(pr):
+            InboxCICard(pr: pr) { model.openPullRequest(pr) }
+        }
+    }
+
+    /// Command-Return and Command-Delete go to the topmost permission card; questions take none.
+    private static func firstPermissionID(_ items: [InboxItem]) -> UUID? {
+        for item in items {
+            if case let .approval(approval) = item, approval.question == nil { return approval.id }
+        }
+        return nil
+    }
+}
+
+private struct InboxCompletionCard: View {
+    let completion: Completion
+    let onOpen: () -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        InboxCard(
+            tile: InboxTile(symbol: "checkmark", color: Theme.statusSuccess),
+            title: "Finished",
+            subject: completion.project,
+            detail: completion.summary,
+            date: completion.finishedAt
+        ) {
+            DismissButton(action: onDismiss)
+                .accessibilityLabel("Dismiss \(completion.project)")
+            Button("Open", action: onOpen)
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                .accessibilityLabel("Open \(completion.project)")
+        }
+    }
+}
+
+private struct InboxCICard: View {
+    let pr: PullRequest
+    let onOpen: () -> Void
+
+    var body: some View {
+        InboxCard(
+            tile: InboxTile(symbol: "xmark", color: Theme.statusDangerText),
+            title: "CI failing",
+            subject: "\(pr.repo)#\(pr.number)",
+            detail: pr.title,
+            date: pr.updatedAt
+        ) {
+            Button("Open", action: onOpen)
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                .accessibilityLabel("Open pull request \(pr.number)")
+        }
+    }
+}
+
+/// Tile, title line with the subject and age, one detail line, then the card's actions.
+private struct InboxCard<Actions: View>: View {
+    let tile: InboxTile
+    let title: String
+    let subject: String
+    let detail: String?
+    let date: Date?
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            tile
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(title).font(.system(size: 12, weight: .semibold)).fixedSize()
+                    Text(verbatim: subject)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let date { AgeText(since: date) }
+                }
+                if let detail {
+                    Text(verbatim: detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                        .help(detail)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) { actions }
+        }
+        .padding(8)
+        .background(CardBackground())
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The card's status glyph: color and symbol together, so state never rides on color alone.
+private struct InboxTile: View {
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(color)
+            .frame(width: 24, height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.surfaceControl)
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+private struct DismissButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Theme.textTertiary)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .help("Dismiss")
+    }
+}
+
+/// "now", "4m", "3h" on a 30 s tick, which is all minute resolution needs.
+struct AgeText: View {
+    let since: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            Text(ShortAge.format(since: since, now: context.date))
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(Theme.textTertiary)
+                .fixedSize()
+        }
+        .help(since.formatted(date: .abbreviated, time: .shortened))
+    }
+}

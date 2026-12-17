@@ -3,6 +3,9 @@ import NotchCore
 
 extension AppModel {
     func noteCompletion(for event: HookEvent, before: AgentSession?, now: Date) {
+        if event.hookEventName == "UserPromptSubmit" {
+            inboxCompletions.remove(sessionId: event.sessionId)
+        }
         if event.hookEventName == "UserPromptSubmit", !completions.isEmpty {
             completions.remove(sessionId: event.sessionId)
             if completions.isEmpty { onBannerCleared?() }
@@ -10,6 +13,7 @@ extension AppModel {
         }
         guard let completion = CompletionDetector.completion(for: event, before: before, now: now)
         else { return }
+        inboxCompletions.add(completion)
         let added = completions.add(
             completion,
             now: now,
@@ -28,6 +32,7 @@ extension AppModel {
 
     /// Open works from the copied focus target, so it still works after SessionEnd.
     func openCompletion(_ completion: Completion) {
+        inboxCompletions.remove(sessionId: completion.sessionId)
         completions.clear()
         completionExpiryTask?.cancel()
         focus(target: completion.focus)

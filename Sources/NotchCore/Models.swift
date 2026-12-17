@@ -103,6 +103,8 @@ public struct FocusTarget: Codable, Sendable, Equatable {
 
 public enum ApprovalDecision: Codable, Sendable, Equatable {
     case allow
+    /// Allow, and have Claude Code save the approval's `RepoAllowRule` for this repo.
+    case allowInRepo
     case deny
     /// The option label picked for an AskUserQuestion; ignored for permission requests.
     case answer(String)
@@ -120,6 +122,8 @@ public struct PendingApproval: Identifiable, Codable, Sendable, Equatable {
     public let deadline: Date
     /// Set when this waits on an AskUserQuestion answer instead of an allow or deny.
     public let question: AskedQuestion?
+    /// nil when Claude Code offered no repo-level "don't ask again" rule.
+    public let repoRule: RepoAllowRule?
 
     public init(
         id: UUID,
@@ -129,7 +133,8 @@ public struct PendingApproval: Identifiable, Codable, Sendable, Equatable {
         summary: String,
         createdAt: Date,
         deadline: Date,
-        question: AskedQuestion? = nil
+        question: AskedQuestion? = nil,
+        repoRule: RepoAllowRule? = nil
     ) {
         self.id = id
         self.sessionId = sessionId
@@ -139,6 +144,7 @@ public struct PendingApproval: Identifiable, Codable, Sendable, Equatable {
         self.createdAt = createdAt
         self.deadline = deadline
         self.question = question
+        self.repoRule = repoRule
     }
 }
 

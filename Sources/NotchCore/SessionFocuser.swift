@@ -51,6 +51,15 @@ public enum SessionFocuser {
         return .activate(terminal ?? .claude)
     }
 
+    /// The app "Open session" brings forward, for an "Open in Ghostty" label.
+    public static func appName(for target: FocusTarget) -> String {
+        switch action(for: target) {
+        case .openURL: FocusApp.claude.name
+        case let .tmux(_, app): app?.name ?? "tmux"
+        case let .activate(app): app.name
+        }
+    }
+
     // wholeMatch, not an anchored NSRegularExpression: there `$` also matches before a trailing
     // newline, which would let "local_x\n" into the URL.
     static func isValidHostSessionID(_ id: String) -> Bool {
