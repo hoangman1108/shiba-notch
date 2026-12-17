@@ -29,7 +29,30 @@ extension PixelSprite {
         "O": PixelColor(0xA3A05A),
         "u": PixelColor(0x5E5B2E),
         "k": PixelColor(0x4A3F36),
+        "A": PixelColor(0x9FB3D1),
+        "Y": PixelColor(0xF8D878),
     ]
+
+    public static let beerMug = PixelSprite(
+        name: "beer-mug",
+        width: 8,
+        height: 10,
+        fps: 1,
+        frames: [
+            [
+                ".wwww...",
+                "wSWWSw..",
+                "wWWSWWw.",
+                "AwCWwA..",
+                "AYCCBAAA",
+                "AYCSBA.A",
+                "AYCCBA.A",
+                "AYSCBAAA",
+                "AYCCBA..",
+                ".AAAA...",
+            ],
+        ]
+    )
 
     public static let catPlead = PixelSprite(
         name: "cat-plead",
@@ -3810,6 +3833,7 @@ extension PixelSprite {
     )
 
     public static let all: [PixelSprite] = [
+        beerMug,
         catPlead,
         dachshundRun,
         horseCarousel,

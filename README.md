@@ -91,8 +91,22 @@ The label always repeats the state, so color and motion are never the only signa
   </tr>
 </table>
 
+A finished turn gets a drink of its own. **Dark** (the default) is a martini with bobbing
+olives; **Bright** is a pink lily swaying on its stem. Up in the header, the dachshund chases an
+iced matcha from 9 am and a beer from 4 pm.
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/images/sprite-martini-olive.gif" height="64" alt=""><br><sub>Finished, Dark</sub></td>
+    <td align="center"><img src="docs/images/sprite-lily-bloom.gif" height="64" alt=""><br><sub>Finished, Bright</sub></td>
+    <td align="center"><img src="docs/images/sprite-matcha-cup.png" height="64" alt=""><br><sub>9 am to 4 pm</sub></td>
+    <td align="center"><img src="docs/images/sprite-beer-mug.png" height="64" alt=""><br><sub>4 pm to 9 am</sub></td>
+  </tr>
+</table>
+
 Settings (<kbd>⌘</kbd><kbd>,</kbd> from the paw menu) switch the avatars between **Pixel** and
-**Dots**, and Reduce Motion keeps them still.
+**Dots** and the Finished mood between **Dark** and **Bright**. In Dots, the martini and the
+lily draw as a halftone. Reduce Motion keeps every avatar still.
 
 ## Requirements
 
@@ -201,7 +215,9 @@ swift test
 - `scripts/readme-shots.sh` re-renders every image in `docs/images` from the real panel views,
   fed the made-up sessions in `Sources/ShibaNotch/StagedFixtures.swift`. It needs `ffmpeg` for the
   sprite GIFs and leaves a running ShibaNotch alone.
-- Sprites live as JSON in `design/sprites`; `scripts/gen-sprites.py` turns them into Swift.
+- Sprites live as JSON in `design/sprites`; `scripts/gen-sprites.py` turns them into Swift. A
+  sprite with a `halftone` map (palette key to dot size, 0 to 1) draws as a halftone in the Dots
+  style instead of an outline.
 
 ## License
 
