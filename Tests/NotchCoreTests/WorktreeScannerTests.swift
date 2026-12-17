@@ -7,7 +7,7 @@ private let detachedPath = "/Users/me/.claude/elsewhere/work"
 
 private func makeGit() -> FakeGit {
     FakeGit([
-        featPath: .init(branch: "local-name", upstream: "fix/ped-1-remote"),
+        featPath: .init(branch: "local-name", upstream: "fix/issue-1-remote"),
         detachedPath: .init(branch: nil, orphans: ["abc123 wip"]),
     ])
 }
@@ -19,7 +19,7 @@ private func scanner(_ git: FakeGit, prs: FakePRs, fs: FakeFileSystem) -> Worktr
 
 @Suite struct WorktreeScannerTests {
     @Test func buildsRowsForLinkedWorktreesOnly() async throws {
-        let prs = FakePRs(byBranch: ["fix/ped-1-remote": FakePRs.pr(9, .merged)])
+        let prs = FakePRs(byBranch: ["fix/issue-1-remote": FakePRs.pr(9, .merged)])
         let fs = FakeFileSystem(existing: [FakeGit.repoPath])
         let scan = await scanner(makeGit(), prs: prs, fs: fs).scanRepo(fakeRepo)
         guard case let .scanned(rows) = scan.status else {
