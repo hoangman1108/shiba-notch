@@ -1,6 +1,7 @@
-import Foundation
+import AppKit
 import NotchCore
 import Observation
+import os
 
 @MainActor
 @Observable
@@ -15,6 +16,7 @@ final class AppModel {
 
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?
+    @ObservationIgnored var onFocused: (() -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
@@ -26,6 +28,8 @@ final class AppModel {
     private static let pruneInterval: Duration = .seconds(60)
     private static let maxIdle: TimeInterval = 30 * 60
     private static let minimumPRRefreshSeconds = 30
+    private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
+    nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
     /// Sessions that need the user come first; the id tiebreak keeps rows from reshuffling
     /// on every hook event.
@@ -83,6 +87,63 @@ final class AppModel {
             markAnswered(approval)
         }
         Task { await broker.resolve(id: id, decision: decision) }
+    }
+
+    /// Brings up the app (and tmux pane) the session runs in, then collapses the notch.
+    func focus(sessionID: String) {
+        guard let session = sessionsByID[sessionID] else { return }
+        switch SessionFocuser.action(for: session.focus) {
+        case let .openURL(url):
+            if !NSWorkspace.shared.open(url) {
+                Self.log.error("Could not open \(url.absoluteString, privacy: .public)")
+            }
+        case let .tmux(pane, app):
+            switchTmuxClient(to: pane)
+            if let app { activate(app) }
+        case let .activate(app):
+            activate(app)
+        }
+        onFocused?()
+    }
+
+    /// Hook input reaches tmux only as one argv element, already validated by SessionFocuser.
+    private func switchTmuxClient(to pane: String) {
+        guard let path = Self.tmuxCandidates.first(where: {
+            FileManager.default.isExecutableFile(atPath: $0)
+        }) else {
+            Self.log.error("tmux not found in \(Self.tmuxCandidates, privacy: .public)")
+            return
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["switch-client", "-t", pane]
+        process.terminationHandler = { finished in
+            guard finished.terminationStatus != 0 else { return }
+            let status = finished.terminationStatus
+            Self.log.error("tmux switch-client -t \(pane, privacy: .public) exited \(status)")
+        }
+        do {
+            try process.run()
+        } catch {
+            Self.log.error("Could not run tmux: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// An accessory app's NSRunningApplication.activate() is often refused under cooperative
+    /// activation; openApplication with activates = true brings a running app forward reliably.
+    private func activate(_ app: FocusApp) {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID)
+        else {
+            Self.log.error("\(app.bundleID, privacy: .public) is not installed")
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+            guard let error else { return }
+            let failure = "Could not activate \(app.name): \(error.localizedDescription)"
+            Self.log.error("\(failure, privacy: .public)")
+        }
     }
 
     /// Claude Code sends no hook event between the answer and its next tool call, so without

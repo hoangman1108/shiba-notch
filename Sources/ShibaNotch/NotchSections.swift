@@ -73,7 +73,7 @@ struct ExpandedNotchView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 banners
-                SessionsSection(sessions: model.sessions)
+                SessionsSection(sessions: model.sessions) { model.focus(sessionID: $0) }
                 PullRequestsSection(prs: model.prs)
             }
             .padding(.horizontal, Self.horizontalInset)
@@ -282,6 +282,7 @@ struct ApprovalRow: View {
 
 struct SessionsSection: View {
     let sessions: [AgentSession]
+    let onOpen: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let rowTransition = AnyTransition.asymmetric(
@@ -297,6 +298,7 @@ struct SessionsSection: View {
             }
             ForEach(sessions) { session in
                 SessionRow(session: session)
+                    .opensSession { onOpen(session.id) }
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }

@@ -704,22 +704,33 @@ enum HookScript {
         return home
     }
 
-    static func run(_ arguments: [String], stdin: String, home: URL) async throws -> Result {
+    /// `env` is merged over the fixed HOME and PATH, so a test can also replace PATH.
+    static func run(
+        _ arguments: [String],
+        stdin: String,
+        home: URL,
+        env: [String: String] = [:]
+    ) async throws -> Result {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global().async {
-                continuation.resume(with: Swift.Result { try runBlocking(arguments, stdin, home) })
+                continuation.resume(with: Swift.Result {
+                    try runBlocking(arguments, stdin, home, env)
+                })
             }
         }
     }
 
-    private static func runBlocking(_ arguments: [String], _ stdin: String, _ home: URL) throws
-        -> Result
-    {
+    private static func runBlocking(
+        _ arguments: [String],
+        _ stdin: String,
+        _ home: URL,
+        _ env: [String: String]
+    ) throws -> Result {
         let process = Process()
         process.executableURL = url
         process.arguments = arguments
         process.currentDirectoryURL = home
-        process.environment = ["HOME": ".", "PATH": "/usr/bin:/bin"]
+        process.environment = ["HOME": ".", "PATH": "/usr/bin:/bin"].merging(env) { $1 }
         let input = Pipe()
         let output = Pipe()
         process.standardInput = input
