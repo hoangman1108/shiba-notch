@@ -9,6 +9,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKey: HotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Task {
+            await InstanceTakeover.quitOtherCopies()
+            launch()
+        }
+    }
+
+    private func launch() {
         let model = AppModel()
         do {
             try model.start()
@@ -45,7 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             \(error)
 
             Socket: \(NotchPaths.socketURL.path)
-            Another ShibaNotch may already be running. Quit it and open ShibaNotch again.
+            Another program still holds the socket after ShibaNotch asked older copies to quit.
+            Quit it and open ShibaNotch again.
             """
         NSApp.activate()
         alert.runModal()

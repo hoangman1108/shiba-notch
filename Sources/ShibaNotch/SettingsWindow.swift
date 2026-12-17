@@ -35,6 +35,8 @@ final class SettingsWindowController {
 struct SettingsView: View {
     let model: AppModel
     @AppStorage(AvatarStyle.defaultsKey) private var avatarStyle: AvatarStyle = .pixel
+    @State private var loginItem = LoginItem()
+    @Environment(\.appearsActive) private var appearsActive
 
     private static let previewPhases: [AgentPhase] = [
         .idle, .working, .waitingForApproval, .needsInput,
@@ -42,6 +44,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            loginSection
             Section("Avatars") {
                 Picker("Style", selection: $avatarStyle) {
                     Text("Pixel").tag(AvatarStyle.pixel)
@@ -75,6 +78,36 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: appearsActive) { _, active in
+            if active { loginItem.refresh() }
+        }
+    }
+
+    private var loginSection: some View {
+        Section("Startup") {
+            Toggle("Open at login", isOn: Binding(
+                get: { loginItem.isOn },
+                set: { loginItem.setOn($0) }
+            ))
+            LabeledContent("Status", value: loginItem.statusText)
+            if let error = loginItem.lastError {
+                Text(error).foregroundStyle(Theme.statusDanger)
+            }
+            if !Self.isInstalled {
+                // SMAppService registers whichever bundle is running, so a build/ copy would
+                // tie the login item to a worktree that may be trashed later.
+                Text("Running from \(Bundle.main.bundlePath). Install with scripts/install.sh "
+                    + "before turning this on.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Button("Open Login Items Settings…") { loginItem.openSystemSettings() }
+        }
+    }
+
+    private static var isInstalled: Bool {
+        let parent = Bundle.main.bundleURL.deletingLastPathComponent().lastPathComponent
+        return parent == "Applications"
     }
 
     private var avatarPreview: some View {
