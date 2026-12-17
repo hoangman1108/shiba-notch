@@ -26,6 +26,14 @@ public enum JSONValue: Codable, Sendable, Equatable {
         }
     }
 
+    /// Hook stdout bytes with stable key order. Encoding fails only on NaN or infinity, which
+    /// neither a decoded payload nor a built string tree can hold, so failure prints `{}`.
+    public static func sortedData(_ value: JSONValue) -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(value)) ?? Data("{}".utf8)
+    }
+
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {

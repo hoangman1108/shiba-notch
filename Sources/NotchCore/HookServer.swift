@@ -135,7 +135,9 @@ public final class HookServer: Sendable {
         case .deny:
             let body = #"{"behavior":"deny","message":"Denied from ShibaNotch"}}}"#
             return Data((prefix + body).utf8)
-        case .answer, .passthrough:
+        case .denyWithNote(let note):
+            return DenyNote.hookResponse(note: note)
+        case .answer, .typedAnswer, .passthrough:
             return Data("{}".utf8)
         }
     }
@@ -157,14 +159,18 @@ public final class HookServer: Sendable {
     }
 
     /// The PreToolUse stdout for an AskUserQuestion hook. Anything but an option label from the
-    /// question itself answers `{}`, so Claude Code shows its own question prompt.
+    /// question itself, or typed text, answers `{}`, so Claude Code shows its own question prompt.
     public static func questionResponse(for decision: ApprovalDecision, toolInput: JSONValue)
         -> Data
     {
-        guard case .answer(let label) = decision,
-            let data = AskedQuestion.hookResponse(answer: label, toolInput: toolInput)
-        else { return Data("{}".utf8) }
-        return data
+        let data: Data? =
+            switch decision {
+            case .answer(let label): AskedQuestion.hookResponse(answer: label, toolInput: toolInput)
+            case .typedAnswer(let text):
+                AskedQuestion.hookResponse(typedAnswer: text, toolInput: toolInput)
+            case .allow, .allowInRepo, .deny, .denyWithNote, .passthrough: nil
+            }
+        return data ?? Data("{}".utf8)
     }
 
     private func makeListener(path: String) throws -> NWListener {

@@ -22,10 +22,15 @@ public enum OutboxState: Equatable, Sendable {
 public struct OutboxItem: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let sessionId: String
+    /// What shiba typed; may be empty when the message is only attachments.
     public let text: String
+    public let attachments: [SentAttachment]
     public let createdAt: Date
     public let sendAt: Date
     public internal(set) var state: OutboxState
+
+    /// The exact text sent to the session and looked for in its next prompt.
+    public var message: String { ReplyMessage.compose(text: text, attachments: attachments) }
 }
 
 /// Messages typed in the notch for a session, from scheduling to Claude picking them up.
@@ -46,14 +51,17 @@ public struct Outbox: Equatable, Sendable {
         items.filter { $0.state == .queued }.map(\.sendAt).min()
     }
 
-    /// Returns nil for text that is only whitespace. A `sendAt` in the past means "now".
+    /// Returns nil when there is nothing to send: whitespace text and no attachments.
+    /// A `sendAt` in the past means "now".
     @discardableResult
     public mutating func enqueue(
-        _ text: String, to sessionId: String, sendAt: Date, now: Date
+        _ text: String, attachments: [SentAttachment] = [], to sessionId: String,
+        sendAt: Date, now: Date
     ) -> UUID? {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let blank = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !blank || !attachments.isEmpty else { return nil }
         let item = OutboxItem(
-            id: UUID(), sessionId: sessionId, text: text,
+            id: UUID(), sessionId: sessionId, text: text, attachments: attachments,
             createdAt: now, sendAt: max(sendAt, now), state: .queued
         )
         items.append(item)
@@ -103,7 +111,7 @@ public struct Outbox: Equatable, Sendable {
             .filter { index in
                 let item = items[index]
                 return item.sessionId == sessionId && Self.awaitsPickUp(item.state)
-                    && normalized.contains(TextClip.collapseWhitespace(item.text))
+                    && normalized.contains(TextClip.collapseWhitespace(item.message))
             }
             .min { items[$0].sendAt < items[$1].sendAt }
         guard let match else { return }
@@ -115,6 +123,19 @@ public struct Outbox: Equatable, Sendable {
         for index in items.indices where items[index].sessionId == sessionId
             && !items[index].state.isFinished {
             items[index].state = .failed(reason: Self.sessionEndedReason)
+        }
+    }
+
+    /// The `.delivered` line under a message. Claude Code holds a message that arrives
+    /// mid-turn, or behind a waiting prompt, and starts it as the next turn.
+    public static func deliveredLabel(phase: AgentPhase?) -> String {
+        switch phase {
+        case .working:
+            "Queued: Claude reads it after the current step"
+        case .waitingForApproval, .needsInput:
+            "Queued until Claude's waiting prompt is answered"
+        case .idle, .ended, nil:
+            "Delivered, waiting for Claude"
         }
     }
 

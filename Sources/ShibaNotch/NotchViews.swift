@@ -131,7 +131,8 @@ struct NotchRootView: View {
                 decide: { model.decide(id: $0, decision: $1) },
                 onOpen: onOpenApprovals,
                 appName: model.focusAppName(sessionID: approval.sessionId),
-                openSession: { model.focus(sessionID: approval.sessionId) }
+                openSession: { model.focus(sessionID: approval.sessionId) },
+                onTyping: { model.onBannerTyping?($0) }
             )
         case let .completion(completion, othersCount):
             CompletionBanner(
