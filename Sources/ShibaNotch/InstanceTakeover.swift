@@ -32,7 +32,9 @@ enum InstanceTakeover {
         }
     }
 
-    private static func isOlder(_ app: NSRunningApplication, than me: NSRunningApplication) -> Bool {
+    private static func isOlder(
+        _ app: NSRunningApplication, than me: NSRunningApplication
+    ) -> Bool {
         guard let theirs = app.launchDate, let mine = me.launchDate, theirs != mine else {
             return app.processIdentifier < me.processIdentifier
         }
