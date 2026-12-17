@@ -104,7 +104,9 @@ public enum ModelName {
     /// follow the family-major-minor shape come back without the "claude-" prefix.
     public static func short(_ id: String) -> String {
         let parts = id.split(separator: "-").map(String.init)
-        guard parts.count >= 3, parts[0] == "claude", let major = Int(parts[2]) else {
+        guard parts.count >= 3, parts[0] == "claude", Int(parts[1]) == nil,
+              let major = Int(parts[2])
+        else {
             return id.hasPrefix("claude-") ? String(id.dropFirst("claude-".count)) : id
         }
         let family = parts[1].prefix(1).uppercased() + parts[1].dropFirst()

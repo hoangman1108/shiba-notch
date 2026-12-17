@@ -51,6 +51,7 @@ import Testing
         ("claude-sonnet-4-20250514", "Sonnet 4"),
         ("claude-haiku-5-5", "Haiku 5.5"),
         ("claude-mystery", "mystery"),
+        ("claude-3-5-haiku-20241022", "3-5-haiku-20241022"),
         ("gpt-x", "gpt-x"),
     ])
     func shortensModelIds(id: String, expected: String) {

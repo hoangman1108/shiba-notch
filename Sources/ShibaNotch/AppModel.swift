@@ -21,6 +21,8 @@ final class AppModel {
     @ObservationIgnored let usageStore = UsageStore()
     @ObservationIgnored var usageRefresh: Task<Void, Never>?
     @ObservationIgnored var usageTimer: Task<Void, Never>?
+    @ObservationIgnored var usageRefreshQueued = false
+    @ObservationIgnored var usageRefreshedAt: Date?
 
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?

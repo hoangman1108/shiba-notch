@@ -35,18 +35,19 @@ private struct UsageCard: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
+            let now = context.date
             VStack(alignment: .leading, spacing: 10) {
                 LimitBar(
                     title: "5-hour",
-                    percent: percent(.fiveHour, now: context.date),
-                    detail: fiveHourDetail)
+                    percent: percent(.fiveHour, now: now),
+                    detail: fiveHourDetail(now: now))
                 LimitBar(
                     title: "Week",
-                    percent: percent(.sevenDay, now: context.date),
-                    detail: summary.limits[.sevenDay].map { "Limit reached · resets "
+                    percent: percent(.sevenDay, now: now),
+                    detail: limit(.sevenDay, now: now).map { "Limit reached · resets "
                         + UsageTime.text($0) })
                 Theme.separator.frame(height: 1)
-                figures
+                figures(now: now)
                 if !summary.week.byModel.isEmpty { modelLine }
             }
             .padding(8)
@@ -57,7 +58,7 @@ private struct UsageCard: View {
     /// A limit in force reads 100 whatever the last sample said; a sample older than its own
     /// window says nothing about the window open now.
     private func percent(_ window: LimitWindow, now: Date) -> Int? {
-        if summary.limits[window] != nil { return 100 }
+        if limit(window, now: now) != nil { return 100 }
         guard let plan = summary.plan else { return nil }
         let age = now.timeIntervalSince(plan.sampledAt)
         switch window {
@@ -68,17 +69,27 @@ private struct UsageCard: View {
         }
     }
 
-    private var fiveHourDetail: String? {
-        if let reset = summary.limits[.fiveHour] {
-            return "Limit reached · resets \(UsageTime.text(reset))"
-        }
-        return summary.block.map { "Window ends about \(UsageTime.text($0.end))" }
+    /// The summary is only as fresh as the last refresh; a panel left open past a reset must
+    /// not keep showing it.
+    private func limit(_ window: LimitWindow, now: Date) -> Date? {
+        summary.limits[window].flatMap { $0 > now ? $0 : nil }
     }
 
-    private var figures: some View {
+    private func openBlock(now: Date) -> UsageBlock? {
+        summary.block.flatMap { $0.end > now ? $0 : nil }
+    }
+
+    private func fiveHourDetail(now: Date) -> String? {
+        if let reset = limit(.fiveHour, now: now) {
+            return "Limit reached · resets \(UsageTime.text(reset))"
+        }
+        return openBlock(now: now).map { "Window ends about \(UsageTime.text($0.end))" }
+    }
+
+    private func figures(now: Date) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             TokenFigure(label: "Today", tokens: summary.today.total)
-            TokenFigure(label: "This window", tokens: summary.block?.tokens.total)
+            TokenFigure(label: "This window", tokens: openBlock(now: now)?.tokens.total)
             TokenFigure(label: "7 days", tokens: summary.week.total)
         }
     }
