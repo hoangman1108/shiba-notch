@@ -18,15 +18,14 @@ struct TreeSnapshot: Sendable, Equatable {
 /// directory with the repo's store as an alternate, so the repo never collects unreachable
 /// objects from them.
 struct TreeSnapshotter: Sendable {
-    let runner: any CommandRunner
-    let gitPath: String
+    let git: GitCommand
     let temporaryDirectory: URL
 
     /// nil when `cwd` is not inside a git worktree. `objectDirectory` must exist.
     func snapshot(_ cwd: String, objectDirectory: String) async throws -> TreeSnapshot? {
         guard let location = try await locate(cwd) else { return nil }
         let objects = TurnObjects(directory: objectDirectory, repository: location.objects)
-        let untracked = try await git(location.root, [
+        let untracked = try await run(location.root, [
             "ls-files", "--others", "--exclude-standard", "-z",
         ])
         let untrackedCount = untracked.split(separator: 0).count
@@ -43,9 +42,12 @@ struct TreeSnapshotter: Sendable {
             try FileManager.default.copyItem(
                 at: URL(fileURLWithPath: location.index), to: scratch)
         }
-        try await addAll(location.root, objects: objects, index: scratch.path)
-        let output = try await git(
-            location.root, ["write-tree"], objects: objects, index: scratch.path)
+        let filters = try await git.filterBlanks(of: location.root)
+        try await addAll(location.root, objects: objects, index: scratch.path, filters: filters)
+        // write-tree hashes racily clean entries again, through their filters.
+        let output = try await run(
+            location.root, ["write-tree"], objects: objects, index: scratch.path,
+            filters: filters)
         let tree = String(decoding: output, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tree.isEmpty else { throw TurnDiffError.unexpectedOutput(command: "write-tree") }
@@ -54,11 +56,13 @@ struct TreeSnapshotter: Sendable {
 
     /// A nested repo with no commit checked out makes plain `add -A` abort, so errors are
     /// skipped and the exit code 1 they leave is accepted; the rest of the tree is still added.
-    private func addAll(_ root: String, objects: TurnObjects, index: String) async throws {
+    private func addAll(
+        _ root: String, objects: TurnObjects, index: String, filters: GitCommand.FilterBlanks
+    ) async throws {
         do {
-            _ = try await git(
+            _ = try await run(
                 root, ["-c", "advice.addEmbeddedRepo=false", "add", "-A", "--ignore-errors"],
-                objects: objects, index: index)
+                objects: objects, index: index, filters: filters)
         } catch let ProcessRunnerError.nonZeroExit(_, code, _, _) where code == 1 {
             return
         }
@@ -67,8 +71,8 @@ struct TreeSnapshotter: Sendable {
     func diff(from base: TreeSnapshot, to head: TreeSnapshot) async throws -> TurnDiff {
         let root = base.worktreeRoot
         let range = Self.diffFlags + [base.tree, head.tree]
-        async let numstat = git(root, ["diff-tree", "--numstat"] + range, objects: base.objects)
-        async let names = git(root, ["diff-tree", "--name-status"] + range, objects: base.objects)
+        async let numstat = run(root, ["diff-tree", "--numstat"] + range, objects: base.objects)
+        async let names = run(root, ["diff-tree", "--name-status"] + range, objects: base.objects)
         let counts = TurnDiffParser.counts(try await numstat)
         let statuses = TurnDiffParser.statuses(try await names)
         var insertions = 0
@@ -92,7 +96,7 @@ struct TreeSnapshotter: Sendable {
     }
 
     func patch(_ diff: TurnDiff, path: String) async throws -> FilePatch {
-        let data = try await git(diff.worktreeRoot, [
+        let data = try await run(diff.worktreeRoot, [
             "--literal-pathspecs", "diff-tree", "-p", "--no-textconv",
         ] + Self.diffFlags + [diff.baseTree, diff.headTree, "--", path], objects: diff.objects)
         return TurnDiffParser.patch(data, limit: TurnDiffLimits.maxPatchBytes)
@@ -114,9 +118,8 @@ struct TreeSnapshotter: Sendable {
     private func locate(_ cwd: String) async throws -> Location? {
         let output: Data
         do {
-            output = try await runner.run(gitPath, [
-                "-C", cwd, "rev-parse", "--show-toplevel", "--git-path", "index", "--git-path",
-                "objects",
+            output = try await git.run(in: cwd, [
+                "rev-parse", "--show-toplevel", "--git-path", "index", "--git-path", "objects",
             ])
         } catch let ProcessRunnerError.nonZeroExit(_, code, _, _) where code == 128 {
             return nil
@@ -132,20 +135,20 @@ struct TreeSnapshotter: Sendable {
         return Location(root: lines[0], index: absolute(lines[1]), objects: absolute(lines[2]))
     }
 
-    /// The object directory and index are swapped through the environment, which
-    /// `CommandRunner` does not take, so those commands run under `env`.
-    private func git(
-        _ root: String, _ arguments: [String], objects: TurnObjects? = nil, index: String? = nil
+    /// The object directory and index are swapped through the environment.
+    private func run(
+        _ root: String, _ arguments: [String], objects: TurnObjects? = nil, index: String? = nil,
+        filters: GitCommand.FilterBlanks? = nil
     ) async throws -> Data {
-        let gitArguments = ["--no-optional-locks", "-C", root] + arguments
-        var environment: [String] = []
+        var environment: [String: String] = [:]
         if let objects {
-            environment.append("GIT_OBJECT_DIRECTORY=\(objects.directory)")
-            environment.append("GIT_ALTERNATE_OBJECT_DIRECTORIES=\(objects.repository)")
+            environment["GIT_OBJECT_DIRECTORY"] = objects.directory
+            environment["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = objects.repository
         }
-        if let index { environment.append("GIT_INDEX_FILE=\(index)") }
-        guard !environment.isEmpty else { return try await runner.run(gitPath, gitArguments) }
-        return try await runner.run("/usr/bin/env", environment + [gitPath] + gitArguments)
+        if let index { environment["GIT_INDEX_FILE"] = index }
+        return try await git.run(
+            in: root, ["--no-optional-locks"] + arguments, environment: environment,
+            filters: filters)
     }
 }
 
@@ -174,7 +177,8 @@ public actor TurnDiffTracker {
         temporaryDirectory: URL = FileManager.default.temporaryDirectory
     ) {
         snapshotter = TreeSnapshotter(
-            runner: runner, gitPath: gitPath, temporaryDirectory: temporaryDirectory)
+            git: GitCommand(runner: runner, gitPath: gitPath),
+            temporaryDirectory: temporaryDirectory)
         objectsRoot = temporaryDirectory.appendingPathComponent("shiba-notch-turn-objects")
         // Left over when the app quit or crashed mid-session; nothing refers to them now.
         try? FileManager.default.removeItem(at: objectsRoot)

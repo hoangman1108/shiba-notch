@@ -5,15 +5,36 @@ import Testing
 
 final class ScriptedRunner: CommandRunner {
     let calls = Mutex<[[String]]>([])
+    /// `--exec-path` lookups GitCommand made to build its sandbox profile.
+    let lookups = Mutex(0)
     private let respond: @Sendable ([String]) throws -> String
 
     init(_ respond: @escaping @Sendable ([String]) throws -> String) {
         self.respond = respond
     }
 
+    /// Git launches are recorded and answered as the plain git command inside the env and
+    /// sandbox wrapper; GitCommand's own lookups are answered here and not recorded.
     func run(_ executable: String, _ arguments: [String]) async throws -> Data {
-        calls.withLock { $0.append([executable] + arguments) }
-        return Data(try respond(arguments).utf8)
+        if arguments == ["--exec-path"] {
+            lookups.withLock { $0 += 1 }
+            // Its ../../bin/git is /usr/bin/git, which exists, so the profile stays cached.
+            return Data("/usr/share/man\n".utf8)
+        }
+        let argv = Self.unwrapped(executable, arguments)
+        if argv.contains("--get-regexp") {
+            throw ProcessRunnerError.nonZeroExit(command: "git config", code: 1, stderr: "")
+        }
+        calls.withLock { $0.append(argv) }
+        return Data(try respond(Array(argv.dropFirst())).utf8)
+    }
+
+    static func unwrapped(_ executable: String, _ arguments: [String]) -> [String] {
+        guard executable == GitCommand.envPath,
+            let sandbox = arguments.firstIndex(of: GitCommand.sandboxExecPath),
+            arguments.count > sandbox + 3
+        else { return [executable] + arguments }
+        return Array(arguments[(sandbox + 3)...])
     }
 
     var callCount: Int { calls.withLock { $0.count } }

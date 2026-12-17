@@ -192,7 +192,7 @@ public struct WorktreeScanner: Sendable {
     private let runner: any CommandRunner
     private let fileSystem: any FileSystem
     private let prLookup: (any PullRequestLookup)?
-    private let gitPath: String
+    private let gitCommand: GitCommand
 
     public init(
         runner: any CommandRunner, fileSystem: any FileSystem,
@@ -201,7 +201,7 @@ public struct WorktreeScanner: Sendable {
         self.runner = runner
         self.fileSystem = fileSystem
         self.prLookup = prLookup
-        self.gitPath = gitPath
+        gitCommand = GitCommand(runner: runner, gitPath: gitPath)
     }
 
     /// Git facts per repo first, then one size per worktree as each du finishes. Stopping the
@@ -257,12 +257,12 @@ public struct WorktreeScanner: Sendable {
 
     /// Linked worktrees only: the first record is the main checkout and is never removable.
     private func list(_ repo: RepoEntry) async throws -> Listing {
-        let porcelain = try await git(["-C", repo.path, "worktree", "list", "--porcelain"])
+        let porcelain = try await git(repo.path, ["worktree", "list", "--porcelain"])
         let entries = WorktreePorcelain.parse(porcelain).dropFirst().filter { !$0.isBare }
-        let refs = (try? await git([
-            "-C", repo.path, "for-each-ref", "--format=\(UpstreamInfo.format)", "refs/heads",
+        let refs = (try? await git(repo.path, [
+            "for-each-ref", "--format=\(UpstreamInfo.format)", "refs/heads",
         ])) ?? ""
-        let origin = try? await git(["-C", repo.path, "remote", "get-url", "origin"])
+        let origin = try? await git(repo.path, ["remote", "get-url", "origin"])
         let slug = origin.flatMap(RemoteURL.slug(from:)) ?? RemoteURL.slug(from: repo.cloneURL)
         return Listing(entries: Array(entries), upstreams: UpstreamInfo.parse(refs), slug: slug)
     }
@@ -282,7 +282,7 @@ public struct WorktreeScanner: Sendable {
 
     private func lastCommit(_ entry: WorktreeEntry) async -> Date? {
         guard !entry.isPrunable,
-            let text = try? await git(["-C", entry.path, "log", "-1", "--format=%ct"]),
+            let text = try? await git(entry.path, ["log", "-1", "--format=%ct"]),
             let seconds = TimeInterval(text.trimmingCharacters(in: .whitespacesAndNewlines))
         else { return nil }
         return Date(timeIntervalSince1970: seconds)
@@ -291,10 +291,10 @@ public struct WorktreeScanner: Sendable {
     // --no-optional-locks: a plain status may take index.lock while a live session commits.
     private func dirtyCount(_ entry: WorktreeEntry) async -> Int? {
         guard !entry.isPrunable,
-            let text = try? await git([
-                "--no-optional-locks", "-C", entry.path, "status", "--porcelain",
-                "--untracked-files=all", "--ignore-submodules=none",
-            ])
+            let text = try? await git(entry.path, [
+                "--no-optional-locks", "status", "--porcelain", "--untracked-files=all",
+                "--ignore-submodules=none",
+            ], readsContent: true)
         else { return nil }
         return text.split(whereSeparator: \.isNewline).count
     }
@@ -304,7 +304,7 @@ public struct WorktreeScanner: Sendable {
         guard let upstream else { return .noUpstream }
         if upstream.isGone { return .upstreamGone }
         do {
-            let text = try await git(["-C", entry.path, "rev-list", "--count", "@{u}..HEAD"])
+            let text = try await git(entry.path, ["rev-list", "--count", "@{u}..HEAD"])
             guard let count = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
                 return .unknown("rev-list printed \(text)")
             }
@@ -329,8 +329,12 @@ public struct WorktreeScanner: Sendable {
         }
     }
 
-    private func git(_ arguments: [String]) async throws -> String {
-        String(decoding: try await runner.run(gitPath, arguments), as: UTF8.self)
+    private func git(
+        _ directory: String, _ arguments: [String], readsContent: Bool = false
+    ) async throws -> String {
+        let filters = readsContent ? try await gitCommand.filterBlanks(of: directory) : nil
+        let data = try await gitCommand.run(in: directory, arguments, filters: filters)
+        return String(decoding: data, as: UTF8.self)
     }
 }
 

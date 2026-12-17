@@ -76,7 +76,8 @@ private struct Harness {
         let h = Harness()
         h.git.removeRefusal.withLock { $0 = "fatal: '\(wt)' contains modified files" }
         await #expect(throws: CleanerError.refused(
-            command: "git", message: "fatal: '\(wt)' contains modified files")) {
+            command: "/usr/bin/git -C /r/app worktree remove \(wt)",
+            message: "fatal: '\(wt)' contains modified files")) {
             try await h.cleaner.removeWorktree(try await h.row(wt), sessionPaths: [])
         }
         #expect(h.removals.count == 1)

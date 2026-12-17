@@ -71,7 +71,7 @@ public struct Cleaner: Sendable {
     private let fileSystem: any FileSystem
     private let scanner: WorktreeScanner
     private let home: String
-    private let gitPath: String
+    private let git: GitCommand
 
     public init(
         runner: any CommandRunner, fileSystem: any FileSystem, scanner: WorktreeScanner,
@@ -81,7 +81,7 @@ public struct Cleaner: Sendable {
         self.fileSystem = fileSystem
         self.scanner = scanner
         self.home = home
-        self.gitPath = gitPath
+        git = GitCommand(runner: runner, gitPath: gitPath)
     }
 
     /// Permanent: `git worktree remove` without `--force`, so git itself refuses a dirty tree.
@@ -103,7 +103,7 @@ public struct Cleaner: Sendable {
     }
 
     public func ignoredFiles(_ path: String) async throws -> [String] {
-        let data = try await run(gitPath, ["-C", path] + IgnoredFiles.arguments)
+        let data = try await runGit(in: path, IgnoredFiles.arguments)
         return IgnoredFiles.parse(String(decoding: data, as: UTF8.self))
     }
 
@@ -181,12 +181,14 @@ public struct Cleaner: Sendable {
     private func removeWithGit(_ row: WorktreeRow) async throws {
         // An absolute path can never be read as an option by git.
         guard row.path.hasPrefix("/") else { throw CleanerError.worktreeGone(row.path) }
-        _ = try await run(gitPath, ["-C", row.repo.path, "worktree", "remove", row.path])
+        // git checks the tree with a status of its own, run in the worktree.
+        _ = try await runGit(
+            in: row.repo.path, ["worktree", "remove", row.path], readingContentOf: row.path)
     }
 
     private func orphanCommits(_ path: String) async throws -> [String] {
-        let data = try await run(gitPath, [
-            "-C", path, "log", "--oneline", "HEAD", "--not", "--branches", "--remotes",
+        let data = try await runGit(in: path, [
+            "log", "--oneline", "HEAD", "--not", "--branches", "--remotes",
         ])
         return String(decoding: data, as: UTF8.self)
             .split(whereSeparator: \.isNewline).map(String.init)
@@ -209,6 +211,19 @@ public struct Cleaner: Sendable {
         try CommandPolicy.check(arguments)
         do {
             return try await runner.run(executable, arguments)
+        } catch let ProcessRunnerError.nonZeroExit(command, _, stderr, _) {
+            throw CleanerError.refused(command: command, message: stderr)
+        }
+    }
+
+    private func runGit(
+        in directory: String, _ arguments: [String], readingContentOf worktree: String? = nil
+    ) async throws -> Data {
+        try CommandPolicy.check(arguments)
+        do {
+            var filters: GitCommand.FilterBlanks?
+            if let worktree { filters = try await git.filterBlanks(of: worktree) }
+            return try await git.run(in: directory, arguments, filters: filters)
         } catch let ProcessRunnerError.nonZeroExit(command, _, stderr, _) {
             throw CleanerError.refused(command: command, message: stderr)
         }
