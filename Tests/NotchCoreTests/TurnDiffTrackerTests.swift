@@ -238,7 +238,7 @@ import Testing
 
     /// The point of the temp index: a full prompt-to-Stop cycle leaves the real index bytes,
     /// the stash list, HEAD, the working tree and the status exactly as they were.
-    @Test func snapshotNeverTouchesIndexStashOrWorkingTree() async throws {
+    @Test func snapshotNeverTouchesIndexStashObjectsOrWorkingTree() async throws {
         defer { cleanUp() }
         try await initRepo()
         try write("a.txt", "staged\n")
@@ -251,9 +251,11 @@ import Testing
         let headBefore = try await git("rev-parse", "HEAD")
         let stashBefore = try await git("stash", "list")
         let fileBefore = try Data(contentsOf: URL(fileURLWithPath: repo + "/a.txt"))
+        let objectsBefore = try await git("count-objects", "-v")
 
         await tracker.promptSubmitted(sessionId: "s", cwd: repo)
-        _ = try await tracker.stopped(sessionId: "s")
+        let diff = try #require(try await tracker.stopped(sessionId: "s"))
+        #expect(diff.files.map(\.path) == [])
 
         #expect(try Data(contentsOf: index) == indexBefore)
         #expect(try await git("rev-parse", "HEAD") == headBefore)
@@ -263,8 +265,23 @@ import Testing
         let status = try await git("status", "--porcelain=v2", "--untracked-files=all")
         #expect(status.split(whereSeparator: \.isNewline).map { String($0.prefix(4)) }
             == ["1 MM", "? un"])
+        #expect(try await git("count-objects", "-v") == objectsBefore)
+        let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).count == 1)
+        await tracker.sessionEnded(sessionId: "s")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).isEmpty)
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: root.path)
-        #expect(leftovers == ["repo"])
+        #expect(leftovers.sorted() == ["repo", "shiba-notch-turn-objects"])
+    }
+
+    @Test func patchFailsOnceANewerTurnReplacesTheDiff() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let first = try #require(try await turn { try write("a.txt", "first\n") })
+        _ = try await turn { try write("b.txt", "second\n") }
+        await #expect(throws: (any Error).self) {
+            try await tracker.patch(for: "a.txt", in: first)
+        }
     }
 }
 

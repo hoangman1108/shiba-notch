@@ -46,23 +46,37 @@ public struct TurnDiffSummary: Codable, Sendable, Equatable {
     }
 }
 
+/// Where a turn's snapshot objects live: a private directory, read together with the repo's
+/// own store.
+public struct TurnObjects: Sendable, Equatable {
+    public let directory: String
+    public let repository: String
+
+    public init(directory: String, repository: String) {
+        self.directory = directory
+        self.repository = repository
+    }
+}
+
 /// The change one turn made to its worktree, between two trees git wrote at UserPromptSubmit
-/// and at Stop. The trees stay in the object store, so a file's patch can be read later.
+/// and at Stop. The trees stay in `objects`, so a file's patch can be read later.
 public struct TurnDiff: Sendable, Equatable {
     public let worktreeRoot: String
     public let baseTree: String
     public let headTree: String
+    public let objects: TurnObjects
     public let summary: TurnDiffSummary
     /// At most `TurnDiffLimits.maxFiles`, in git's path order; the summary counts every file.
     public let files: [TurnFileChange]
 
     public init(
-        worktreeRoot: String, baseTree: String, headTree: String, summary: TurnDiffSummary,
-        files: [TurnFileChange]
+        worktreeRoot: String, baseTree: String, headTree: String, objects: TurnObjects,
+        summary: TurnDiffSummary, files: [TurnFileChange]
     ) {
         self.worktreeRoot = worktreeRoot
         self.baseTree = baseTree
         self.headTree = headTree
+        self.objects = objects
         self.summary = summary
         self.files = files
     }
