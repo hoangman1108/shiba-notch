@@ -107,7 +107,37 @@ import Testing
         try write("second.txt", "2\n")
         let diff = try #require(try await tracker.stopped(sessionId: "s"))
         #expect(diff.files.map(\.path) == ["first.txt", "second.txt"])
-        #expect(try await tracker.stopped(sessionId: "s") == nil)
+    }
+
+    /// A blocking Stop hook sends Claude back to work: the second Stop of the same prompt
+    /// diffs from the prompt's snapshot again, and both diffs share one object directory.
+    @Test func laterStopOfTheSameTurnCoversEditsAfterTheFirstStop() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        await tracker.promptSubmitted(sessionId: "s", cwd: repo)
+        try write("b.txt", "before the hook blocked\n")
+        let first = try #require(try await tracker.stopped(sessionId: "s"))
+        #expect(first.files.map(\.path) == ["b.txt"])
+        try write("c.txt", "after the hook blocked\n")
+        let second = try #require(try await tracker.stopped(sessionId: "s"))
+        #expect(second.files.map(\.path) == ["b.txt", "c.txt"])
+        #expect(second.baseTree == first.baseTree)
+        #expect(await tracker.latestDiff(for: "s") == second)
+        let patch = try await tracker.patch(for: "c.txt", in: second)
+        #expect(patch.text.contains("+after the hook blocked"))
+        let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).count == 1)
+        await tracker.sessionEnded(sessionId: "s")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).isEmpty)
+    }
+
+    @Test func promptAfterStopTakesAFreshSnapshot() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        _ = try await turn { try write("b.txt", "first turn\n") }
+        try write("between.txt", "edited by hand between turns\n")
+        let diff = try #require(try await turn { try write("d.txt", "second turn\n") })
+        #expect(diff.files.map(\.path) == ["d.txt"])
     }
 
     @Test func nonGitDirectoryRecordsNothing() async throws {
@@ -190,6 +220,51 @@ import Testing
         await #expect(throws: expected) { try await tracker.stopped(sessionId: "s") }
     }
 
+    /// Sparse, so the size is real but nothing is written.
+    private func writeLarge(_ name: String) throws {
+        let path = repo + "/" + name
+        FileManager.default.createFile(atPath: path, contents: nil)
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: UInt64(TurnDiffLimits.maxUntrackedFileBytes + 1))
+    }
+
+    /// The glob characters check the exclude is literal: as a glob, `big[1]*.bin` would also
+    /// drop `big1x.bin`.
+    @Test func largeUntrackedFileIsSkippedAndCounted() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try #require(try await turn {
+            try writeLarge("big[1]*.bin")
+            try write("big1x.bin", "small\n")
+        })
+        #expect(diff.files.map(\.path) == ["big1x.bin"])
+        #expect(diff.summary.filesChanged == 1)
+        #expect(diff.summary.largeFilesSkipped == 1)
+        #expect(diff.summary.skippedLabel == "1 large file skipped")
+    }
+
+    @Test func unchangedLargeFileFromBeforeThePromptIsNotCounted() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        try writeLarge("dump.sql")
+        let diff = try #require(try await turn { try write("a.txt", "changed\n") })
+        #expect(diff.files.map(\.path) == ["a.txt"])
+        #expect(diff.summary.largeFilesSkipped == 0)
+        #expect(diff.summary.skippedLabel == nil)
+    }
+
+    /// In the base tree but over the cap at Stop: without the skip on both sides it would
+    /// read as deleted.
+    @Test func fileGrowingPastTheCapIsCountedNotDeleted() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        try write("app.log", "start\n")
+        let diff = try #require(try await turn { try writeLarge("app.log") })
+        #expect(diff.files.isEmpty)
+        #expect(diff.summary.largeFilesSkipped == 1)
+    }
+
     /// A nested repo with no commit makes plain `add -A` fail; one with commits becomes a
     /// gitlink that changes whenever something commits there. Neither is the turn's edit.
     @Test func nestedReposNeitherFailNorShowUp() async throws {
@@ -210,6 +285,26 @@ import Testing
         #expect(diff.files.map(\.path) == ["a.txt"])
     }
 
+    /// The next prompt drops the stopped turn while its Stop still runs; when that Stop then
+    /// yields nothing, it must delete the objects itself, since nothing else holds them.
+    @Test func failedStopOvertakenByThePromptLeavesNoObjects() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let gate = Gate()
+        let gated = TurnDiffTracker(
+            runner: GatedRunner(inner: runner, gate: gate), temporaryDirectory: root)
+        await gated.promptSubmitted(sessionId: "s", cwd: repo)
+        await gate.arm()
+        let stop = Task { try await gated.stopped(sessionId: "s") }
+        await gate.waitUntilBlocked()
+        try FileManager.default.moveItem(atPath: repo, toPath: repo + "-moved")
+        await gated.promptSubmitted(sessionId: "s", cwd: repo)
+        await gate.release()
+        _ = try? await stop.value
+        let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).isEmpty)
+    }
+
     @Test func sessionEndDuringStopDropsTheDiff() async throws {
         defer { cleanUp() }
         try await initRepo()
@@ -225,6 +320,8 @@ import Testing
         await gate.release()
         #expect(try await stop.value?.files.map(\.path) == ["b.txt"])
         #expect(await gated.latestDiff(for: "s") == nil)
+        let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).isEmpty)
     }
 
     @Test func sessionEndForgetsTheDiff() async throws {
@@ -318,28 +415,80 @@ import Testing
             == "4 files +38 \u{2212}12")
         #expect(TurnDiffSummary(filesChanged: 1, insertions: 0, deletions: 2).label
             == "1 file +0 \u{2212}2")
+        let skipped = TurnDiffSummary(
+            filesChanged: 1, insertions: 0, deletions: 2, largeFilesSkipped: 3)
+        #expect(skipped.label == "1 file +0 \u{2212}2")
+        #expect(skipped.skippedLabel == "3 large files skipped")
+        #expect(skipped.hasChanges)
+        #expect(TurnDiffSummary(filesChanged: 0, insertions: 0, deletions: 0, largeFilesSkipped: 1)
+            .hasChanges)
+        #expect(!TurnDiffSummary(filesChanged: 0, insertions: 0, deletions: 0).hasChanges)
     }
 }
 
 @Suite struct TurnDiffCompletionTests {
-    private func completion(_ id: String) -> Completion {
+    private let now = Date(timeIntervalSince1970: 0)
+    private let summary = TurnDiffSummary(filesChanged: 2, insertions: 5, deletions: 1)
+
+    private func completion(_ id: String, turn: Int = 1) -> Completion {
         Completion(
-            sessionId: id, project: "p", summary: nil, duration: 30,
-            finishedAt: Date(timeIntervalSince1970: 0), focus: FocusTarget())
+            sessionId: id, turn: turn, project: "p", summary: nil, duration: 30,
+            finishedAt: now, focus: FocusTarget())
+    }
+
+    private func add(_ completion: Completion, to queue: inout CompletionQueue) {
+        queue.add(completion, now: now, approvalPending: false, panelExpanded: false)
     }
 
     @Test func attachFillsTheQueuedCompletion() {
         var queue = CompletionQueue()
-        let now = Date(timeIntervalSince1970: 0)
-        queue.add(completion("a"), now: now, approvalPending: false, panelExpanded: false)
-        queue.add(completion("b"), now: now, approvalPending: false, panelExpanded: false)
-        let summary = TurnDiffSummary(filesChanged: 2, insertions: 5, deletions: 1)
-        let attached = queue.attach(summary, sessionId: "a")
+        add(completion("a"), to: &queue)
+        add(completion("b"), to: &queue)
+        let attached = queue.attach(summary, sessionId: "a", turn: 1)
         #expect(attached)
         #expect(queue.entries.first?.turnDiff == summary)
         #expect(queue.latest?.turnDiff == nil)
-        let attachedToGone = queue.attach(summary, sessionId: "gone")
+        let attachedToGone = queue.attach(summary, sessionId: "gone", turn: 1)
         #expect(!attachedToGone)
+    }
+
+    /// Turn 1's diff is still running when the next prompt clears its banner and turn 2's
+    /// Stop queues a new one: the late diff must not label turn 2's banner.
+    @Test func lateDiffOfAnEarlierTurnDoesNotAttachToTheNextTurn() {
+        var queue = CompletionQueue()
+        add(completion("a", turn: 1), to: &queue)
+        queue.remove(sessionId: "a")
+        add(completion("a", turn: 2), to: &queue)
+        let attached = queue.attach(summary, sessionId: "a", turn: 1)
+        #expect(!attached)
+        #expect(queue.latest?.turnDiff == nil)
+        let ownDiff = TurnDiffSummary(filesChanged: 1, insertions: 1, deletions: 0)
+        let attachedOwn = queue.attach(ownDiff, sessionId: "a", turn: 2)
+        #expect(attachedOwn)
+        #expect(queue.latest?.turnDiff == ownDiff)
+    }
+
+    /// A blocking Stop hook makes a second Stop for the same prompt; its fuller diff replaces
+    /// the first one on the banner.
+    @Test func laterStopOfTheSameTurnReplacesTheDiff() {
+        var queue = CompletionQueue()
+        add(completion("a", turn: 3), to: &queue)
+        queue.attach(summary, sessionId: "a", turn: 3)
+        let fuller = TurnDiffSummary(filesChanged: 3, insertions: 9, deletions: 1)
+        let replaced = queue.attach(fuller, sessionId: "a", turn: 3)
+        #expect(replaced)
+        #expect(queue.latest?.turnDiff == fuller)
+    }
+
+    @Test func overtakenStopOnlyFillsAnEmptyBanner() {
+        var queue = CompletionQueue()
+        add(completion("a", turn: 3), to: &queue)
+        let filled = queue.attach(summary, sessionId: "a", turn: 3, replacing: false)
+        #expect(filled)
+        let stale = TurnDiffSummary(filesChanged: 1, insertions: 1, deletions: 0)
+        let replaced = queue.attach(stale, sessionId: "a", turn: 3, replacing: false)
+        #expect(!replaced)
+        #expect(queue.latest?.turnDiff == summary)
     }
 }
 

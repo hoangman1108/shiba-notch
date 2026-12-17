@@ -63,7 +63,7 @@ import Testing
 
     func completion(_ session: String, at offset: TimeInterval) -> Completion {
         Completion(
-            sessionId: session, project: "app", summary: nil, duration: 30,
+            sessionId: session, turn: 1, project: "app", summary: nil, duration: 30,
             finishedAt: base.addingTimeInterval(offset), focus: FocusTarget()
         )
     }

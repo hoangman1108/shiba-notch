@@ -69,7 +69,7 @@ private struct TurnChangesCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            if diff.summary.isEmpty {
+            if !diff.summary.hasChanges {
                 Text("No file changes in this turn")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textTertiary)
@@ -84,6 +84,12 @@ private struct TurnChangesCard: View {
                         .font(.system(size: 11).monospacedDigit())
                         .foregroundStyle(Theme.textTertiary)
                 }
+            }
+            if let skipped = diff.summary.skippedLabel {
+                Text(skipped)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.textTertiary)
+                    .help("Untracked files over 1 MB are left out of the turn diff")
             }
         }
         .padding(8)

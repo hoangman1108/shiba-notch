@@ -6,6 +6,14 @@ struct TreeSnapshot: Sendable, Equatable {
     let worktreeRoot: String
     let tree: String
     let objects: TurnObjects
+    /// Untracked files over `TurnDiffLimits.maxUntrackedFileBytes`, left out of `tree`.
+    let skippedLargeFiles: [String: FileStamp]
+}
+
+/// Enough to tell whether a skipped file changed between two snapshots without reading it.
+struct FileStamp: Sendable, Equatable {
+    let size: Int
+    let modified: Date?
 }
 
 /// Reads worktrees into trees without touching the working tree, the real index or the stash.
@@ -28,10 +36,11 @@ struct TreeSnapshotter: Sendable {
         let untracked = try await run(location.root, [
             "ls-files", "--others", "--exclude-standard", "-z",
         ])
-        let untrackedCount = untracked.split(separator: 0).count
-        guard untrackedCount <= TurnDiffLimits.maxUntrackedFiles else {
-            throw TurnDiffError.tooManyUntracked(count: untrackedCount, root: location.root)
+        let untrackedPaths = TurnDiffParser.nulFields(untracked)
+        guard untrackedPaths.count <= TurnDiffLimits.maxUntrackedFiles else {
+            throw TurnDiffError.tooManyUntracked(count: untrackedPaths.count, root: location.root)
         }
+        let large = Self.largeFiles(untrackedPaths, in: location.root)
         let scratch = temporaryDirectory
             .appendingPathComponent("shiba-notch-turn-\(UUID().uuidString).index")
         defer {
@@ -43,7 +52,9 @@ struct TreeSnapshotter: Sendable {
                 at: URL(fileURLWithPath: location.index), to: scratch)
         }
         let filters = try await git.filterBlanks(of: location.root)
-        try await addAll(location.root, objects: objects, index: scratch.path, filters: filters)
+        try await addAll(
+            location.root, objects: objects, index: scratch.path, filters: filters,
+            excluding: Array(large.keys))
         // write-tree hashes racily clean entries again, through their filters.
         let output = try await run(
             location.root, ["write-tree"], objects: objects, index: scratch.path,
@@ -51,18 +62,45 @@ struct TreeSnapshotter: Sendable {
         let tree = String(decoding: output, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tree.isEmpty else { throw TurnDiffError.unexpectedOutput(command: "write-tree") }
-        return TreeSnapshot(worktreeRoot: location.root, tree: tree, objects: objects)
+        return TreeSnapshot(
+            worktreeRoot: location.root, tree: tree, objects: objects, skippedLargeFiles: large)
+    }
+
+    /// Regular files only: a symlink is stored as its target path, and a nested repo shows as
+    /// a directory.
+    private static func largeFiles(_ paths: [String], in root: String) -> [String: FileStamp] {
+        var result: [String: FileStamp] = [:]
+        for path in paths {
+            let full = URL(fileURLWithPath: root).appendingPathComponent(path).path
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: full),
+                attributes[.type] as? FileAttributeType == .typeRegular,
+                let size = attributes[.size] as? Int,
+                size > TurnDiffLimits.maxUntrackedFileBytes
+            else { continue }
+            result[path] = FileStamp(
+                size: size, modified: attributes[.modificationDate] as? Date)
+        }
+        return result
     }
 
     /// A nested repo with no commit checked out makes plain `add -A` abort, so errors are
     /// skipped and the exit code 1 they leave is accepted; the rest of the tree is still added.
+    /// Excluded paths go through a pathspec file, so their count never hits the argument limit.
     private func addAll(
-        _ root: String, objects: TurnObjects, index: String, filters: GitCommand.FilterBlanks
+        _ root: String, objects: TurnObjects, index: String, filters: GitCommand.FilterBlanks,
+        excluding excluded: [String]
     ) async throws {
+        var arguments = ["-c", "advice.addEmbeddedRepo=false", "add", "-A", "--ignore-errors"]
+        let pathspecs = temporaryDirectory
+            .appendingPathComponent("shiba-notch-turn-\(UUID().uuidString).pathspec")
+        defer { try? FileManager.default.removeItem(at: pathspecs) }
+        if !excluded.isEmpty {
+            let specs = ["."] + excluded.map { ":(exclude,literal)\($0)" }
+            try Data(specs.joined(separator: "\0").utf8).write(to: pathspecs)
+            arguments += ["--pathspec-from-file=\(pathspecs.path)", "--pathspec-file-nul"]
+        }
         do {
-            _ = try await run(
-                root, ["-c", "advice.addEmbeddedRepo=false", "add", "-A", "--ignore-errors"],
-                objects: objects, index: index, filters: filters)
+            _ = try await run(root, arguments, objects: objects, index: index, filters: filters)
         } catch let ProcessRunnerError.nonZeroExit(_, code, _, _) where code == 1 {
             return
         }
@@ -73,13 +111,19 @@ struct TreeSnapshotter: Sendable {
         let range = Self.diffFlags + [base.tree, head.tree]
         async let numstat = run(root, ["diff-tree", "--numstat"] + range, objects: base.objects)
         async let names = run(root, ["diff-tree", "--name-status"] + range, objects: base.objects)
-        let counts = TurnDiffParser.counts(try await numstat)
+        // A file over the cap on one side only would show as added or deleted.
+        let skipped = Set(base.skippedLargeFiles.keys).union(head.skippedLargeFiles.keys)
+        let counts = TurnDiffParser.counts(try await numstat).filter { !skipped.contains($0.key) }
         let statuses = TurnDiffParser.statuses(try await names)
+            .filter { !skipped.contains($0.path) }
         var insertions = 0
         var deletions = 0
         for count in counts.values {
             insertions += count.insertions ?? 0
             deletions += count.deletions ?? 0
+        }
+        let changedSkipped = skipped.filter {
+            base.skippedLargeFiles[$0] != head.skippedLargeFiles[$0]
         }
         let files = statuses.prefix(TurnDiffLimits.maxFiles).map { entry in
             let count = counts[entry.path]
@@ -91,7 +135,8 @@ struct TreeSnapshotter: Sendable {
             worktreeRoot: base.worktreeRoot, baseTree: base.tree, headTree: head.tree,
             objects: base.objects,
             summary: TurnDiffSummary(
-                filesChanged: statuses.count, insertions: insertions, deletions: deletions),
+                filesChanged: statuses.count, insertions: insertions, deletions: deletions,
+                largeFilesSkipped: changedSkipped.count),
             files: Array(files))
     }
 
@@ -156,20 +201,29 @@ struct TreeSnapshotter: Sendable {
 ///
 /// Keyed by session id, since two sessions can share a cwd. A second prompt before Stop keeps
 /// the first snapshot: the diff then covers everything since the last Stop, which is the
-/// change nobody has been shown yet.
+/// change nobody has been shown yet. The snapshot also outlives Stop until the next prompt:
+/// when a Stop hook blocks, Claude keeps working and stops again, and that later Stop diffs
+/// from the same snapshot, so its diff holds every edit of the turn.
 public actor TurnDiffTracker {
     private struct PendingTurn {
         let task: Task<Result<TreeSnapshot?, any Error>, Never>
         let objectDirectory: URL
+        var hasStopped = false
+    }
+
+    private struct Stopping {
+        let token: UUID
+        let objectDirectory: URL
     }
 
     private let snapshotter: TreeSnapshotter
-    /// One object directory per turn, kept while its diff is the session's latest.
+    /// One object directory per turn. Its head trees go there too, so it is deleted only once
+    /// no pending turn, running Stop or latest diff of the session refers to it.
     private let objectsRoot: URL
     private var pending: [String: PendingTurn] = [:]
     private var latest: [String: TurnDiff] = [:]
     /// The Stop still diffing for each session; SessionEnd clears it so the result is dropped.
-    private var stopping: [String: UUID] = [:]
+    private var stopping: [String: Stopping] = [:]
 
     public init(
         runner: any CommandRunner = ProcessRunner(timeout: TurnDiffLimits.gitTimeout),
@@ -190,8 +244,12 @@ public actor TurnDiffTracker {
     /// the hook script waits (1 s). A failure is kept and thrown by `stopped`.
     public func promptSubmitted(sessionId: String, cwd: String) async {
         if let running = pending[sessionId] {
-            _ = await running.task.value
-            return
+            guard running.hasStopped else {
+                _ = await running.task.value
+                return
+            }
+            pending[sessionId] = nil
+            release(running.objectDirectory, of: sessionId)
         }
         let snapshotter = snapshotter
         let directory = objectsRoot.appendingPathComponent(UUID().uuidString)
@@ -213,36 +271,47 @@ public actor TurnDiffTracker {
 
     /// The turn's diff, also kept as `latestDiff(for:)`. nil when the prompt had no snapshot:
     /// a non-git cwd, or a Stop without a prompt seen. Throws a git or limit error, which also
-    /// clears the previous turn's diff so the card does not show a stale one.
+    /// clears the previous turn's diff so the card does not show a stale one. Every Stop
+    /// before the next prompt diffs from the prompt's snapshot again.
     @discardableResult
     public func stopped(sessionId: String) async throws -> TurnDiff? {
-        guard let turn = pending.removeValue(forKey: sessionId) else { return nil }
+        guard let turn = pending[sessionId] else { return nil }
+        pending[sessionId]?.hasStopped = true
         discardLatest(sessionId)
         let token = UUID()
-        stopping[sessionId] = token
-        defer { if stopping[sessionId] == token { stopping[sessionId] = nil } }
-        let diff: TurnDiff
+        stopping[sessionId] = Stopping(token: token, objectDirectory: turn.objectDirectory)
+        let diff: TurnDiff?
         do {
-            guard let base = try await turn.task.value.get() else { return nil }
-            guard let head = try await snapshotter.snapshot(
-                base.worktreeRoot, objectDirectory: base.objects.directory)
-            else {
-                Self.remove(turn.objectDirectory)
-                return nil
-            }
-            diff = try await snapshotter.diff(from: base, to: head)
+            diff = try await diffSinceSnapshot(turn)
         } catch {
-            Self.remove(turn.objectDirectory)
+            finishStop(sessionId, token: token, directory: turn.objectDirectory)
             throw error
         }
-        // SessionEnd often lands while git runs; storing then would outlive the session. The
-        // diff is still returned for the banner, but its patches are gone with its objects.
-        guard stopping[sessionId] == token else {
-            Self.remove(turn.objectDirectory)
+        // SessionEnd often lands while git runs, and a later Stop can overtake this one;
+        // storing then would outlive the session or replace the newer diff. The diff is still
+        // returned for the banner, but its patches go once nothing else holds its objects.
+        guard let diff, stopping[sessionId]?.token == token else {
+            finishStop(sessionId, token: token, directory: turn.objectDirectory)
             return diff
         }
+        stopping[sessionId] = nil
         latest[sessionId] = diff
         return diff
+    }
+
+    /// A Stop that stores nothing lets go of its objects: the next prompt may already have
+    /// dropped the turn while git ran, and then only this Stop still held them.
+    private func finishStop(_ sessionId: String, token: UUID, directory: URL) {
+        if stopping[sessionId]?.token == token { stopping[sessionId] = nil }
+        release(directory, of: sessionId)
+    }
+
+    private func diffSinceSnapshot(_ turn: PendingTurn) async throws -> TurnDiff? {
+        guard let base = try await turn.task.value.get(),
+            let head = try await snapshotter.snapshot(
+                base.worktreeRoot, objectDirectory: base.objects.directory)
+        else { return nil }
+        return try await snapshotter.diff(from: base, to: head)
     }
 
     public func latestDiff(for sessionId: String) -> TurnDiff? {
@@ -250,18 +319,35 @@ public actor TurnDiffTracker {
     }
 
     /// Also call it when a session is dropped for being idle, or its entries stay.
+    /// A Stop still running keeps its objects until git is done; it releases them then.
     public func sessionEnded(sessionId: String) {
+        let running = stopping.removeValue(forKey: sessionId)?.objectDirectory.path
+        var directories: [URL] = []
         if let turn = pending.removeValue(forKey: sessionId) {
             turn.task.cancel()
-            Self.remove(turn.objectDirectory)
+            directories.append(turn.objectDirectory)
         }
-        stopping[sessionId] = nil
-        discardLatest(sessionId)
+        if let diff = latest.removeValue(forKey: sessionId) {
+            directories.append(URL(fileURLWithPath: diff.objects.directory))
+        }
+        for directory in directories where directory.path != running {
+            Self.remove(directory)
+        }
     }
 
     private func discardLatest(_ sessionId: String) {
         guard let diff = latest.removeValue(forKey: sessionId) else { return }
-        Self.remove(URL(fileURLWithPath: diff.objects.directory))
+        release(URL(fileURLWithPath: diff.objects.directory), of: sessionId)
+    }
+
+    /// Deletes `directory` unless the session's pending turn, running Stop or latest diff
+    /// still reads from it.
+    private func release(_ directory: URL, of sessionId: String) {
+        let path = directory.path
+        let inUse = pending[sessionId]?.objectDirectory.path == path
+            || stopping[sessionId]?.objectDirectory.path == path
+            || latest[sessionId]?.objects.directory == path
+        if !inUse { Self.remove(directory) }
     }
 
     private static func remove(_ directory: URL) {

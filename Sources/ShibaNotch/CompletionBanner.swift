@@ -28,7 +28,7 @@ struct CompletionBanner: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let captures { thumbnails(captures) }
-            if let diff = completion.turnDiff, !diff.isEmpty {
+            if let diff = completion.turnDiff, diff.hasChanges {
                 if let onShowChanges {
                     ShowChangesButton(summary: diff, action: onShowChanges)
                 } else {

@@ -132,8 +132,10 @@ struct CompletionDetectorTests {
             for: stop(), before: sessions["s1"], now: firstStop
         )
         #expect(completion?.duration == 40)
+        #expect(completion?.turn == 1)
         SessionReducer.apply(stop(), to: &sessions, now: firstStop)
         #expect(sessions["s1"]?.turnStartedAt == nil)
+        #expect(sessions["s1"]?.turn == 1)
 
         let secondStop = start.addingTimeInterval(80)
         #expect(CompletionDetector.completion(
@@ -152,7 +154,7 @@ struct CompletionQueueTests {
 
     private func completion(_ session: String, summary: String? = nil) -> Completion {
         Completion(
-            sessionId: session, project: session, summary: summary, duration: 60,
+            sessionId: session, turn: 1, project: session, summary: summary, duration: 60,
             finishedAt: now, focus: FocusTarget()
         )
     }

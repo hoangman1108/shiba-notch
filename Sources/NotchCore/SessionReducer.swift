@@ -102,7 +102,9 @@ public enum SessionReducer {
         now: Date
     ) {
         switch event.hookEventName {
-        case "UserPromptSubmit": session.turnStartedAt = now
+        case "UserPromptSubmit":
+            session.turnStartedAt = now
+            session.turn += 1
         case "Stop": session.turnStartedAt = nil
         default: break
         }

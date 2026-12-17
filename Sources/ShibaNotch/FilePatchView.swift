@@ -1,6 +1,8 @@
 import AppKit
 import NotchCore
 import SwiftUI
+import UniformTypeIdentifiers
+import os
 
 /// One file's unified diff, read on demand, with copy, reveal and open.
 struct FilePatchView: View {
@@ -43,7 +45,7 @@ struct FilePatchView: View {
             case let .loaded(patch, preview):
                 PatchLinesBlock(preview: preview)
                 notes(patch: patch, preview: preview)
-                PatchActions(patchText: patch.text, fileURL: fileURL, status: file.status)
+                PatchActions(patchText: patch.text, fileURL: fileURL, file: file)
             }
         }
         .task(id: file.path) { await load() }
@@ -139,17 +141,21 @@ private struct PatchLinesBlock: View {
     }
 }
 
-/// Copy patch, reveal in Finder, open in the default app. A deleted file has nothing on disk
+/// Copy patch, reveal in Finder, open in a text editor. A deleted file has nothing on disk
 /// to reveal or open.
 private struct PatchActions: View {
     let patchText: String
     let fileURL: URL
-    let status: TurnFileStatus
+    let file: TurnFileChange
     @State private var copied = false
     @State private var resetTask: Task<Void, Never>?
 
     private var fileExists: Bool {
-        status != .deleted && FileManager.default.fileExists(atPath: fileURL.path)
+        file.status != .deleted && FileManager.default.fileExists(atPath: fileURL.path)
+    }
+
+    private var openAvailability: ChangedFileOpener.Availability {
+        ChangedFileOpener.availability(of: file, existsOnDisk: fileExists)
     }
 
     var body: some View {
@@ -167,13 +173,22 @@ private struct PatchActions: View {
             }
             .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             .disabled(!fileExists)
-            Button("Open") { NSWorkspace.shared.open(fileURL) }
-                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                .disabled(!fileExists)
-                .help(fileExists ? "Open in the default app" : "The file is no longer on disk")
+            openButton
             Spacer(minLength: 0)
         }
         .onDisappear { resetTask?.cancel() }
+    }
+
+    @ViewBuilder private var openButton: some View {
+        let availability = openAvailability
+        let button = Button("Open") { TextEditorOpener.open(fileURL) }
+            .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+        switch availability {
+        case .available:
+            button.help("Open in your text editor")
+        case .unavailable(let reason):
+            button.disabled(true).help(reason)
+        }
     }
 
     private func copy() {
@@ -223,5 +238,27 @@ extension AnyTransition {
         .scale(scale: 0.25)
             .combined(with: .opacity)
             .combined(with: .modifier(active: BlurEffect(radius: 4), identity: BlurEffect(radius: 0)))
+    }
+}
+
+/// Opens a file as a document in a text editor, never in the app its type would launch.
+private enum TextEditorOpener {
+    private static let log = Logger(subsystem: "dev.shiba.notch", category: "open-file")
+
+    @MainActor static func open(_ file: URL) {
+        let workspace = NSWorkspace.shared
+        let plainTextDefault = workspace.urlForApplication(toOpen: .plainText)
+            .flatMap { Bundle(url: $0)?.bundleIdentifier }
+        let bundleID = ChangedFileOpener.editorBundleID(plainTextDefault: plainTextDefault)
+        guard let editor = workspace.urlForApplication(withBundleIdentifier: bundleID) else {
+            log.error("No app for \(bundleID, privacy: .public) to open a changed file")
+            return
+        }
+        workspace.open(
+            [file], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration()
+        ) { _, error in
+            guard let error else { return }
+            log.error("Opening a changed file failed: \(error.localizedDescription)")
+        }
     }
 }
