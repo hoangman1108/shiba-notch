@@ -116,13 +116,21 @@ public actor UsageStore {
         defer { try? handle.close() }
         try handle.seek(toOffset: cursor.offset)
         var pending = Data()
-        while let chunk = try handle.read(upToCount: Self.chunkSize), !chunk.isEmpty {
-            pending.append(chunk)
-            guard let lastNewline = pending.lastIndex(of: 0x0A) else { continue }
-            let complete = pending[pending.startIndex...lastNewline]
-            UsageLine.scan(complete) { absorb($0) }
-            cursor.offset += UInt64(complete.count)
-            pending = Data(pending[pending.index(after: lastNewline)...])
+        var reading = true
+        while reading {
+            // FileHandle returns autoreleased buffers. Without a pool per chunk, a cold pass
+            // keeps every 8 MB chunk alive until the refresh returns: a 2 GB peak.
+            reading = try autoreleasepool {
+                guard let chunk = try handle.read(upToCount: Self.chunkSize), !chunk.isEmpty
+                else { return false }
+                pending.append(chunk)
+                guard let lastNewline = pending.lastIndex(of: 0x0A) else { return true }
+                let complete = pending[pending.startIndex...lastNewline]
+                UsageLine.scan(complete) { absorb($0) }
+                cursor.offset += UInt64(complete.count)
+                pending = Data(pending[pending.index(after: lastNewline)...])
+                return true
+            }
         }
         let advanced = cursor.offset != cursors[file.path]?.offset
         cursors[file.path] = cursor
