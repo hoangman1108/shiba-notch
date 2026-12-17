@@ -1,5 +1,6 @@
 import AppKit
 import NotchCore
+import UniformTypeIdentifiers
 
 extension AppModel {
     static func chatConfiguration() -> ChatRunner.Configuration {
@@ -150,35 +151,74 @@ extension AppModel {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options)
             as? [URL] ?? []
-        let png = pasteboard.data(forType: .png)
-        let image = png.map { ($0, "png") } ?? pasteboard.data(forType: .tiff).map { ($0, "tiff") }
+        let image = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
         let action = AttachmentIntake.pasteAction(
             hasFileURLs: !urls.isEmpty, hasImage: image != nil,
             hasText: pasteboard.string(forType: .string) != nil)
         guard action == .attach else { return false }
-        if !urls.isEmpty {
-            Task { await importChatAttachments(urls, for: id) }
-        } else if let (data, ext) = image {
-            pasteChatImage(data, extension: ext, for: id)
+        Task {
+            if urls.isEmpty, let image {
+                await importChatImages([image], named: "Pasted image", for: id)
+            } else {
+                await importChatAttachments(urls, for: id)
+            }
         }
         return true
     }
 
-    /// The store imports files, so the copied image goes through a temporary one.
-    private func pasteChatImage(_ data: Data, extension ext: String, for id: UUID?) {
+    /// Files and pictures dropped on the chat field join the draft of `id`, as a paste does.
+    func dropChatAttachments(_ providers: [NSItemProvider], for id: UUID?) async {
+        var files: [URL] = []
+        var images: [Data] = []
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                if let url = await Self.fileURL(from: provider) { files.append(url) }
+            } else if let data = await Self.imageData(from: provider) {
+                images.append(data)
+            }
+        }
+        await importChatAttachments(files, for: id)
+        await importChatImages(images, named: "Dropped image", for: id)
+    }
+
+    /// The store imports files, so picture bytes go through temporary ones; it reads the kind
+    /// from the bytes, not the name.
+    private func importChatImages(_ images: [Data], named name: String, for id: UUID?) async {
+        guard !images.isEmpty else { return }
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ShibaNotch-paste-\(UUID().uuidString)")
-        let file = folder.appendingPathComponent("Pasted image.\(ext)")
+            .appendingPathComponent("ShibaNotch-images-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var files: [URL] = []
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try data.write(to: file)
+            for (index, data) in images.enumerated() {
+                let file = folder.appendingPathComponent(index == 0 ? name : "\(name) \(index + 1)")
+                try data.write(to: file)
+                files.append(file)
+            }
         } catch {
-            chatNotice = "Could not read the copied image: \(error.localizedDescription)"
+            chatNotice = "Could not read the image: \(error.localizedDescription)"
             return
         }
-        Task {
-            await importChatAttachments([file], for: id)
-            try? FileManager.default.removeItem(at: folder)
+        await importChatAttachments(files, for: id)
+    }
+
+    private static func fileURL(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                continuation.resume(returning: url)
+            }
+        }
+    }
+
+    private static func imageData(from provider: NSItemProvider) async -> Data? {
+        guard provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else {
+            return nil
+        }
+        return await withCheckedContinuation { continuation in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) {
+                data, _ in continuation.resume(returning: data)
+            }
         }
     }
 

@@ -113,6 +113,7 @@ struct ChatField: View {
     let onSend: () -> Void
     @FocusState private var focused: Bool
     @State private var pasteMonitor = PasteMonitor()
+    @State private var dropTargeted = false
 
     private var attachments: [ChatAttachment] { model.chatAttachments(for: chatID) }
 
@@ -136,6 +137,12 @@ struct ChatField: View {
         .padding(.trailing, 4)
         .padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .strokeBorder(Theme.actionApprove, lineWidth: dropTargeted ? 1.5 : 0))
+        .onDrop(of: [.fileURL, .image], isTargeted: $dropTargeted) { providers in
+            Task { await model.dropChatAttachments(providers, for: chatID) }
+            return true
+        }
         .onChange(of: model.chatFieldFocusRequest) { focused = true }
         .onAppear { pasteMonitor.start { focused && model.pasteChatAttachments(for: chatID) } }
         .onDisappear { pasteMonitor.stop() }
