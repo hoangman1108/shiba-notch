@@ -1,0 +1,67 @@
+import Foundation
+import NotchCore
+
+extension AppModel {
+    /// Queues `text` for the session and sends it at `sendAt` (now when nil or in the past).
+    /// Returns the outbox id for `cancelMessage(_:)`, or nil when the text is blank.
+    @discardableResult
+    func send(_ text: String, to sessionID: String, at sendAt: Date? = nil) -> UUID? {
+        let now = Date()
+        let id = outbox.enqueue(text, to: sessionID, sendAt: sendAt ?? now, now: now)
+        fireDueMessages()
+        return id
+    }
+
+    @discardableResult
+    func cancelMessage(_ id: UUID) -> Bool {
+        let cancelled = outbox.cancel(id)
+        scheduleOutboxTick()
+        return cancelled
+    }
+
+    func noteOutbox(for event: HookEvent) {
+        switch event.hookEventName {
+        case "UserPromptSubmit":
+            guard let prompt = event.prompt else { return }
+            outbox.notePrompt(prompt, sessionId: event.sessionId, at: Date())
+        case "SessionEnd":
+            outbox.sessionEnded(event.sessionId)
+        default:
+            break
+        }
+    }
+
+    /// The socket path is read at send time, so a scheduled message uses the latest one.
+    private func fireDueMessages() {
+        for item in outbox.takeDue(now: Date()) {
+            guard let socket = messagingSocket(for: item.sessionId) else {
+                let reason = SessionMessengerError.noSocket.localizedDescription
+                outbox.markFailed(item.id, reason: reason)
+                continue
+            }
+            Task { [weak self, messenger] in
+                do {
+                    try await messenger.send(item.text, to: socket)
+                    self?.outbox.markDelivered(item.id, at: Date())
+                } catch {
+                    self?.outbox.markFailed(item.id, reason: error.localizedDescription)
+                }
+            }
+        }
+        scheduleOutboxTick()
+    }
+
+    /// Sleeps until the earliest scheduled message instead of polling.
+    private func scheduleOutboxTick() {
+        outboxTask?.cancel()
+        guard let next = outbox.nextSendAt else { return }
+        outboxTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow)))
+            } catch {
+                return
+            }
+            self?.fireDueMessages()
+        }
+    }
+}
