@@ -40,12 +40,11 @@ struct PixelSpriteView: View {
         size: CGSize,
         dots: Bool
     ) {
-        let side = min(size.width, size.height)
-        let wholeScale = (side * displayScale / CGFloat(sprite.size)).rounded(.down)
+        let fit = min(size.width / CGFloat(sprite.width), size.height / CGFloat(sprite.height))
+        let wholeScale = (fit * displayScale).rounded(.down)
         let pixel = max(1, wholeScale) / displayScale
-        let artSide = pixel * CGFloat(sprite.size)
-        let originX = snapped((size.width - artSide) / 2)
-        let originY = snapped((size.height - artSide) / 2)
+        let originX = snapped((size.width - pixel * CGFloat(sprite.width)) / 2)
+        let originY = snapped((size.height - pixel * CGFloat(sprite.height)) / 2)
         let dotInset = pixel / 6
         var paths: [Character: Path] = [:]
         for (y, row) in frame.enumerated() {

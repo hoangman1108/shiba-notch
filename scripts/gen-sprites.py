@@ -30,10 +30,10 @@ def load_all():
     for sprite in sprites:
         if sprite["palette"] != palette:
             sys.exit(f"{sprite['name']}: palette differs from {sprites[0]['name']}")
-        size = sprite["size"]
+        width, height = sprite["width"], sprite["height"]
         for index, frame in enumerate(sprite["frames"]):
-            if len(frame) != size or any(len(row) != size for row in frame):
-                sys.exit(f"{sprite['name']}: frame {index} is not {size}x{size}")
+            if len(frame) != height or any(len(row) != width for row in frame):
+                sys.exit(f"{sprite['name']}: frame {index} is not {width}x{height}")
             unknown = set("".join(frame)) - set(palette)
             if unknown:
                 sys.exit(f"{sprite['name']}: frame {index} has unknown keys {unknown}")
@@ -61,7 +61,8 @@ def render(sprites, palette):
             "",
             f"    public static let {swift_name(sprite['name'])} = PixelSprite(",
             f'        name: "{sprite["name"]}",',
-            f"        size: {sprite['size']},",
+            f"        width: {sprite['width']},",
+            f"        height: {sprite['height']},",
             f"        fps: {sprite['fps']},",
             "        frames: [",
         ]

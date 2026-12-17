@@ -3,14 +3,14 @@ import Testing
 
 struct PixelSpriteTests {
     @Test(arguments: PixelSprite.all)
-    func everyFrameIsSquareAndUsesOnlyPaletteKeys(sprite: PixelSprite) {
+    func everyFrameMatchesItsSizeAndUsesOnlyPaletteKeys(sprite: PixelSprite) {
         #expect(!sprite.frames.isEmpty)
         #expect(sprite.fps > 0)
         let allowed = Set(sprite.palette.keys).union([PixelSprite.transparent])
         for (index, frame) in sprite.frames.enumerated() {
-            #expect(frame.count == sprite.size, "\(sprite.name) frame \(index) height")
+            #expect(frame.count == sprite.height, "\(sprite.name) frame \(index) height")
             for row in frame {
-                #expect(row.count == sprite.size, "\(sprite.name) frame \(index) row \(row)")
+                #expect(row.count == sprite.width, "\(sprite.name) frame \(index) row \(row)")
                 #expect(Set(row).isSubset(of: allowed), "\(sprite.name) frame \(index) row \(row)")
             }
         }
@@ -42,14 +42,15 @@ struct PixelSpriteTests {
     }
 
     @Test func singleFrameSpritesStayOnFrameZero() {
-        let still = PixelSprite(name: "still", size: 1, fps: 3, frames: [["."]])
+        let still = PixelSprite(name: "still", width: 1, height: 1, fps: 3, frames: [["."]])
         #expect(still.frameIndex(at: 123.4) == 0)
     }
 }
 
 struct PixelOutlineTests {
     private func outline(_ rows: [String]) -> [String] {
-        PixelSprite(name: "t", size: rows.count, fps: 1, frames: [rows]).outline(of: 0)
+        PixelSprite(name: "t", width: rows[0].count, height: rows.count, fps: 1, frames: [rows])
+            .outline(of: 0)
     }
 
     @Test func fillsDropOutAndTheSilhouetteEdgeBecomesDots() {
@@ -70,7 +71,7 @@ struct PixelOutlineTests {
         let allowed: Set<Character> = ["S", "E", "Z", "V", "P", PixelSprite.transparent]
         for index in sprite.frames.indices {
             let frame = sprite.outline(of: index)
-            #expect(frame.count == sprite.size)
+            #expect(frame.count == sprite.height)
             #expect(frame.allSatisfy { Set($0).isSubset(of: allowed) }, "\(sprite.name) \(index)")
         }
     }

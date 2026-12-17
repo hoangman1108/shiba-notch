@@ -11,14 +11,15 @@ public struct PixelColor: Sendable, Equatable {
     }
 }
 
-/// A square pixel-art animation. Each frame is `size` rows of `size` palette keys; the
+/// A pixel-art animation. Each frame is `height` rows of `width` palette keys; the
 /// transparent key draws nothing. Frame 0 must carry the meaning alone: it is what Reduce Motion
 /// and the collapsed wing show.
 public struct PixelSprite: Sendable, Equatable {
     public static let transparent: Character = "."
 
     public let name: String
-    public let size: Int
+    public let width: Int
+    public let height: Int
     public let fps: Double
     public let frames: [[String]]
 

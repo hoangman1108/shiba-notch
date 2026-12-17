@@ -71,7 +71,7 @@ private struct LogoMark: View {
             PixelSpriteView(sprite: .matchaCup, isAnimating: false)
                 .frame(width: 16, height: 16)
             PixelSpriteView(sprite: .dachshundRun, isAnimating: true)
-                .frame(width: 16, height: 16)
+                .frame(width: 20, height: 16)
         }
         .accessibilityHidden(true)
     }

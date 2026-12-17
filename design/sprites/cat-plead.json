@@ -1,6 +1,7 @@
 {
   "name": "cat-plead",
-  "size": 16,
+  "width": 16,
+  "height": 16,
   "fps": 4,
   "palette": {
     ".": null,

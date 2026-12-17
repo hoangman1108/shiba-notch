@@ -1,6 +1,7 @@
 {
   "name": "shiba-ask",
-  "size": 16,
+  "width": 16,
+  "height": 16,
   "fps": 3,
   "palette": {
     ".": null,

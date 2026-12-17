@@ -4,7 +4,7 @@
 Usage: render-sprites.py design/sprites/*.json
 
 Sprite file format:
-    {"name": "rabbit-run", "size": 16, "fps": 8,
+    {"name": "rabbit-run", "width": 16, "height": 16, "fps": 8,
      "palette": {".": null, "o": "#3b2a1a", ...},
      "frames": [["................", ... 16 rows], ...]}
 
@@ -35,15 +35,15 @@ def parse_color(value):
 
 def load(path):
     sprite = json.loads(Path(path).read_text())
-    size = sprite["size"]
+    width, height = sprite["width"], sprite["height"]
     palette = {key: parse_color(value) for key, value in sprite["palette"].items()}
     for index, frame in enumerate(sprite["frames"]):
-        if len(frame) != size:
-            raise ValueError(f"{path}: frame {index} has {len(frame)} rows, expected {size}")
+        if len(frame) != height:
+            raise ValueError(f"{path}: frame {index} has {len(frame)} rows, expected {height}")
         for row_index, row in enumerate(frame):
-            if len(row) != size:
+            if len(row) != width:
                 raise ValueError(
-                    f"{path}: frame {index} row {row_index} has {len(row)} cols, expected {size}"
+                    f"{path}: frame {index} row {row_index} has {len(row)} cols, expected {width}"
                 )
             unknown = set(row) - set(palette)
             if unknown:
@@ -68,9 +68,9 @@ def write_png(path, width, height, pixels):
 
 def render(path, out_dir):
     sprite, palette = load(path)
-    size, frames = sprite["size"], sprite["frames"]
-    width = GAP + len(frames) * (size * BIG + GAP) + size * SMALL + GAP
-    height = GAP * 2 + size * BIG
+    art_width, frames = sprite["width"], sprite["frames"]
+    width = GAP + len(frames) * (art_width * BIG + GAP) + art_width * SMALL + GAP
+    height = GAP * 2 + sprite["height"] * BIG
     canvas = [[BLACK] * width for _ in range(height)]
 
     def blit(frame, left, top, scale):
@@ -84,8 +84,8 @@ def render(path, out_dir):
                         canvas[top + y * scale + dy][left + x * scale + dx] = color
 
     for index, frame in enumerate(frames):
-        blit(frame, GAP + index * (size * BIG + GAP), GAP, BIG)
-    blit(frames[0], GAP + len(frames) * (size * BIG + GAP), GAP, SMALL)
+        blit(frame, GAP + index * (art_width * BIG + GAP), GAP, BIG)
+    blit(frames[0], GAP + len(frames) * (art_width * BIG + GAP), GAP, SMALL)
     out = out_dir / f"{sprite['name']}.png"
     write_png(out, width, height, canvas)
     return out
