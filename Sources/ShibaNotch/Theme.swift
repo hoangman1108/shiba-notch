@@ -11,6 +11,8 @@ enum Theme {
     static let surfaceHover = Color.white.opacity(0.10)
     static let surfaceNone = Color.clear
     static let surfaceControl = Color.white.opacity(0.12)
+    // Opaque, since a hover hint sits over message text; textPrimary reads 14.1:1 on #2B2B2B.
+    static let surfaceTooltip = Color(white: 0.17)
     // Black over the card composites to #0B0B0B; textCode reads 14.12:1 on it.
     static let surfaceCode = Color.black.opacity(0.45)
     // Decorative track (1.44-1.64:1); state always rides on the colored arc drawn over it.
