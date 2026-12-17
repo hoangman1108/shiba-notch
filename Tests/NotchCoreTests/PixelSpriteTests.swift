@@ -25,7 +25,7 @@ struct PixelSpriteTests {
     @Test(arguments: [
         (AgentPhase.working, "rabbit-run"),
         (.waitingForApproval, "cat-plead"),
-        (.needsInput, "puppy-ask"),
+        (.needsInput, "shiba-ask"),
         (.idle, "otter-sleep"),
         (.ended, "otter-sleep"),
     ])

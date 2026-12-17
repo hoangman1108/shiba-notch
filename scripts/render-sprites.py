@@ -9,7 +9,7 @@ Sprite file format:
      "frames": [["................", ... 16 rows], ...]}
 
 Writes design/sprites/preview/<name>.png: every frame side by side at 8x, then the first frame
-at 2x (the real 28pt@2x avatar is 56px, so 16px art at about 3.5x), all on pure black.
+at 2x (the collapsed wing's scale; the 28pt avatar draws at 3x), all on pure black.
 """
 
 import json

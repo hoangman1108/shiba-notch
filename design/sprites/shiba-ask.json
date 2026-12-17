@@ -1,0 +1,60 @@
+{
+  "name": "shiba-ask",
+  "size": 16,
+  "fps": 3,
+  "palette": {
+    ".": null,
+    "K": "#6b4026",
+    "B": "#b9773f",
+    "b": "#8c5530",
+    "W": "#f6ecd8",
+    "w": "#d6c4a2",
+    "G": "#9a8a70",
+    "C": "#f2a44e",
+    "c": "#cc7c34",
+    "R": "#9a5524",
+    "P": "#f48fa2",
+    "E": "#2e2447",
+    "S": "#ffffff",
+    "Z": "#8fd0ff",
+    "V": "#4a7fb0"
+  },
+  "frames": [
+    [
+      "................",
+      ".ZZ.......RR....",
+      "Z..Z.R...RCWR...",
+      "..Z.RCR.RCWWR...",
+      "....RWCRRCCCCR..",
+      "..ZRCCCCCCWCCCR.",
+      "...RCWCCCCCSECR.",
+      "..RWSECCCCCEEWR.",
+      "..RWEECCCCCWWWR.",
+      "..RWWWWWEEWWWR..",
+      "...RWWWWPWWWR...",
+      "....RRWWWWRR....",
+      "...RCWWWWWCR.RR.",
+      "...RCWWWWWCRRCCR",
+      "...RCCWWWCCRCWR.",
+      "....RR.R.RR.RR.."
+    ],
+    [
+      ".ZZ.............",
+      "Z..Z......RR....",
+      "..Z..R...RCWR...",
+      "....RCR.RCWWR...",
+      "..Z.RWCRRCCCCR..",
+      "...RCCCCCCWCCCR.",
+      "...RCWCCCCCSECR.",
+      "..RWSECCCCCEEWR.",
+      "..RWEECCCCCWWWR.",
+      "..RWWWWWEEWWWR..",
+      "...RWWWWPWWWR...",
+      "....RRWWWWRR....",
+      "...RCWWWWWCR.RR.",
+      "...RCWWWWWCRRCCR",
+      "...RCCWWWCCRCWR.",
+      "....RR.R.RR.RR.."
+    ]
+  ]
+}

@@ -37,7 +37,7 @@ extension AgentPhase {
         switch self {
         case .working: .rabbitRun
         case .waitingForApproval: .catPlead
-        case .needsInput: .puppyAsk
+        case .needsInput: .shibaAsk
         case .idle, .ended: .otterSleep
         }
     }

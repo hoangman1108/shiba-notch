@@ -39,6 +39,9 @@ def load_all():
                 sys.exit(f"{sprite['name']}: frame {index} has unknown keys {unknown}")
     if palette.get(TRANSPARENT, "missing") is not None:
         sys.exit(f'palette must map "{TRANSPARENT}" to null')
+    nulls = [key for key, value in palette.items() if value is None and key != TRANSPARENT]
+    if nulls:
+        sys.exit(f'only "{TRANSPARENT}" may be null, got {nulls}')
     return sprites, palette
 
 
