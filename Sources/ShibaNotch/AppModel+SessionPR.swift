@@ -13,6 +13,8 @@ extension AppModel {
     }
 
     func refreshGitContext(for event: HookEvent) async {
+        // The reducer already dropped the row; resolving now would re-add its cwd and run gh.
+        guard event.hookEventName != "SessionEnd" else { return }
         let trigger = GitRefreshTrigger(hookEventName: event.hookEventName)
         let context = await gitResolver.context(for: event.cwd, trigger: trigger)
         if gitContexts[event.cwd] != context { gitContexts[event.cwd] = context }
