@@ -10,30 +10,30 @@ import Testing
         AgentSession(id: id, cwd: "/tmp/\(id)", phase: phase, lastEventAt: now)
     }
 
-    @Test func noSessionsIsAllQuiet() {
-        #expect(HeaderSummary.text(sessions: [], waitingCount: 0) == "All quiet")
+    @Test func noSessionsHasNoParts() {
+        #expect(HeaderSummary.parts(sessions: [], waitingCount: 0).isEmpty)
     }
 
-    @Test func idleSessionsAreAllQuiet() {
+    @Test func idleSessionsHaveNoParts() {
         let sessions = [session("a", .idle)]
-        #expect(HeaderSummary.text(sessions: sessions, waitingCount: 0) == "All quiet")
+        #expect(HeaderSummary.parts(sessions: sessions, waitingCount: 0).isEmpty)
     }
 
     @Test func needsYouLeadsWorking() {
         let sessions = [session("a", .waitingForApproval), session("b", .working),
                         session("c", .working)]
-        #expect(HeaderSummary.text(sessions: sessions, waitingCount: 1)
-            == "1 needs you · 2 working")
+        #expect(HeaderSummary.parts(sessions: sessions, waitingCount: 1)
+            == ["1 needs you", "2 working"])
     }
 
     @Test func twoApprovalsFromOneSessionCountBoth() {
         let sessions = [session("a", .waitingForApproval)]
-        #expect(HeaderSummary.text(sessions: sessions, waitingCount: 2) == "2 needs you")
+        #expect(HeaderSummary.parts(sessions: sessions, waitingCount: 2) == ["2 need you"])
     }
 
     @Test func questionPhaseCountsWithoutABrokerEntry() {
         let sessions = [session("a", .needsInput)]
-        #expect(HeaderSummary.text(sessions: sessions, waitingCount: 0) == "1 needs you")
+        #expect(HeaderSummary.parts(sessions: sessions, waitingCount: 0) == ["1 needs you"])
     }
 }
 
