@@ -15,7 +15,6 @@ final class AppModel {
 
     @ObservationIgnored var onNewApproval: (() -> Void)?
     @ObservationIgnored var onApprovalsCleared: (() -> Void)?
-    @ObservationIgnored var onSessionsChanged: (() -> Void)?
 
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private var server: HookServer?
@@ -28,10 +27,24 @@ final class AppModel {
     private static let maxIdle: TimeInterval = 30 * 60
     private static let minimumPRRefreshSeconds = 30
 
+    /// Sessions that need the user come first; the id tiebreak keeps rows from reshuffling
+    /// on every hook event.
     var sessions: [AgentSession] {
         sessionsByID.values
             .filter { $0.phase != .ended }
-            .sorted { $0.lastEventAt > $1.lastEventAt }
+            .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
+    }
+
+    var wingActivity: WingActivity? { WingActivity.current(for: sessions) }
+
+    private static func rank(_ phase: AgentPhase) -> Int {
+        switch phase {
+        case .waitingForApproval: 0
+        case .needsInput: 1
+        case .working: 2
+        case .idle: 3
+        case .ended: 4
+        }
     }
 
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
@@ -64,7 +77,26 @@ final class AppModel {
 
     func decide(id: UUID, decision: ApprovalDecision) {
         guard let broker else { return }
-        Task { await broker.resolve(id: id, decision: decision) }
+        let approval = approvals.first { $0.id == id }
+        Task {
+            // A request the deadline already passed back to Claude's own prompt is not ours
+            // to answer, and its session must keep reading as waiting.
+            let accepted = await broker.resolve(id: id, decision: decision)
+            guard accepted, decision != .passthrough, let approval else { return }
+            // Asked of the broker, not of `approvals`, which can lag one update behind.
+            let stillWaiting = await broker.pending().contains {
+                $0.sessionId == approval.sessionId
+            }
+            if !stillWaiting { markAnswered(approval) }
+        }
+    }
+
+    /// Claude Code sends no hook event between the answer and its next tool call, so without
+    /// this the session would read "Waiting for approval" after the user already answered.
+    /// Claude continues after a deny too, hence .working for both answers.
+    private func markAnswered(_ approval: PendingApproval) {
+        guard sessionsByID[approval.sessionId]?.phase == .waitingForApproval else { return }
+        sessionsByID[approval.sessionId]?.phase = .working
     }
 
     /// The hook server's approval window is fixed at launch; only PR settings apply live.
@@ -90,7 +122,6 @@ final class AppModel {
 
     private func handle(_ event: HookEvent) {
         SessionReducer.apply(event, to: &sessionsByID, now: Date())
-        onSessionsChanged?()
     }
 
     private func loadConfig() {
@@ -205,7 +236,6 @@ final class AppModel {
 
     private func prune() {
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
-        onSessionsChanged?()
     }
 }
 

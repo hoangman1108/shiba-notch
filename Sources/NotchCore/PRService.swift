@@ -329,7 +329,9 @@ public struct PRService: Sendable {
         return prs.map { pr in
             guard pr.role != .watchedRepo, let status = byKey[pr.id] else { return pr }
             var enriched = pr
-            enriched.ciState = status.ciState
+            enriched.ciState = status.checks.ciState
+            enriched.checksPassed = status.checks.passed
+            enriched.checksTotal = status.checks.total
             enriched.reviewDecision = status.reviewDecision
             return enriched
         }
@@ -414,8 +416,8 @@ extension PRService {
         return """
             query { nodes(ids: [\(literals.joined(separator: ","))]) { ... on PullRequest { id \
             reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state \
-            contexts(first: 100) { nodes { __typename ... on CheckRun { status conclusion } \
-            ... on StatusContext { state } } } } } } } } } }
+            contexts(first: 100) { totalCount nodes { __typename \
+            ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } } } } }
             """
     }
 
@@ -429,11 +431,25 @@ extension PRService {
         return nodes.compactMap { node in
             guard let node else { return nil }
             let rollup = node.commits?.nodes.last?.commit.statusCheckRollup
+            let checks = summarize(
+                rollup?.contexts.nodes, rollupState: rollup?.state,
+                totalCount: rollup?.contexts.totalCount)
             return NodeStatus(
-                id: node.id,
-                ciState: ciState(for: rollup?.contexts.nodes, rollupState: rollup?.state),
-                reviewDecision: node.reviewDecision.nonEmpty)
+                id: node.id, checks: checks, reviewDecision: node.reviewDecision.nonEmpty)
         }
+    }
+
+    /// Only the first 100 contexts are fetched, so `totalCount` (every check GitHub reports)
+    /// sets the total; checks past the first page count as not passed.
+    static func summarize(
+        _ contexts: [CheckContext]?, rollupState: String? = nil, totalCount: Int? = nil
+    ) -> CheckSummary {
+        let fetched = contexts ?? []
+        let passed = fetched.filter { classify($0) == .passing }.count
+        return CheckSummary(
+            ciState: ciState(for: contexts, rollupState: rollupState),
+            passed: passed,
+            total: max(totalCount ?? fetched.count, fetched.count))
     }
 
     static func ciState(for contexts: [CheckContext]?) -> CIState {
@@ -498,9 +514,15 @@ extension PRService {
     }
 }
 
+struct CheckSummary: Equatable {
+    let ciState: CIState
+    let passed: Int
+    let total: Int
+}
+
 struct NodeStatus: Equatable {
     let id: String
-    let ciState: CIState
+    let checks: CheckSummary
     let reviewDecision: String?
 }
 
@@ -548,10 +570,11 @@ struct RepoListItem: Decodable {
     let statusCheckRollup: [CheckContext]?
 
     func pullRequest(repo configured: String) -> PullRequest {
-        PullRequest(
+        let checks = PRService.summarize(statusCheckRollup)
+        return PullRequest(
             repo: canonicalRepo(fallback: configured), number: number, title: title, url: url,
-            isDraft: isDraft, role: .watchedRepo,
-            ciState: PRService.ciState(for: statusCheckRollup),
+            isDraft: isDraft, role: .watchedRepo, ciState: checks.ciState,
+            checksPassed: checks.passed, checksTotal: checks.total,
             reviewDecision: reviewDecision.nonEmpty, updatedAt: updatedAt)
     }
 
@@ -593,6 +616,7 @@ struct GraphQLResponse: Decodable {
     }
 
     struct Contexts: Decodable {
+        let totalCount: Int?
         let nodes: [CheckContext]
     }
 

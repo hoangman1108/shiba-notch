@@ -2,160 +2,212 @@ import AppKit
 import NotchCore
 import SwiftUI
 
+/// The black surface hanging from the notch. Width, height and bottom radius animate on the
+/// render path, so expanding never re-lays out the window or the content inside it.
+struct NotchShape: Shape {
+    var width: CGFloat
+    var height: CGFloat
+    var bottomRadius: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(width, height), bottomRadius) }
+        set {
+            width = newValue.first.first
+            height = newValue.first.second
+            bottomRadius = newValue.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let surface = CGRect(x: rect.midX - width / 2, y: rect.minY, width: width, height: height)
+        let radius = max(0, min(bottomRadius, width / 2, height / 2))
+        return UnevenRoundedRectangle(
+            bottomLeadingRadius: radius,
+            bottomTrailingRadius: radius,
+            style: .continuous
+        )
+        .path(in: surface)
+    }
+}
+
+private struct RevealEffect: ViewModifier {
+    let hidden: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(hidden ? 0 : 1)
+            .scaleEffect(hidden ? 0.96 : 1, anchor: .top)
+            .blur(radius: hidden ? 4 : 0)
+    }
+}
+
 struct NotchRootView: View {
     let model: AppModel
     let layout: NotchLayout
-    let onHover: (Bool) -> Void
     let onCollapse: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let collapsedRadius: CGFloat = 10
+    private static let expandedRadius: CGFloat = 26
+
+    private var isExpanded: Bool { layout.isExpanded }
 
     var body: some View {
-        Group {
-            if layout.isExpanded {
-                ExpandedNotchView(model: model, notchHeight: layout.notchSize.height)
-                    .onExitCommand(perform: onCollapse)
-            } else {
-                CollapsedNotchView(sessions: model.sessions, notchWidth: layout.notchSize.width)
+        ZStack(alignment: .top) {
+            surface
+            content.clipShape(reduceMotion ? expandedShape : currentShape)
+        }
+        .frame(width: layout.expandedWidth, height: layout.maxExpandedHeight, alignment: .top)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.wingActivity)
+        .animation(
+            reduceMotion ? nil : .spring(duration: 0.3, bounce: 0),
+            value: layout.expandedHeight
+        )
+        .animation(morphAnimation, value: isExpanded)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea()
+        .foregroundStyle(Theme.textPrimary)
+        .preferredColorScheme(.dark)
+    }
+
+    /// With reduce motion the two sizes crossfade instead of morphing.
+    @ViewBuilder private var surface: some View {
+        if reduceMotion {
+            ZStack(alignment: .top) {
+                collapsedShape.fill(Theme.notchBackground)
+                expandedShape.fill(Theme.notchBackground).opacity(isExpanded ? 1 : 0)
+            }
+        } else {
+            currentShape.fill(Theme.notchBackground)
+        }
+    }
+
+    private var content: some View {
+        ZStack(alignment: .top) {
+            CollapsedNotchView(
+                activity: model.wingActivity,
+                sessions: model.sessions,
+                notchWidth: layout.notchSize.width
+            )
+            .frame(height: layout.notchSize.height)
+            .opacity(isExpanded ? 0 : 1)
+            .animation(.easeOut(duration: 0.15), value: isExpanded)
+            .accessibilityHidden(isExpanded)
+            if isExpanded {
+                ExpandedNotchView(
+                    model: model,
+                    notchHeight: layout.notchSize.height,
+                    notchWidth: layout.notchSize.width,
+                    maxHeight: layout.maxExpandedHeight,
+                    onHeightChange: { layout.expandedHeight = $0 }
+                )
+                .frame(width: layout.expandedWidth)
+                .onExitCommand(perform: onCollapse)
+                .transition(revealTransition)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onHover(perform: onHover)
-        .preferredColorScheme(.dark)
+        .animation(revealAnimation, value: isExpanded)
+        .frame(width: layout.expandedWidth, height: layout.maxExpandedHeight, alignment: .top)
+    }
+
+    private var collapsedShape: NotchShape {
+        let wings = model.wingActivity != nil ? 2 * NotchGeometry.wingWidth : 0
+        return NotchShape(
+            width: layout.notchSize.width + wings,
+            height: layout.notchSize.height,
+            bottomRadius: Self.collapsedRadius
+        )
+    }
+
+    private var expandedShape: NotchShape {
+        NotchShape(
+            width: layout.expandedWidth,
+            height: layout.expandedHeight,
+            bottomRadius: Self.expandedRadius
+        )
+    }
+
+    private var currentShape: NotchShape { isExpanded ? expandedShape : collapsedShape }
+
+    /// Collapse waits for the content to fade first, so nothing is clipped mid-shrink.
+    private var morphAnimation: Animation? {
+        if reduceMotion { return .easeInOut(duration: 0.15) }
+        return isExpanded
+            ? .spring(duration: 0.35, bounce: 0)
+            : .spring(duration: 0.28, bounce: 0).delay(0.08)
+    }
+
+    /// Content appears once the shape has mostly grown, and leaves before it shrinks.
+    private var revealAnimation: Animation {
+        if reduceMotion { return .easeInOut(duration: 0.15) }
+        return isExpanded ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.1)
+    }
+
+    private var revealTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .modifier(active: RevealEffect(hidden: true), identity: RevealEffect(hidden: false))
     }
 }
 
+/// Stays mounted at opacity 0 while expanded, so it runs no repeating effect: one would keep
+/// drawing behind the expanded panel, and a dismissed notch must not nag. Each wing holds one
+/// item of the current `WingActivity`: the leading wing its glyph, the trailing wing a count.
 struct CollapsedNotchView: View {
+    let activity: WingActivity?
     let sessions: [AgentSession]
     let notchWidth: CGFloat
 
-    private static let maxDotsPerWing = 4
+    private static let outerInset: CGFloat = 9
 
     var body: some View {
         HStack(spacing: 0) {
-            wing(Array(sessions.prefix(Self.maxDotsPerWing)))
-            Spacer().frame(width: notchWidth)
-            wing(Array(sessions.dropFirst(Self.maxDotsPerWing).prefix(Self.maxDotsPerWing)))
+            // Pinned to the outer edges: the hardware notch's shoulders curve out past the
+            // auxiliary-area bounds, so a glyph centered in the wing gets clipped by them.
+            leading
+                .padding(.leading, Self.outerInset)
+                .frame(width: NotchGeometry.wingWidth, alignment: .leading)
+            Color.clear.frame(width: notchWidth)
+            trailing
+                .padding(.trailing, Self.outerInset)
+                .frame(width: NotchGeometry.wingWidth, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10)
-            .fill(.black))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(sessions.isEmpty ? "No Claude sessions" : "\(sessions.count) sessions")
+        .animation(.easeOut(duration: 0.15), value: activity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spokenSummary(sessions))
     }
 
-    private func wing(_ items: [AgentSession]) -> some View {
-        HStack(spacing: 3) {
-            ForEach(items) { session in
-                PhaseDot(phase: session.phase, size: 5)
-                    .accessibilityLabel("\(session.projectName): \(session.phase.label)")
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-struct PhaseDot: View {
-    let phase: AgentPhase
-    let size: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if phase == .waitingForApproval, !reduceMotion {
-            dot.phaseAnimator([1.0, 0.3]) { view, opacity in
-                view.opacity(opacity)
-            } animation: { _ in .easeInOut(duration: 0.7) }
-        } else {
-            dot
+    @ViewBuilder private var leading: some View {
+        switch activity {
+        case .session(let phase, _):
+            MiniAvatar(phase: phase).transition(.opacity)
+        case nil:
+            EmptyView()
         }
     }
 
-    private var dot: some View {
-        Circle().fill(phase.color).frame(width: size, height: size)
-    }
-}
-
-extension AgentPhase {
-    var color: Color {
-        switch self {
-        case .working: .blue
-        case .waitingForApproval: .orange
-        case .needsInput: .yellow
-        case .idle, .ended: .gray
+    /// A count of 1 says nothing the glyph does not, so the wing stays empty.
+    @ViewBuilder private var trailing: some View {
+        switch activity {
+        case .session(let phase, let count) where count > 1:
+            Text(count > 9 ? "9+" : "\(count)")
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                .foregroundStyle(phase.textColor)
+                .fixedSize()
+                .transition(.opacity)
+        case .session, nil:
+            EmptyView()
         }
     }
 
-    var label: String {
-        switch self {
-        case .working: "Working"
-        case .waitingForApproval: "Waiting for approval"
-        case .needsInput: "Needs input"
-        case .idle: "Idle"
-        case .ended: "Ended"
+    /// Built from every session: the wings show only the highest-priority one.
+    static func spokenSummary(_ sessions: [AgentSession]) -> String {
+        guard !sessions.isEmpty else { return "No Claude sessions" }
+        var parts = [sessions.count == 1 ? "1 session" : "\(sessions.count) sessions"]
+        let phases: [AgentPhase] = [.waitingForApproval, .needsInput, .working]
+        for phase in phases {
+            let count = sessions.filter { $0.phase == phase }.count
+            if count > 0 { parts.append("\(count) \(phase.label.lowercased())") }
         }
-    }
-}
-
-struct ExpandedNotchView: View {
-    let model: AppModel
-    let notchHeight: CGFloat
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: notchHeight)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    banners
-                    ApprovalsSection(approvals: model.approvals) { id, decision in
-                        model.decide(id: id, decision: decision)
-                    }
-                    SessionsSection(sessions: model.sessions)
-                    PullRequestsSection(prs: model.prs)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-            }
-        }
-        .foregroundStyle(.white)
-        .background(UnevenRoundedRectangle(bottomLeadingRadius: 22, bottomTrailingRadius: 22)
-            .fill(.black))
-    }
-
-    @ViewBuilder private var banners: some View {
-        if let error = model.configError { ErrorBanner(text: error) }
-        if let error = model.hotKeyError { ErrorBanner(text: error) }
-        if let error = model.prError { ErrorBanner(text: error) }
-    }
-}
-
-struct ErrorBanner: View {
-    let text: String
-
-    var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.caption)
-            .foregroundStyle(.yellow)
-            .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8).fill(.yellow.opacity(0.12)))
-    }
-}
-
-struct SectionHeader: View {
-    let title: String
-    let count: Int
-
-    var body: some View {
-        HStack {
-            Text(title).font(.headline)
-            Text("\(count)").font(.caption).foregroundStyle(.secondary)
-        }
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
-struct EmptyRow: View {
-    let text: String
-
-    var body: some View {
-        Text(text).font(.caption).foregroundStyle(.secondary)
+        return parts.joined(separator: ", ")
     }
 }
