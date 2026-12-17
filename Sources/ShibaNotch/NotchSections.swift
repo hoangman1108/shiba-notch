@@ -67,6 +67,7 @@ struct ExpandedNotchView: View {
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { approvalsHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.never)
         .frame(height: min(approvalsHeight, Self.maxApprovalsHeight))
     }
 
@@ -83,6 +84,9 @@ struct ExpandedNotchView: View {
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { detailsHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        // With a mouse attached macOS draws wide legacy scrollers; the bottom fade already
+        // says more rows sit below, so the panel shows no scroller at all.
+        .scrollIndicators(.never)
         .mask { fadeMask }
         .frame(height: detailsVisibleHeight)
     }
