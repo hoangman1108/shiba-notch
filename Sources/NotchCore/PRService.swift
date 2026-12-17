@@ -28,13 +28,16 @@ public struct ProcessRunner: CommandRunner {
     static let searchPath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
     private let timeout: Duration
+    private let qualityOfService: QualityOfService
 
     public init() {
         self.init(timeout: .seconds(30))
     }
 
-    init(timeout: Duration) {
+    /// `qualityOfService` applies to the child process; a Task priority does not reach it.
+    public init(timeout: Duration, qualityOfService: QualityOfService = .default) {
         self.timeout = timeout
+        self.qualityOfService = qualityOfService
     }
 
     public func run(_ executable: String, _ arguments: [String]) async throws -> Data {
@@ -44,6 +47,7 @@ public struct ProcessRunner: CommandRunner {
         process.arguments = arguments
         process.environment = Self.environment(base: ProcessInfo.processInfo.environment)
         process.standardInput = FileHandle.nullDevice
+        process.qualityOfService = qualityOfService
         let stdout = Pipe()
         let stderr = Pipe()
         process.standardOutput = stdout

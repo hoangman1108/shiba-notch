@@ -42,6 +42,8 @@ enum Theme {
 
     // #1A7F37: white label 5.08:1. System green would measure 2.02:1.
     static let actionApprove = Color(red: 0x1A / 255, green: 0x7F / 255, blue: 0x37 / 255)
+    // #B42318: white label 6.57:1, for actions that delete without the Trash.
+    static let actionDestructive = Color(red: 0xB4 / 255, green: 0x23 / 255, blue: 0x18 / 255)
     static let actionLabel = Color.white
 
     static let fadeMask = LinearGradient(

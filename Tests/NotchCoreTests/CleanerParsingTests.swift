@@ -1,0 +1,130 @@
+import Foundation
+import Testing
+@testable import NotchCore
+
+@Suite struct ReposConfTests {
+    @Test func parsesEntriesAndExpandsHome() {
+        let text = """
+            # Repos bootstrap.sh clones
+            # Format: name|clone_url|target_path
+
+            qmux|https://github.com/llkhacquan/qmux.git|$HOME/qmux
+              webapp | https://github.com/acme/webapp.git | $HOME/acme/webapp
+            braced|https://github.com/o/b.git|${HOME}/b
+            tilde|https://github.com/o/t.git|~/t
+            abs|https://github.com/o/a.git|/opt/a
+            """
+        let entries = ReposConf.parse(text, home: "/Users/me")
+        #expect(entries == [
+            RepoEntry(name: "qmux", cloneURL: "https://github.com/llkhacquan/qmux.git",
+                      path: "/Users/me/qmux"),
+            RepoEntry(name: "webapp", cloneURL: "https://github.com/acme/webapp.git",
+                      path: "/Users/me/acme/webapp"),
+            RepoEntry(name: "braced", cloneURL: "https://github.com/o/b.git", path: "/Users/me/b"),
+            RepoEntry(name: "tilde", cloneURL: "https://github.com/o/t.git", path: "/Users/me/t"),
+            RepoEntry(name: "abs", cloneURL: "https://github.com/o/a.git", path: "/opt/a"),
+        ])
+    }
+
+    @Test(arguments: [
+        "only|two",
+        "four|a|b|c",
+        "name||/path",
+        "|url|/path",
+        "   ",
+        "#commented|url|/p",
+    ])
+    func skipsMalformedLines(_ line: String) {
+        #expect(ReposConf.parse(line + "\nok|u|/p", home: "/h").map(\.name) == ["ok"])
+    }
+
+    @Test func doesNotExpandHomeInsideAWord() {
+        #expect(ReposConf.expandHome("$HOMEBREW/x", home: "/h") == "$HOMEBREW/x")
+        #expect(ReposConf.expandHome("$HOME", home: "/h") == "/h")
+    }
+}
+
+@Suite struct WorktreePorcelainTests {
+    @Test func parsesBranchDetachedLockedPrunableAndBare() {
+        let text = """
+            worktree /r/main
+            HEAD 1111
+            branch refs/heads/master
+
+            worktree /r/.claude/worktrees/feat
+            HEAD 2222
+            branch refs/heads/thuhoangle/feat-x
+
+            worktree /Users/me/.claude/other/work
+            HEAD 3333
+            detached
+
+            worktree /r/locked
+            HEAD 4444
+            branch refs/heads/l
+            locked reason with spaces
+
+            worktree /r/locked-bare-keyword
+            HEAD 5555
+            detached
+            locked
+
+            worktree /r/gone
+            HEAD 6666
+            branch refs/heads/g
+            prunable gitdir file points to non-existent location
+
+            worktree /r/bare.git
+            bare
+            """
+        let entries = WorktreePorcelain.parse(text)
+        #expect(entries.map(\.path) == [
+            "/r/main", "/r/.claude/worktrees/feat", "/Users/me/.claude/other/work", "/r/locked",
+            "/r/locked-bare-keyword", "/r/gone", "/r/bare.git",
+        ])
+        #expect(entries[1].branch == "thuhoangle/feat-x")
+        #expect(entries[1].name == "feat")
+        #expect(entries[2].isDetached && entries[2].branch == nil && entries[2].head == "3333")
+        #expect(entries[3].lockedReason == "reason with spaces")
+        #expect(entries[4].isLocked && entries[4].lockedReason == "")
+        #expect(entries[5].isPrunable && !entries[5].isLocked)
+        #expect(entries[6].isBare)
+    }
+
+    @Test func emptyOutputHasNoEntries() {
+        #expect(WorktreePorcelain.parse("").isEmpty)
+    }
+}
+
+@Suite struct UpstreamInfoTests {
+    @Test func readsRemoteNameAndGoneState() {
+        let text = [
+            "same\0refs/heads/same\0",
+            "local-name\0refs/heads/fix/ped-1-remote-name\0[ahead 2, behind 51]",
+            "gone\0refs/heads/chore/x\0[gone]",
+            "never-pushed\0\0",
+        ].joined(separator: "\n")
+        let info = UpstreamInfo.parse(text)
+        #expect(info["same"] == UpstreamInfo(remoteBranch: "same", isGone: false))
+        #expect(info["local-name"]?.remoteBranch == "fix/ped-1-remote-name")
+        #expect(info["gone"] == UpstreamInfo(remoteBranch: "chore/x", isGone: true))
+        #expect(info["never-pushed"] == nil)
+    }
+}
+
+@Suite struct DiskUsageTests {
+    @Test func readsTotalAndNodeModules() {
+        let output = "12\t/w/x/.git\n6000000\t/w/x/node_modules\n40\t/w/x/src\n6500000\t/w/x\n"
+        #expect(DiskUsageProbe.parse(output, path: "/w/x")
+            == DiskUsage(kilobytes: 6_500_000, nodeModulesKilobytes: 6_000_000))
+    }
+
+    @Test func toleratesTrailingSlashAndMissingNodeModules() {
+        #expect(DiskUsageProbe.parse("8\t/c\n", path: "/c/") == DiskUsage(kilobytes: 8))
+    }
+
+    @Test func noTotalLineMeansUnknown() {
+        #expect(DiskUsageProbe.parse("du: /x: Permission denied\n", path: "/x") == nil)
+        #expect(DiskUsageProbe.parse("12\t/x/sub\n", path: "/x") == nil)
+    }
+}
