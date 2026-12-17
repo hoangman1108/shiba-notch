@@ -60,7 +60,7 @@ struct NotchRootView: View {
             surface
             content.clipShape(reduceMotion ? expandedShape : currentShape)
         }
-        .frame(width: layout.expandedWidth, height: layout.maxExpandedHeight, alignment: .top)
+        .frame(width: layout.expandedWidth, height: layout.detailMaxHeight, alignment: .top)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.wingActivity)
         .animation(
             reduceMotion ? nil : .spring(duration: 0.3, bounce: 0),
@@ -108,16 +108,17 @@ struct NotchRootView: View {
                     model: model,
                     notchHeight: layout.notchSize.height,
                     notchWidth: layout.notchSize.width,
-                    maxHeight: layout.maxExpandedHeight,
-                    onHeightChange: { layout.expandedHeight = $0 }
+                    tabMaxHeight: layout.maxExpandedHeight,
+                    detailMaxHeight: layout.detailMaxHeight,
+                    onHeightChange: { layout.expandedHeight = $0 },
+                    onCollapse: onCollapse
                 )
                 .frame(width: layout.expandedWidth)
-                .onExitCommand(perform: onCollapse)
                 .transition(revealTransition)
             }
         }
         .animation(revealAnimation, value: mode)
-        .frame(width: layout.expandedWidth, height: layout.maxExpandedHeight, alignment: .top)
+        .frame(width: layout.expandedWidth, height: layout.detailMaxHeight, alignment: .top)
     }
 
     @ViewBuilder private func bannerView(_ banner: NotchBanner) -> some View {

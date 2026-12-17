@@ -24,30 +24,13 @@ struct SessionPRStatus: View {
     }
 }
 
-/// Second line of a session row: branch chip on the left, time since the last event on the right.
-struct SessionMetaLine: View {
-    let link: SessionLink?
-    let lastEventAt: Date
+/// Second line of a session row: the branch (or detached commit) in a mono chip.
+struct SessionBranchLine: View {
+    let git: GitContext
 
     var body: some View {
-        HStack(spacing: 6) {
-            if let link { branchChip(link.git) }
-            Spacer(minLength: 8)
-            // Minute resolution, so a 30 s tick keeps it current without per-second redraws.
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text(ShortAge.format(since: lastEventAt, now: context.date))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.textSecondary)
-                    .fixedSize()
-            }
-            .help(lastEventAt.formatted(date: .omitted, time: .shortened))
-        }
-        .font(.caption2)
-    }
-
-    private func branchChip(_ git: GitContext) -> some View {
         let label = git.branch ?? git.detachedSHA ?? "detached"
-        return Text(label)
+        Text(label)
             .font(.caption2.monospaced())
             .foregroundStyle(Theme.textSecondary)
             .lineLimit(1)

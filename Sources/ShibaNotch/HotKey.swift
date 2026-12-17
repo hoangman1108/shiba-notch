@@ -12,6 +12,10 @@ struct HotKeyError: Error, CustomStringConvertible {
 /// in a main-actor static that the callback reaches after hopping to the main actor.
 @MainActor
 final class HotKey {
+    /// Must match the key code and modifiers passed to RegisterEventHotKey below.
+    static let symbols = "⌃⌥Space"
+    static let spokenName = "Control-Option-Space"
+
     private static var action: (@MainActor () -> Void)?
     private static let signature: OSType = 0x5348_4E54
 

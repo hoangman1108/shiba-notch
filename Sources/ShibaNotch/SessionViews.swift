@@ -4,6 +4,8 @@ import SwiftUI
 struct SessionsSection: View {
     let sessions: [AgentSession]
     var links: [String: SessionLink] = [:]
+    /// The running tool per session id, for the row's tag chip.
+    var toolTags: [String: String] = [:]
     let onOpen: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -14,10 +16,9 @@ struct SessionsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            SectionHeader(title: "Sessions", count: sessions.count)
             if sessions.isEmpty { SessionsEmptyState() }
             ForEach(sessions) { session in
-                SessionRow(session: session, link: links[session.id])
+                SessionRow(session: session, link: links[session.id], tool: toolTags[session.id])
                     .opensSession { onOpen(session.id) }
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
@@ -68,6 +69,7 @@ struct SessionsEmptyState: View {
 struct SessionRow: View {
     let session: AgentSession
     var link: SessionLink?
+    var tool: String?
     // True until told otherwise, so a missed first callback never freezes a visible sprite.
     @State private var isOnScreen = true
 
@@ -77,7 +79,7 @@ struct SessionRow: View {
                 .frame(width: glyphColumnWidth, height: glyphColumnWidth)
             VStack(alignment: .leading, spacing: 1) {
                 titleLine
-                SessionMetaLine(link: link, lastEventAt: session.lastEventAt)
+                if let link { SessionBranchLine(git: link.git) }
                 if let detail = session.activity ?? session.lastMessage, !detail.isEmpty {
                     Text(detail)
                         .font(.system(size: 11))
@@ -85,6 +87,8 @@ struct SessionRow: View {
                         .lineLimit(1)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            statusColumn
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
@@ -104,13 +108,47 @@ struct SessionRow: View {
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
                 .layoutPriority(1)
+            if let tool { ToolTagChip(tool: tool) }
+            Spacer(minLength: 8)
+            if let link { SessionPRStatus(link: link) }
+        }
+    }
+
+    private var statusColumn: some View {
+        VStack(alignment: .trailing, spacing: 2) {
             Text(session.phase.label)
                 .font(.system(size: 11))
                 .foregroundStyle(session.phase.textColor)
                 .lineLimit(1)
-                .fixedSize()
-            Spacer(minLength: 8)
-            if let link { SessionPRStatus(link: link) }
+            AgeText(since: session.lastEventAt)
         }
+        .fixedSize()
+    }
+}
+
+/// The running tool's name in a small mono chip, as Claude Code names it (`Bash`, `Edit`).
+struct ToolTagChip: View {
+    let tool: String
+
+    var body: some View {
+        Text(verbatim: Self.displayName(tool))
+            .font(.system(size: 10, weight: .medium).monospaced())
+            .foregroundStyle(Theme.textSecondary)
+            .lineLimit(1)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.surfaceControl)
+            )
+            .fixedSize()
+            .accessibilityLabel("using \(Self.displayName(tool))")
+    }
+
+    /// `mcp__github__create_issue` reads as `create_issue`.
+    static func displayName(_ tool: String) -> String {
+        guard tool.hasPrefix("mcp__"), let range = tool.range(of: "__", options: .backwards)
+        else { return tool }
+        let name = tool[range.upperBound...]
+        return name.isEmpty ? tool : String(name)
     }
 }

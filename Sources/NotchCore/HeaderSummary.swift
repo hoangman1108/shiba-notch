@@ -4,9 +4,15 @@ import Foundation
 public enum HeaderSummary {
     public static let quiet = "All quiet"
 
-    /// `waitingCount` counts pending approvals and questions; a session with several counts
-    /// once, so it is the larger of that and the sessions in a waiting phase.
     public static func text(sessions: [AgentSession], waitingCount: Int) -> String {
+        let parts = parts(sessions: sessions, waitingCount: waitingCount)
+        return parts.isEmpty ? quiet : parts.joined(separator: " · ")
+    }
+
+    /// Most urgent first, so a narrow header can show only the first part. `waitingCount` is
+    /// pending approvals and questions; a waiting phase the broker no longer holds still counts,
+    /// so "needs you" is the larger of the two.
+    public static func parts(sessions: [AgentSession], waitingCount: Int) -> [String] {
         let waitingPhases = sessions.filter {
             $0.phase == .waitingForApproval || $0.phase == .needsInput
         }.count
@@ -15,6 +21,6 @@ public enum HeaderSummary {
         var parts: [String] = []
         if needsYou > 0 { parts.append("\(needsYou) needs you") }
         if working > 0 { parts.append("\(working) working") }
-        return parts.isEmpty ? quiet : parts.joined(separator: " · ")
+        return parts
     }
 }

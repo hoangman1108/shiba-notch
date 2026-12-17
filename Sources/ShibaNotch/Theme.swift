@@ -45,6 +45,9 @@ enum Theme {
     // #B42318: white label 6.57:1, for actions that delete without the Trash.
     static let actionDestructive = Color(red: 0xB4 / 255, green: 0x23 / 255, blue: 0x18 / 255)
     static let actionLabel = Color.white
+    // Black on system orange #FF9F0A reads 10.4:1; white would be 2.1:1.
+    static let badgeUrgent = Color(nsColor: .systemOrange)
+    static let badgeUrgentLabel = Color.black
 
     // Cleaner tiles, white text: safe #1B5E3D 7.73:1, review #7A4F10 7.11:1, has-work #8E2B2B
     // 8.30:1; tileTextSecondary composites to at least 5.23:1 on all three.

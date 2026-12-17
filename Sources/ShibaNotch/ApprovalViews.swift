@@ -1,42 +1,6 @@
 import NotchCore
 import SwiftUI
 
-struct ApprovalsSection: View {
-    let approvals: [PendingApproval]
-    let decide: (UUID, ApprovalDecision) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let rowTransition = AnyTransition.asymmetric(
-        insertion: .opacity
-            .combined(with: .offset(y: -8))
-            .combined(with: .scale(scale: 0.96, anchor: .top)),
-        removal: .opacity.combined(with: .offset(y: -4))
-    )
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Needs you", count: approvals.count)
-            ForEach(approvals) { approval in
-                Group {
-                    if let question = approval.question {
-                        QuestionRow(approval: approval, question: question, decide: decide)
-                    } else {
-                        let isFirst = approval.id == firstPermissionID
-                        ApprovalRow(approval: approval, isFirst: isFirst, decide: decide)
-                    }
-                }
-                .transition(reduceMotion ? .opacity : Self.rowTransition)
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: approvals.map(\.id))
-    }
-
-    /// Command-Return and Command-Delete go to the first permission card; questions take none.
-    private var firstPermissionID: UUID? {
-        approvals.first { $0.question == nil }?.id
-    }
-}
-
 struct ApprovalRow: View {
     let approval: PendingApproval
     let isFirst: Bool

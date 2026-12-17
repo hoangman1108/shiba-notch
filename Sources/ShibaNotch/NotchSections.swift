@@ -2,121 +2,145 @@ import AppKit
 import NotchCore
 import SwiftUI
 
-/// Approvals are pinned above the scrolling details so a time-limited Allow/Deny is never
-/// scrolled out of view. The panel reports its content height so the shape can hug it.
+/// The header, then one scrolling page: a tab, or the agent detail pushed over the Agents tab.
+/// The panel reports its content height so the shape can hug it; a detail view may grow past
+/// the tab height up to `detailMaxHeight`.
 struct ExpandedNotchView: View {
     let model: AppModel
     let notchHeight: CGFloat
     let notchWidth: CGFloat
-    let maxHeight: CGFloat
+    let tabMaxHeight: CGFloat
+    let detailMaxHeight: CGFloat
     let onHeightChange: (CGFloat) -> Void
+    let onCollapse: () -> Void
 
-    @State private var approvalsHeight: CGFloat = 0
-    @State private var detailsHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let maxApprovalsHeight: CGFloat = 240
-    private static let separatorHeight: CGFloat = 1
     private static let fadeHeight: CGFloat = 24
     private static let horizontalInset: CGFloat = 12
 
-    private var hasApprovals: Bool { !model.approvals.isEmpty }
-
-    private var tabSelection: Binding<PanelTab> {
-        Binding(get: { model.cleaner.tab }, set: { model.cleaner.tab = $0 })
+    private var detail: AgentSession? {
+        model.panelTab == .agents ? model.selectedSession : nil
     }
 
-    private var approvalsVisibleHeight: CGFloat {
-        hasApprovals ? min(approvalsHeight, Self.maxApprovalsHeight) + Self.separatorHeight : 0
+    private var pageKey: String { detail.map { "agent-\($0.id)" } ?? "tabs" }
+
+    private var visibleHeight: CGFloat {
+        let cap = detail == nil ? tabMaxHeight : detailMaxHeight
+        return max(0, min(contentHeight, cap - notchHeight))
     }
 
-    private var detailsVisibleHeight: CGFloat {
-        let room = maxHeight - notchHeight - approvalsVisibleHeight
-        return max(0, min(detailsHeight, room))
-    }
+    private var overflows: Bool { contentHeight > visibleHeight + 0.5 }
 
-    private var detailsOverflow: Bool { detailsHeight > detailsVisibleHeight + 0.5 }
-
-    private var isMeasured: Bool { detailsHeight > 0 && (!hasApprovals || approvalsHeight > 0) }
-
-    private var panelHeight: CGFloat {
-        notchHeight + approvalsVisibleHeight + detailsVisibleHeight
-    }
+    private var panelHeight: CGFloat { notchHeight + visibleHeight }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HeaderBand(model: model, notchWidth: notchWidth, height: notchHeight)
-            if hasApprovals {
-                approvals
-                Theme.separator
-                    .frame(height: Self.separatorHeight)
-                    .padding(.horizontal, Self.horizontalInset + 8)
+            ZStack(alignment: .top) {
+                page
+                    .id(pageKey)
+                    .transition(pageTransition)
             }
-            details
+            .animation(pageAnimation, value: pageKey)
         }
         .frame(height: panelHeight, alignment: .top)
         .onChange(of: panelHeight) { _, height in
             // State starts at 0 on every expand; reporting before measuring would aim the
             // shape at the bare notch height mid-expand.
-            if isMeasured { onHeightChange(height) }
+            if contentHeight > 0 { onHeightChange(height) }
+        }
+        .onExitCommand {
+            if detail != nil { model.selectedAgentID = nil } else { onCollapse() }
         }
     }
 
-    private var approvals: some View {
+    private var page: some View {
         ScrollView {
-            ApprovalsSection(approvals: model.approvals) { id, decision in
-                model.decide(id: id, decision: decision)
-            }
-            .padding(.horizontal, Self.horizontalInset)
-            .padding(.vertical, 12)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { approvalsHeight = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollIndicators(.never)
-        .frame(height: min(approvalsHeight, Self.maxApprovalsHeight))
-    }
-
-    private var details: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                PanelTabBar(selection: tabSelection, isLocked: hasApprovals)
-                    .padding(.bottom, -12)
-                if hasApprovals || model.cleaner.tab == .now {
-                    banners
-                    SessionsSection(sessions: model.sessions, links: model.sessionLinks) {
-                        model.focus(sessionID: $0)
-                    }
-                    PullRequestsSection(prs: model.prs)
+            Group {
+                if let detail {
+                    AgentDetailView(model: model, session: detail)
                 } else {
-                    CleanerSection(model: model.cleaner)
+                    VStack(alignment: .leading, spacing: 16) {
+                        PanelTabBar(
+                            selection: Binding(
+                                get: { model.panelTab }, set: { model.panelTab = $0 }),
+                            counts: model.tabCounts,
+                            showsHotKeyHint: model.showsHotKeyHint
+                        )
+                        PanelTabContent(model: model)
+                    }
                 }
             }
             .padding(.horizontal, Self.horizontalInset)
             .padding(.top, 12)
-            .padding(.bottom, detailsOverflow ? Self.fadeHeight : 16)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { detailsHeight = $0 }
+            .padding(.bottom, overflows ? Self.fadeHeight : 16)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
         // With a mouse attached macOS draws wide legacy scrollers; the bottom fade already
         // says more rows sit below, so the panel shows no scroller at all.
         .scrollIndicators(.never)
         .mask { fadeMask }
-        .frame(height: detailsVisibleHeight)
+        .frame(height: visibleHeight)
     }
 
     /// A bottom fade tells the user more rows sit below the edge.
     private var fadeMask: some View {
         VStack(spacing: 0) {
             Rectangle()
-            if detailsOverflow {
+            if overflows {
                 Rectangle().fill(Theme.fadeMask).frame(height: Self.fadeHeight)
             }
         }
     }
 
-    @ViewBuilder private var banners: some View {
-        if let error = model.configError { ErrorBanner(text: error) }
-        if let error = model.hotKeyError { ErrorBanner(text: error) }
-        if let error = model.prError { ErrorBanner(text: error) }
+    /// Push: 12pt from the trailing side and a fade, 200ms strong ease-out; back is 150ms.
+    private var pageAnimation: Animation {
+        let duration = detail == nil ? 0.15 : 0.2
+        if reduceMotion { return .easeOut(duration: duration) }
+        return .timingCurve(0.23, 1, 0.32, 1, duration: duration)
+    }
+
+    /// The leaving page only fades: SwiftUI keeps the transition it had when it was on screen,
+    /// so a direction-dependent removal would slide the wrong way.
+    private var pageTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        let offset: CGFloat = detail == nil ? -12 : 12
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: offset)),
+            removal: .opacity
+        )
+    }
+}
+
+/// One shipped tab's content. Errors that affect every tab sit on top of each.
+private struct PanelTabContent: View {
+    let model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let error = model.configError { ErrorBanner(text: error) }
+            if let error = model.hotKeyError { ErrorBanner(text: error) }
+            switch model.panelTab {
+            case .inbox:
+                InboxSection(model: model)
+            case .agents:
+                SessionsSection(
+                    sessions: model.sessions,
+                    links: model.sessionLinks,
+                    toolTags: model.toolTags
+                ) { model.selectedAgentID = $0 }
+            case .prs:
+                if let error = model.prError { ErrorBanner(text: error) }
+                PullRequestsSection(prs: model.prs)
+            case .cleaner:
+                CleanerSection(model: model.cleaner)
+            case .chat, .servers, .usage, .device:
+                EmptyView()
+            }
+        }
     }
 }
 

@@ -64,8 +64,11 @@ struct NotchGeometry: Equatable {
         isQuestion ? questionBannerContentHeight : bannerContentHeight
     }
     static let fallbackNotch = CGSize(width: 200, height: 32)
+    static let detailHeightCap: CGFloat = 640
+    static let detailScreenMargin: CGFloat = 80
 
     let screenTop: CGFloat
+    let screenHeight: CGFloat
     let notchCenterX: CGFloat
     let notchSize: CGSize
 
@@ -77,6 +80,7 @@ struct NotchGeometry: Equatable {
             let width = screen.frame.width - left.width - right.width
             return NotchGeometry(
                 screenTop: screen.frame.maxY,
+                screenHeight: screen.frame.height,
                 notchCenterX: screen.frame.minX + left.width + width / 2,
                 notchSize: CGSize(width: width, height: screen.safeAreaInsets.top)
             )
@@ -84,6 +88,7 @@ struct NotchGeometry: Equatable {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return nil }
         return NotchGeometry(
             screenTop: screen.frame.maxY,
+            screenHeight: screen.frame.height,
             notchCenterX: screen.frame.midX,
             notchSize: fallbackNotch
         )
@@ -102,6 +107,11 @@ struct NotchGeometry: Equatable {
         max(Self.expandedSize.height, notchSize.height)
     }
 
+    /// A pushed detail view may grow past the tab height, never closer than 80pt to the bottom.
+    var detailMaxHeight: CGFloat {
+        max(maxExpandedHeight, min(Self.detailHeightCap, screenHeight - Self.detailScreenMargin))
+    }
+
     var bannerWidth: CGFloat {
         min(expandedWidth, max(Self.bannerMinWidth, collapsedWidth(showWings: true)))
     }
@@ -117,7 +127,7 @@ struct NotchGeometry: Equatable {
 
     /// The panel's one fixed frame; expand and collapse happen inside it in SwiftUI.
     func panelFrame() -> NSRect {
-        visibleRect(width: expandedWidth, height: maxExpandedHeight)
+        visibleRect(width: expandedWidth, height: detailMaxHeight)
     }
 
     func visibleRect(width: CGFloat, height: CGFloat) -> NSRect {
@@ -149,6 +159,8 @@ final class NotchLayout {
     var questionBannerHeight =
         NotchGeometry.fallbackNotch.height + NotchGeometry.questionBannerContentHeight
     var maxExpandedHeight = NotchGeometry.expandedSize.height
+    /// Also the window height, so a detail view never draws past the panel's fixed frame.
+    var detailMaxHeight = NotchGeometry.expandedSize.height
     /// Measured by the expanded content so the shape hugs it; the hit rect reads the same value.
     var expandedHeight = NotchGeometry.expandedSize.height
 
@@ -241,6 +253,7 @@ final class NotchPanelController {
             collapse()
         } else {
             if !panel.isVisible { panel.orderFrontRegardless() }
+            model.hotKeyUses += 1
             expand(.hotKey)
         }
     }
@@ -378,6 +391,7 @@ final class NotchPanelController {
 
     private func expand(_ reason: Expansion) {
         cancelHover()
+        if !layout.isExpanded { model.panelWillExpand() }
         expansion = reason
         panel.allowsKey = reason == .hotKey
         layout.mode = .expanded
@@ -412,6 +426,7 @@ final class NotchPanelController {
         layout.notchSize = geometry.notchSize
         layout.expandedWidth = geometry.expandedWidth
         layout.maxExpandedHeight = geometry.maxExpandedHeight
+        layout.detailMaxHeight = geometry.detailMaxHeight
         layout.bannerWidth = geometry.bannerWidth
         layout.bannerHeight = geometry.bannerHeight(isQuestion: false)
         layout.questionBannerHeight = geometry.bannerHeight(isQuestion: true)

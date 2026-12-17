@@ -14,6 +14,14 @@ final class AppModel {
     private(set) var config: NotchConfig = .default
     private var sessionsByID: [String: AgentSession] = [:]
     var completions = CompletionQueue()
+    var inboxCompletions = InboxCompletions()
+    private(set) var activityLog = ToolActivityLog()
+    var panelTab: PanelTab = .agents
+    /// The agent whose detail view is pushed inside the Agents tab.
+    var selectedAgentID: String?
+    var hotKeyUses = UserDefaults.standard.integer(forKey: AppModel.hotKeyUsesKey) {
+        didSet { UserDefaults.standard.set(hotKeyUses, forKey: Self.hotKeyUsesKey) }
+    }
     var alertsEnabled = !UserDefaults.standard.bool(forKey: AppModel.alertsDisabledKey) {
         didSet { UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsDisabledKey) }
     }
@@ -41,6 +49,7 @@ final class AppModel {
     private static let maxIdle: TimeInterval = 30 * 60
     private static let minimumPRRefreshSeconds = 30
     static let alertsDisabledKey = "completionAlertsDisabled"
+    static let hotKeyUsesKey = "hotKeyUses"
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
@@ -131,6 +140,11 @@ final class AppModel {
         focus(target: session.focus)
     }
 
+    /// "Ghostty" for "Open in Ghostty"; nil once the session is gone.
+    func focusAppName(sessionID: String) -> String? {
+        sessionsByID[sessionID].map { SessionFocuser.appName(for: $0.focus) }
+    }
+
     func focus(target: FocusTarget) {
         switch SessionFocuser.action(for: target) {
         case let .openURL(url):
@@ -205,7 +219,7 @@ final class AppModel {
     }
 
     func reportHotKeyFailure(_ error: any Error) {
-        hotKeyError = "Ctrl+Option+Space is unavailable (\(error)). Hover the notch instead."
+        hotKeyError = "\(HotKey.spokenName) is unavailable (\(error)). Hover the notch instead."
     }
 
     func snapshot() -> Data {
@@ -223,6 +237,10 @@ final class AppModel {
         let now = Date()
         let before = sessionsByID[event.sessionId]
         SessionReducer.apply(event, to: &sessionsByID, now: now)
+        activityLog.apply(event, now: now)
+        if event.hookEventName == "SessionEnd", selectedAgentID == event.sessionId {
+            selectedAgentID = nil
+        }
         noteCompletion(for: event, before: before, now: now)
         Task { await refreshGitContext(for: event) }
     }
@@ -344,6 +362,7 @@ final class AppModel {
 
     private func prune() {
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
+        activityLog.retain(sessionIDs: Set(sessionsByID.keys))
         pruneGitContexts()
     }
 }
