@@ -460,6 +460,7 @@ final class NotchPanelController {
     private func bannerArrived() {
         guard expansion == .collapsed else { return }
         expansion = .banner
+        layout.isKeyboardDriven = false
         layout.mode = .banner
         updateMouseCapture()
     }
