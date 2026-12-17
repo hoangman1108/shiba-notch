@@ -20,6 +20,7 @@ final class AppModel {
     var gitContexts: [String: GitContext] = [:]
     var prLookups: [String: PRLinkState] = [:]
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
+    @ObservationIgnored let turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?
     let cleaner = CleanerModel()
 
@@ -219,12 +220,13 @@ final class AppModel {
         }
     }
 
-    private func handle(_ event: HookEvent) {
+    private func handle(_ event: HookEvent) async {
         let now = Date()
         let before = sessionsByID[event.sessionId]
         SessionReducer.apply(event, to: &sessionsByID, now: now)
         noteCompletion(for: event, before: before, now: now)
         Task { await refreshGitContext(for: event) }
+        await trackTurnDiff(for: event)
     }
 
     private func loadConfig() {
@@ -343,7 +345,9 @@ final class AppModel {
     }
 
     private func prune() {
+        let before = Set(sessionsByID.keys)
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
+        forgetTurnDiffs(sessionIds: before.subtracting(sessionsByID.keys))
         pruneGitContexts()
     }
 }
