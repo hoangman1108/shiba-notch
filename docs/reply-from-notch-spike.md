@@ -22,7 +22,7 @@ button purple"? No app code was written; this note records what was tried and wh
 | Route | (a) answer a question | (b) send a follow-up | Desktop | Terminal | Proof |
 | --- | --- | --- | --- | --- | --- |
 | 1. Session inbox socket | no (queued until the question resolves) | **yes** | **yes** | **yes** | 4 |
-| 2. `PreToolUse` hook on AskUserQuestion | **yes** | no | docs say yes, card not seen | **yes** | 4 terminal, 2 desktop |
+| 2. `PreToolUse` hook on AskUserQuestion | **yes** | no | **yes** | **yes** | 4 |
 | 3. `Stop` hook (`block` / `additionalContext`) | no | only at turn end, hook must block | yes (hooks run there) | **yes** | 4 terminal |
 | 4. `UserPromptSubmit` hook | no | no (needs a prompt to exist) | n/a | n/a | 2 |
 | 5. `claude://` deep links | no | no (only `/new?q=` drafts a *new* session) | n/a | n/a | 2 |
@@ -105,14 +105,19 @@ for a file standing in for the notch click, and returned:
 The transcript showed "Answered Claude's questions: · Which color? → Blue" **0.56 s** after the
 click, and Claude replied `COLOR=Blue`.
 
+**Works: yes on desktop (level 4).** A throwaway desktop Code-tab session (2.1.345, auto mode,
+folder `$TMPDIR/spike/proj-desk` with only this hook in `.claude/settings.local.json`) asked the
+same question. While the hook waited, the session's sidebar state was `working`, not
+`needs_input`, and no question card was up. The hook returned 0.56 s after the answer file was
+written. The transcript's tool result reads `Your questions have been answered: "Which
+color?"="Blue"` with no error flag, and Claude replied `COLOR=Blue`. The desktop UI was not
+watched on screen, so whether a card flashes for a frame after the answer is not known.
+
 Failure modes:
 - **The question is invisible while the hook waits.** The hook runs before the prompt UI, so
   the terminal or desktop card shows nothing until the hook returns. The hook must give up fast
   (print nothing, exit 0) so shiba can still answer in the app. The ShibaNotch approval flow
   already has this shape (`approvalWindowSeconds`, `{}` on timeout).
-- **Desktop not seen.** Desktop sessions run with `--permission-prompt-tool=stdio`; the docs
-  say a hook answer satisfies the interaction requirement, but nobody watched a desktop
-  question card get answered. Unproven there.
 - Multi-select answers join labels with commas. "Other" free text is any string.
 - In Cowork cloud sessions `updatedToolOutput` is ignored for this tool (not our case).
 
@@ -194,7 +199,7 @@ Build two features, both behind the existing hook script:
 2. **AskUserQuestion chips through `PreToolUse` (route 2).** A new `notch-hook.sh question`
    mode on a `PreToolUse` matcher `AskUserQuestion`. It posts the questions and waits like the
    approval flow, then prints `allow` + `updatedInput` with `answers`, or `{}` on timeout so
-   the app's own card appears. Verify on a desktop session first; that is the one open risk.
+   the app's own card appears. Proven on desktop and terminal.
 
 Rough estimate: route 1 ~1 day (hook field, socket client, reply field, tests for path
 validation); route 2 ~1–1.5 days (hook mode, chip UI reusing the approval banner, timeout,
