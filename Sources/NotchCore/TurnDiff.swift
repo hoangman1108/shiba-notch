@@ -44,6 +44,9 @@ public struct TurnDiffSummary: Codable, Sendable, Equatable {
 
     public var isEmpty: Bool { filesChanged == 0 }
 
+    /// Something to show: listed files or skipped large ones.
+    public var hasChanges: Bool { filesChanged > 0 || largeFilesSkipped > 0 }
+
     public var label: String {
         let files = filesChanged == 1 ? "1 file" : "\(filesChanged) files"
         return "\(files) +\(insertions) \u{2212}\(deletions)"

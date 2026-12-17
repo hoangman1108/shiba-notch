@@ -104,11 +104,15 @@ public struct CompletionQueue: Equatable, Sendable {
     /// An empty diff is kept too, so the banner can tell "no changes" from "not known yet".
     /// A slow diff of an earlier turn finds no match once the next turn's completion replaced
     /// it; a later Stop of the same turn replaces the diff with the fuller one.
+    /// With `replacing` false an existing diff is kept: an overtaken Stop of the same turn
+    /// fills the banner only while the later one has not.
     @discardableResult
-    public mutating func attach(_ diff: TurnDiffSummary, sessionId: String, turn: Int) -> Bool {
+    public mutating func attach(
+        _ diff: TurnDiffSummary, sessionId: String, turn: Int, replacing: Bool = true
+    ) -> Bool {
         guard let index = entries.lastIndex(where: {
             $0.sessionId == sessionId && $0.turn == turn
-        }) else {
+        }), replacing || entries[index].turnDiff == nil else {
             return false
         }
         entries[index].turnDiff = diff

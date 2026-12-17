@@ -280,23 +280,30 @@ public actor TurnDiffTracker {
         discardLatest(sessionId)
         let token = UUID()
         stopping[sessionId] = Stopping(token: token, objectDirectory: turn.objectDirectory)
-        defer { if stopping[sessionId]?.token == token { stopping[sessionId] = nil } }
         let diff: TurnDiff?
         do {
             diff = try await diffSinceSnapshot(turn)
         } catch {
-            if stopping[sessionId]?.token != token { release(turn.objectDirectory, of: sessionId) }
+            finishStop(sessionId, token: token, directory: turn.objectDirectory)
             throw error
         }
         // SessionEnd often lands while git runs, and a later Stop can overtake this one;
         // storing then would outlive the session or replace the newer diff. The diff is still
         // returned for the banner, but its patches go once nothing else holds its objects.
-        guard stopping[sessionId]?.token == token else {
-            release(turn.objectDirectory, of: sessionId)
+        guard let diff, stopping[sessionId]?.token == token else {
+            finishStop(sessionId, token: token, directory: turn.objectDirectory)
             return diff
         }
+        stopping[sessionId] = nil
         latest[sessionId] = diff
         return diff
+    }
+
+    /// A Stop that stores nothing lets go of its objects: the next prompt may already have
+    /// dropped the turn while git ran, and then only this Stop still held them.
+    private func finishStop(_ sessionId: String, token: UUID, directory: URL) {
+        if stopping[sessionId]?.token == token { stopping[sessionId] = nil }
+        release(directory, of: sessionId)
     }
 
     private func diffSinceSnapshot(_ turn: PendingTurn) async throws -> TurnDiff? {

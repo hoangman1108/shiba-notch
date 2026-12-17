@@ -285,6 +285,26 @@ import Testing
         #expect(diff.files.map(\.path) == ["a.txt"])
     }
 
+    /// The next prompt drops the stopped turn while its Stop still runs; when that Stop then
+    /// yields nothing, it must delete the objects itself, since nothing else holds them.
+    @Test func failedStopOvertakenByThePromptLeavesNoObjects() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let gate = Gate()
+        let gated = TurnDiffTracker(
+            runner: GatedRunner(inner: runner, gate: gate), temporaryDirectory: root)
+        await gated.promptSubmitted(sessionId: "s", cwd: repo)
+        await gate.arm()
+        let stop = Task { try await gated.stopped(sessionId: "s") }
+        await gate.waitUntilBlocked()
+        try FileManager.default.moveItem(atPath: repo, toPath: repo + "-moved")
+        await gated.promptSubmitted(sessionId: "s", cwd: repo)
+        await gate.release()
+        _ = try? await stop.value
+        let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
+        #expect(try FileManager.default.contentsOfDirectory(atPath: objects).isEmpty)
+    }
+
     @Test func sessionEndDuringStopDropsTheDiff() async throws {
         defer { cleanUp() }
         try await initRepo()
@@ -399,6 +419,10 @@ import Testing
             filesChanged: 1, insertions: 0, deletions: 2, largeFilesSkipped: 3)
         #expect(skipped.label == "1 file +0 \u{2212}2")
         #expect(skipped.skippedLabel == "3 large files skipped")
+        #expect(skipped.hasChanges)
+        #expect(TurnDiffSummary(filesChanged: 0, insertions: 0, deletions: 0, largeFilesSkipped: 1)
+            .hasChanges)
+        #expect(!TurnDiffSummary(filesChanged: 0, insertions: 0, deletions: 0).hasChanges)
     }
 }
 
@@ -454,6 +478,17 @@ import Testing
         let replaced = queue.attach(fuller, sessionId: "a", turn: 3)
         #expect(replaced)
         #expect(queue.latest?.turnDiff == fuller)
+    }
+
+    @Test func overtakenStopOnlyFillsAnEmptyBanner() {
+        var queue = CompletionQueue()
+        add(completion("a", turn: 3), to: &queue)
+        let filled = queue.attach(summary, sessionId: "a", turn: 3, replacing: false)
+        #expect(filled)
+        let stale = TurnDiffSummary(filesChanged: 1, insertions: 1, deletions: 0)
+        let replaced = queue.attach(stale, sessionId: "a", turn: 3, replacing: false)
+        #expect(!replaced)
+        #expect(queue.latest?.turnDiff == summary)
     }
 }
 

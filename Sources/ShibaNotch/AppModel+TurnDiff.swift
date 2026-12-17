@@ -105,9 +105,11 @@ extension AppModel {
             // The tracker drops the previous diff on Stop and keeps none after a SessionEnd
             // mid-diff, so the view mirrors what it stored: a stored diff can show patches.
             let stored = await turnDiffs.latestDiff(for: sessionId)
-            // An overtaken Stop of the same turn holds fewer edits than the one that ran after.
-            if let diff, isLatest {
-                completions.attach(diff.summary, sessionId: sessionId, turn: turn.turn)
+            // An overtaken Stop of the same turn holds fewer edits than the one that ran after,
+            // so it only fills a banner the later Stop has not (it may still fail).
+            if let diff {
+                completions.attach(
+                    diff.summary, sessionId: sessionId, turn: turn.turn, replacing: isLatest)
             }
             guard isLatest, isLive(sessionId) else { return }
             turnDiffErrors[sessionId] = nil
