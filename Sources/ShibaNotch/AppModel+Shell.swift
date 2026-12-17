@@ -29,7 +29,7 @@ extension AppModel {
         return [
             .inbox: TabCount(value: blocking > 0 ? blocking : items.count, isUrgent: blocking > 0),
             .sessions: TabCount(value: sessions.count),
-            .prs: TabCount(value: prs.count),
+            .prs: TabCount(value: prs.filter(\.needsMyAction).count),
         ]
     }
 
