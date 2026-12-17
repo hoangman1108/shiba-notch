@@ -148,8 +148,8 @@ private struct ChatEmptyState: View {
                 .font(.system(size: 13, weight: .semibold))
             Text(
                 "The reply comes from the Claude or Codex command line tool already installed "
-                    + "on this Mac, with its tools switched off, so it can't change files or run "
-                    + "commands. Chats are kept in a folder on this Mac."
+                    + "on this Mac, started in an empty folder. Claude runs with no tools; Codex "
+                    + "runs read-only with its shell off. Chats are kept in a folder on this Mac."
             )
             .font(.system(size: 11))
             .foregroundStyle(Theme.textSecondary)

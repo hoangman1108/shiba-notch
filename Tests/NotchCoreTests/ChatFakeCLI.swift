@@ -10,6 +10,9 @@ struct ChatFakeCLI {
 
     var argumentLog: [String] { lines(of: "arguments") }
     var promptLog: [String] { lines(of: "prompts") }
+    var stubbornPID: pid_t? {
+        lines(of: "stubborn").first.flatMap { pid_t($0) }
+    }
     var grandchildPID: pid_t? {
         lines(of: "grandchild").first.flatMap { pid_t($0) }
     }
@@ -70,8 +73,22 @@ struct ChatFakeCLI {
         init; block
         for word in one two three; do delta "$word "; sleep 0.2; done
         result ;;
+      flood*)
+        init; block
+        for ((i = 0; i < 5000; i++)); do delta "0123456789"; done
+        result ;;
       twoblocks*)
         init; block; delta "first"; block; delta "second"; result ;;
+      stubborn*)
+        trap '' TERM
+        echo $$ > "$FAKE_DIR/stubborn"
+        init; block; delta "partial"
+        sleep 30 ;;
+      codexwarn*)
+        printf '{"type":"thread.started","thread_id":"thread-1"}\n'
+        printf '{"type":"error","message":"Reconnecting... 1/5"}\n'
+        printf '{"type":"item.completed","item":{"id":"i0","type":"agent_message","text":"done"}}\n'
+        printf '{"type":"turn.completed","usage":{"input_tokens":1}}\n' ;;
       hang*)
         sleep 30 &
         echo $! > "$FAKE_DIR/grandchild"

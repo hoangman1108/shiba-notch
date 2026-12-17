@@ -8,11 +8,27 @@ public struct ChatActivity: Equatable, Sendable {
     public var queued: String?
     fileprivate var needsBreak = false
     fileprivate var failure: ChatFailure?
+    /// An error line that may be followed by a finished turn; it counts only on a failed exit.
+    fileprivate var warning: ChatFailure?
     fileprivate var stopRequested = false
 
     public init(text: String = "", queued: String? = nil) {
         self.text = text
         self.queued = queued
+    }
+
+    fileprivate mutating func startBlock() {
+        needsBreak = !text.isEmpty
+    }
+
+    fileprivate mutating func appendDelta(_ delta: String) {
+        if needsBreak { text += "\n\n" }
+        needsBreak = false
+        text += delta
+    }
+
+    fileprivate mutating func appendMessage(_ message: String) {
+        text += text.isEmpty ? message : "\n\n" + message
     }
 }
 
@@ -51,6 +67,8 @@ public final class ChatRunner {
 
     @ObservationIgnored private let configuration: Configuration
     @ObservationIgnored private var processes: [UUID: ChatProcess] = [:]
+    /// Found once per agent; a login-shell lookup costs a shell start.
+    @ObservationIgnored private var executables: [ChatAgent: String] = [:]
 
     public init(configuration: Configuration) {
         self.configuration = configuration
@@ -96,12 +114,16 @@ public final class ChatRunner {
         processes[id]?.terminate()
     }
 
-    /// Stops every run and saves partial answers; for app quit, where nothing waits for exits.
-    public func stopAll() {
+    /// Stops every run and saves partial answers, then waits for the processes to go, so a
+    /// CLI that ignores SIGTERM is killed before the app quits rather than orphaned.
+    public func stopAll() async {
+        let running = Array(processes.values)
         for id in Array(activities.keys) {
             activities[id]?.stopRequested = true
-            processes[id]?.terminate()
             finish(id, now: .now)
+        }
+        for process in running {
+            await process.terminateAndWait()
         }
     }
 
@@ -125,7 +147,7 @@ public final class ChatRunner {
 
     private func run(_ id: UUID, prompt: String, allowRestart: Bool) async {
         guard let chat = chat(id) else { return }
-        guard let executable = await configuration.resolveExecutable(chat.agent) else {
+        guard let executable = await executable(for: chat.agent) else {
             fail(id, .binaryMissing(chat.agent))
             return
         }
@@ -139,12 +161,16 @@ public final class ChatRunner {
                 executable: executable, arguments: arguments(for: chat),
                 directory: try workspace(), environment: environment(executable: executable),
                 input: Data(prompt.utf8))
+        } catch ChatProcessError.spawnFailed(_, let code) where code == ENOENT {
+            executables[chat.agent] = nil
+            fail(id, .binaryMissing(chat.agent))
+            return
         } catch {
             fail(id, .other(error.localizedDescription))
             return
         }
         processes[id] = process
-        if chat.agent == .claude { update(id) { $0.sessionStarted = true } }
+        if chat.agent == .claude, !chat.sessionStarted { update(id) { $0.sessionStarted = true } }
         for await line in process.lines {
             for event in ChatStreamParser.parse(line, agent: chat.agent, model: chat.model) {
                 apply(event, to: id)
@@ -163,10 +189,19 @@ public final class ChatRunner {
         }
         if activities[id]?.failure == nil, activities[id]?.stopRequested == false, exit.status != 0
         {
-            activities[id]?.failure = .other(
-                "\(chat.agent.displayName) stopped with exit code \(exit.status).")
+            let failure =
+                activities[id]?.warning
+                ?? .other("\(chat.agent.displayName) stopped with exit code \(exit.status).")
+            activities[id]?.failure = failure
         }
         finish(id, now: .now)
+    }
+
+    private func executable(for agent: ChatAgent) async -> String? {
+        if let known = executables[agent] { return known }
+        let found = await configuration.resolveExecutable(agent)
+        executables[agent] = found
+        return found
     }
 
     private func arguments(for chat: Chat) -> [String] {
@@ -198,8 +233,10 @@ public final class ChatRunner {
         return environment
     }
 
+    // Mutates through the dictionary in place: copying the activity out and back would copy
+    // the whole answer on every token.
     private func apply(_ event: ChatStreamEvent, to id: UUID) {
-        guard var activity = activities[id] else { return }
+        guard activities[id] != nil else { return }
         switch event {
         case .session(let sessionID):
             if chat(id)?.agent == .codex {
@@ -209,17 +246,16 @@ public final class ChatRunner {
                 }
             }
         case .blockStart:
-            activity.needsBreak = !activity.text.isEmpty
+            activities[id]?.startBlock()
         case .textDelta(let text):
-            if activity.needsBreak { activity.text += "\n\n" }
-            activity.needsBreak = false
-            activity.text += text
+            activities[id]?.appendDelta(text)
         case .message(let text):
-            activity.text += activity.text.isEmpty ? text : "\n\n" + text
+            activities[id]?.appendMessage(text)
         case .failure(let failure):
-            if activity.failure == nil { activity.failure = failure }
+            if activities[id]?.failure == nil { activities[id]?.failure = failure }
+        case .warning(let failure):
+            if activities[id]?.warning == nil { activities[id]?.warning = failure }
         }
-        activities[id] = activity
     }
 
     private func fail(_ id: UUID, _ failure: ChatFailure) {

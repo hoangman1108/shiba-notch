@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import NotchCore
@@ -21,6 +22,15 @@ import Testing
         #expect(chat.messages.last?.status == .done)
         #expect(fake.promptLog == ["slow please"])
         #expect(store.loadAll().chats.first?.messages.count == 2)
+    }
+
+    @Test func longStreamedAnswerStaysLinear() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let (runner, _) = fake.runner()
+        let id = try #require(runner.startChat(agent: .claude, model: nil, text: "flood"))
+        try await waitUntilIdle(runner, id, seconds: 30)
+        #expect(runner.chat(id)?.messages.last?.text.count == 50_000)
     }
 
     @Test func separatesTextBlocksOfOneTurn() async throws {
@@ -172,6 +182,57 @@ import Testing
         #expect(!launches[0].contains("resume"))
         #expect(launches[1].contains("-m gpt-test resume thread-1 -"))
         #expect(store.loadAll().chats.first?.sessionID == "thread-1")
+    }
+
+    @Test func codexErrorLineThenFinishedTurnIsAnAnswer() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let (runner, _) = fake.runner()
+        let id = try #require(runner.startChat(agent: .codex, model: nil, text: "codexwarn"))
+        runner.send("queued", to: id)
+        try await waitUntilIdle(runner, id)
+        try await waitUntilIdle(runner, id)
+        let messages = try #require(runner.chat(id)?.messages)
+        #expect(messages[1].status == .done)
+        #expect(messages[1].text == "done")
+        #expect(messages.count == 4)
+    }
+
+    @Test func stopAllKillsACLIThatIgnoresSIGTERM() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let (runner, _) = fake.runner()
+        let id = try #require(runner.startChat(agent: .claude, model: nil, text: "stubborn"))
+        try await waitFor { runner.activities[id]?.text == "partial" }
+        let pid = try #require(fake.stubbornPID)
+
+        await runner.stopAll()
+
+        #expect(kill(pid, 0) == -1 && errno == ESRCH)
+        #expect(runner.chat(id)?.messages.last?.status == .stopped)
+        #expect(runner.chat(id)?.messages.last?.text == "partial")
+    }
+
+    @Test func executableIsLookedUpOncePerAgent() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let lookups = Mutex(0)
+        let path = fake.executable.path
+        var environment = ProcessInfo.processInfo.environment
+        environment["FAKE_DIR"] = fake.folder.path
+        let runner = ChatRunner(configuration: ChatRunner.Configuration(
+            store: ChatStore(directory: fake.folder.appendingPathComponent("chats")),
+            workspace: fake.folder.appendingPathComponent("workspace"),
+            environment: environment,
+            resolveExecutable: { _ in
+                lookups.withLock { $0 += 1 }
+                return path
+            }))
+        let id = try #require(runner.startChat(agent: .claude, model: nil, text: "one"))
+        try await waitUntilIdle(runner, id)
+        runner.send("two", to: id)
+        try await waitUntilIdle(runner, id)
+        #expect(lookups.withLock { $0 } == 1)
     }
 
     @Test func codexSignedOutMapsToSignIn() async throws {

@@ -94,7 +94,8 @@ private struct ChatThreadHeader: View {
             IconButton(symbol: "apple.terminal", help: "Continue in Terminal") {
                 model.continueChatInTerminal(chat.id)
             }
-            .disabled(!chat.sessionStarted)
+            // While an answer streams the CLI is writing the session; two writers would clash.
+            .disabled(!chat.sessionStarted || isAnswering)
             IconButton(symbol: "square.and.pencil", help: "New chat") { model.selectedChatID = nil }
             IconButton(symbol: "trash", help: "Delete chat") { confirmingDelete = true }
         }
@@ -192,6 +193,11 @@ private struct AnswerText: View {
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
+            // Model output can hold links with any scheme; only web links open.
+            .environment(\.openURL, OpenURLAction { url in
+                ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+                    ? .systemAction : .discarded
+            })
     }
 
     /// Inline Markdown (bold, code, links) with the line breaks kept; plain text if it fails.
@@ -208,7 +214,16 @@ private struct StreamingAnswer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !text.isEmpty { AnswerText(text: text) }
+            // Plain text while it streams: Markdown is parsed once, when the answer finishes,
+            // not again for every token.
+            if !text.isEmpty {
+                Text(verbatim: text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textCode)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+            }
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
                 Text("Answering")

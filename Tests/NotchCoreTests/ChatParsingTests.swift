@@ -99,6 +99,23 @@ import Testing
         #expect(codex(line) == [.failure(.notLoggedIn(.codex))])
     }
 
+    @Test func codexErrorLineIsOnlyAWarning() {
+        let line = #"{"type":"error","message":"Reconnecting... 1/5"}"#
+        #expect(codex(line) == [.warning(.other("Reconnecting... 1/5"))])
+    }
+
+    @Test func statusCodesMatchOnlyAsWholeNumbers() {
+        #expect(
+            ChatStreamParser.codexFailure(text: "500 internal error req_4013ab", model: nil)
+                == .other("500 internal error req_4013ab"))
+        #expect(
+            ChatStreamParser.codexFailure(text: "unexpected status 401", model: nil)
+                == .notLoggedIn(.codex))
+        #expect(
+            ChatStreamParser.codexFailure(text: "status 429 Too Many Requests", model: nil)
+                == .rateLimited(.codex))
+    }
+
     @Test func codexRateLimitModelAndOther() {
         #expect(
             ChatStreamParser.codexFailure(text: "You've hit your usage limit.", model: nil)
@@ -185,6 +202,11 @@ import Testing
     @Test func codexDefaultReadsOnlyTheTopLevelModel() throws {
         let top = try write("model = \"gpt-5.5\"\nmodel_reasoning_effort = \"medium\"\n")
         let nested = try write("[profiles.fast]\nmodel = \"gpt-mini\"\n")
+        let commented = try write("model = \"gpt-5.5\"  # my default\n")
+        let single = try write("model = 'gpt-mini'\n")
+        defer { [commented, single].forEach { try? FileManager.default.removeItem(at: $0) } }
+        #expect(ChatModelCatalog.codexDefaultModel(configFile: commented) == "gpt-5.5")
+        #expect(ChatModelCatalog.codexDefaultModel(configFile: single) == "gpt-mini")
         let missing = URL(fileURLWithPath: "/nonexistent/config.toml")
         defer { [top, nested].forEach { try? FileManager.default.removeItem(at: $0) } }
         #expect(ChatModelCatalog.codexDefaultModel(configFile: top) == "gpt-5.5")

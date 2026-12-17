@@ -32,6 +32,7 @@ public final class ChatProcess: Sendable {
 
     static let stderrLimit = 16 * 1024
     static let killGrace: DispatchTimeInterval = .seconds(2)
+    static let killGraceDuration: Duration = .seconds(2)
 
     public static func launch(
         executable: String, arguments: [String], directory: URL,
@@ -88,6 +89,23 @@ public final class ChatProcess: Sendable {
 
     public func exit() async -> ChatProcessExit {
         await exitTask.value
+    }
+
+    /// Like `terminate`, but returns once the CLI has exited, sending SIGKILL itself at the end
+    /// of the grace period: a timer would not outlive a quitting app.
+    public func terminateAndWait() async {
+        kill(-pid, SIGTERM)
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                _ = await self.exit()
+                return true
+            }
+            group.addTask {
+                try? await Task.sleep(for: Self.killGraceDuration)
+                return false
+            }
+            if await group.next() == false { kill(-self.pid, SIGKILL) }
+        }
     }
 
     /// SIGTERM to the whole group, then SIGKILL to whatever is left after the grace period.

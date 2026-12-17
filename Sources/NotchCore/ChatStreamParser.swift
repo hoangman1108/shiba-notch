@@ -9,6 +9,8 @@ public enum ChatStreamEvent: Equatable, Sendable {
     /// A whole message (Codex sends no token deltas).
     case message(String)
     case failure(ChatFailure)
+    /// An error line that is fatal only if the run then fails (Codex can retry and finish).
+    case warning(ChatFailure)
 }
 
 /// Turns one stdout line into events. Lines that do not parse, and event types the tab does
@@ -97,7 +99,7 @@ public enum ChatStreamParser {
             return [.failure(codexFailure(text: text, model: model))]
         case "error":
             let text = (object["message"] as? String) ?? "Codex stopped with an error."
-            return [.failure(codexFailure(text: text, model: model))]
+            return [.warning(codexFailure(text: text, model: model))]
         default:
             return []
         }
@@ -108,11 +110,13 @@ public enum ChatStreamParser {
     static func codexFailure(text: String, model: String?) -> ChatFailure {
         let lower = text.lowercased()
         if lower.contains("sign in") || lower.contains("log in") || lower.contains("logged in")
-            || lower.contains("401") || lower.contains("unauthorized")
+            || Self.hasCode(401, in: lower) || lower.contains("unauthorized")
         {
             return .notLoggedIn(.codex)
         }
-        if lower.contains("rate limit") || lower.contains("usage limit") || lower.contains("429") {
+        if lower.contains("rate limit") || lower.contains("usage limit")
+            || Self.hasCode(429, in: lower)
+        {
             return .rateLimited(.codex)
         }
         if lower.contains("model"),
@@ -122,5 +126,10 @@ public enum ChatStreamParser {
             return .modelUnavailable(model ?? "this model")
         }
         return .other(text)
+    }
+
+    /// A status code as its own number, so "req_4013ab" is not read as a 401.
+    private static func hasCode(_ code: Int, in text: String) -> Bool {
+        text.range(of: "\\b\(code)\\b", options: .regularExpression) != nil
     }
 }

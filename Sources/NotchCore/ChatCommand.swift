@@ -92,12 +92,19 @@ public enum ChatModelCatalog {
             guard key == "model" else { continue }
             let value = trimmed[trimmed.index(after: equals)...]
                 .trimmingCharacters(in: .whitespaces)
-            guard value.count >= 2, value.hasPrefix("\""), value.hasSuffix("\"") else {
-                return nil
-            }
-            return String(value.dropFirst().dropLast())
+            return quotedString(at: value)
         }
         return nil
+    }
+
+    /// The TOML string a value starts with, in double or single quotes; a comment after it is
+    /// ignored. Escapes are not unfolded: model names have none.
+    private static func quotedString(at value: String) -> String? {
+        guard let quote = value.first, quote == "\"" || quote == "'" else { return nil }
+        let rest = value.dropFirst()
+        guard let close = rest.firstIndex(of: quote) else { return nil }
+        let name = String(rest[..<close])
+        return name.isEmpty ? nil : name
     }
 
     public static var codexHome: URL {

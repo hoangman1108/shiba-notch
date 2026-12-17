@@ -151,7 +151,7 @@ final class AppModel {
         outboxTask?.cancel()
         await broker?.cancelAll()
         server?.stop()
-        chat.stopAll()
+        await chat.stopAll()
     }
 
     func decide(id: UUID, decision: ApprovalDecision) {
