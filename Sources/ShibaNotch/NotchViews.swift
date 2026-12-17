@@ -86,8 +86,7 @@ struct NotchRootView: View {
         ZStack(alignment: .top) {
             CollapsedNotchView(
                 sessions: model.sessions,
-                notchWidth: layout.notchSize.width,
-                isHidden: isExpanded
+                notchWidth: layout.notchSize.width
             )
             .frame(height: layout.notchSize.height)
             .opacity(isExpanded ? 0 : 1)
@@ -97,6 +96,7 @@ struct NotchRootView: View {
                 ExpandedNotchView(
                     model: model,
                     notchHeight: layout.notchSize.height,
+                    notchWidth: layout.notchSize.width,
                     maxHeight: layout.maxExpandedHeight,
                     onHeightChange: { layout.expandedHeight = $0 }
                 )
@@ -148,12 +148,13 @@ struct NotchRootView: View {
     }
 }
 
+/// Stays mounted at opacity 0 while expanded, so it runs no repeating effect: one would keep
+/// drawing behind the expanded panel, and a dismissed notch must not nag.
 struct CollapsedNotchView: View {
     let sessions: [AgentSession]
     let notchWidth: CGFloat
-    let isHidden: Bool
 
-    private static let dotsPerWing = 3
+    private static let dotsPerWing = 2
 
     var body: some View {
         let wings = Self.split(sessions)
@@ -167,12 +168,26 @@ struct CollapsedNotchView: View {
                 .frame(width: NotchGeometry.wingWidth, alignment: .leading)
         }
         .animation(.easeOut(duration: 0.15), value: wings.left.map(\.id) + wings.right.map(\.id))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(sessions.isEmpty ? "No Claude sessions" : "\(sessions.count) sessions")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spokenSummary(sessions))
     }
 
-    /// Stable id order so a dot keeps its slot while its session works, filled alternately so
-    /// both wings stay balanced. Past six sessions the right wing ends in a "+N" count.
+    /// Built from every session, overflow included, because the wing avatars differ by color
+    /// and shape only.
+    static func spokenSummary(_ sessions: [AgentSession]) -> String {
+        guard !sessions.isEmpty else { return "No Claude sessions" }
+        var parts = [sessions.count == 1 ? "1 session" : "\(sessions.count) sessions"]
+        let phases: [AgentPhase] = [.waitingForApproval, .needsInput, .working]
+        for phase in phases {
+            let count = sessions.filter { $0.phase == phase }.count
+            if count > 0 { parts.append("\(count) \(phase.label.lowercased())") }
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    /// Stable id order so an avatar keeps its slot while its session works, filled alternately
+    /// so both wings stay balanced. Two 10pt avatars fill the 24pt a wing has inside its
+    /// padding, so past four sessions the right wing ends in a "+N" count.
     private static func split(
         _ sessions: [AgentSession]
     ) -> (left: [AgentSession], right: [AgentSession], overflow: Int) {
@@ -192,11 +207,10 @@ struct CollapsedNotchView: View {
     }
 
     private func wing(_ items: [AgentSession], overflow: Int) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             ForEach(items) { session in
-                PhaseDot(phase: session.phase, size: 5, pulses: !isHidden)
+                MiniAvatar(phase: session.phase)
                     .transition(.opacity)
-                    .accessibilityLabel("\(session.projectName): \(session.phase.label)")
             }
             if overflow > 0 {
                 // Two digits would run past the 30pt wing into the corner curve.
@@ -204,57 +218,7 @@ struct CollapsedNotchView: View {
                     .font(.system(size: 9, weight: .semibold).monospacedDigit())
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize()
-                    .accessibilityLabel("\(overflow) more")
             }
-        }
-    }
-}
-
-struct PhaseDot: View {
-    let phase: AgentPhase
-    let size: CGFloat
-    var pulses = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if pulses, phase == .waitingForApproval, !reduceMotion {
-            dot.phaseAnimator([1.0, 0.45]) { view, opacity in
-                view.opacity(opacity)
-            } animation: { _ in .easeInOut(duration: 0.7) }
-        } else {
-            dot
-        }
-    }
-
-    private var dot: some View {
-        Circle().fill(phase.color).frame(width: size, height: size)
-    }
-}
-
-extension AgentPhase {
-    var color: Color {
-        switch self {
-        case .working: Theme.statusWorking
-        case .waitingForApproval, .needsInput: Theme.statusAttention
-        case .idle, .ended: Theme.statusNeutral
-        }
-    }
-
-    var textColor: Color {
-        switch self {
-        case .working: Theme.statusWorkingText
-        case .waitingForApproval, .needsInput: Theme.statusAttention
-        case .idle, .ended: Theme.statusNeutral
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .working: "Working"
-        case .waitingForApproval: "Waiting for approval"
-        case .needsInput: "Needs input"
-        case .idle: "Idle"
-        case .ended: "Ended"
         }
     }
 }
