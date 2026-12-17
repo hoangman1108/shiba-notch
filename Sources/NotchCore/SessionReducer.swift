@@ -29,6 +29,7 @@ public enum SessionReducer {
         }
         if let message = displayMessage(for: event) {
             session.lastMessage = message
+            session.lastMessageIsPrompt = event.hookEventName == "UserPromptSubmit"
         }
         updateActivity(&session, for: event, phase: nextPhase, now: now)
         updateTurnStart(&session, for: event, now: now)
