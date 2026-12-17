@@ -330,13 +330,9 @@ struct SessionRow: View {
                         .lineLimit(1)
                         .fixedSize()
                     Spacer(minLength: 8)
-                    Text(session.lastEventAt, style: .relative)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize()
+                    if let link { SessionPRStatus(link: link) }
                 }
-                if let link { SessionPRLine(link: link) }
+                SessionMetaLine(link: link, lastEventAt: session.lastEventAt)
                 if let message = session.lastMessage, !message.isEmpty {
                     Text(message)
                         .font(.caption)
