@@ -17,6 +17,8 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     /// The latest PreToolUse label, such as "Editing Navigation.swift"; cleared on Stop.
     public var activity: String?
     public var activityAt: Date?
+    /// Set by UserPromptSubmit and cleared by Stop, so a turn's length is known when it ends.
+    public var turnStartedAt: Date?
     public var focus: FocusTarget
 
     public var projectName: String {
@@ -31,6 +33,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         lastMessage: String? = nil,
         activity: String? = nil,
         activityAt: Date? = nil,
+        turnStartedAt: Date? = nil,
         focus: FocusTarget = FocusTarget()
     ) {
         self.id = id
@@ -40,6 +43,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         self.lastMessage = lastMessage
         self.activity = activity
         self.activityAt = activityAt
+        self.turnStartedAt = turnStartedAt
         self.focus = focus
     }
 }

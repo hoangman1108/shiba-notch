@@ -37,3 +37,29 @@ struct WingActivityTests {
         #expect(WingActivity.current(for: sessions) == .session(phase: .working, count: 2))
     }
 }
+
+struct WingDoneTests {
+    private func session(_ id: String, _ phase: AgentPhase) -> AgentSession {
+        AgentSession(
+            id: id, cwd: "/tmp/\(id)", phase: phase, lastEventAt: Date(timeIntervalSince1970: 0)
+        )
+    }
+
+    @Test func doneOutranksWorking() {
+        let sessions = [session("a", .working), session("b", .idle)]
+        #expect(WingActivity.current(for: sessions, finishedCount: 2) == .done(count: 2))
+    }
+
+    @Test func approvalAndInputOutrankDone() {
+        let approval = [session("a", .waitingForApproval)]
+        let input = [session("b", .needsInput)]
+        #expect(WingActivity.current(for: approval, finishedCount: 1)
+            == .session(phase: .waitingForApproval, count: 1))
+        #expect(WingActivity.current(for: input, finishedCount: 1)
+            == .session(phase: .needsInput, count: 1))
+    }
+
+    @Test func doneShowsWithNoSessionsLeft() {
+        #expect(WingActivity.current(for: [], finishedCount: 1) == .done(count: 1))
+    }
+}

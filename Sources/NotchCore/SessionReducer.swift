@@ -31,6 +31,7 @@ public enum SessionReducer {
             session.lastMessage = message
         }
         updateActivity(&session, for: event, phase: nextPhase, now: now)
+        updateTurnStart(&session, for: event, now: now)
         if let focus = event.focus {
             session.focus = session.focus.merged(with: focus)
         }
@@ -88,6 +89,20 @@ public enum SessionReducer {
         if endsToolCall {
             session.activity = nil
             session.activityAt = nil
+        }
+    }
+
+    // PreToolUse also means .working, but only a prompt starts a turn. Clearing on Stop keeps
+    // a second Stop for the same prompt (a blocking Stop hook) from reporting the turn twice.
+    private static func updateTurnStart(
+        _ session: inout AgentSession,
+        for event: HookEvent,
+        now: Date
+    ) {
+        switch event.hookEventName {
+        case "UserPromptSubmit": session.turnStartedAt = now
+        case "Stop": session.turnStartedAt = nil
+        default: break
         }
     }
 

@@ -50,6 +50,12 @@ struct SettingsView: View {
                 .pickerStyle(.segmented)
                 avatarPreview
             }
+            Section("Completion alerts") {
+                Toggle("Show a banner when a turn of 20 s or more finishes", isOn: Binding(
+                    get: { model.alertsEnabled },
+                    set: { model.setAlertsEnabled($0) }
+                ))
+            }
             Section("Config file") {
                 LabeledContent("Path") {
                     Text(NotchConfig.fileURL.path)

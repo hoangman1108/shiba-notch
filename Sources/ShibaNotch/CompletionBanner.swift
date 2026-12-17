@@ -1,0 +1,70 @@
+import NotchCore
+import SwiftUI
+
+/// The "Finished" strip for the latest completion, in the approval banner's slot and size.
+struct CompletionBanner: View {
+    let completion: Completion
+    let othersCount: Int
+    let onOpen: () -> Void
+
+    private var duration: String { CompletionSummary.duration(completion.duration) }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            doneTile
+            VStack(alignment: .leading, spacing: 2) {
+                titleLine
+                if let summary = completion.summary {
+                    Text(verbatim: summary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(duration)
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(Theme.textTertiary)
+                .fixedSize()
+                .accessibilityLabel("ran \(duration)")
+            Button("Open", action: onOpen)
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                .accessibilityLabel("Open \(completion.project)")
+        }
+        .padding(.horizontal, 14)
+        .frame(height: NotchGeometry.bannerContentHeight)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var doneTile: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundStyle(Theme.statusSuccess)
+            .frame(width: 24, height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.surfaceControl)
+            )
+            .accessibilityHidden(true)
+    }
+
+    private var titleLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("Finished")
+                .font(.system(size: 12, weight: .semibold))
+                .fixedSize()
+            Text(verbatim: completion.project)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if othersCount > 0 {
+                Text("+\(othersCount)")
+                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(Theme.statusSuccess)
+                    .fixedSize()
+                    .accessibilityLabel("\(othersCount) more finished")
+            }
+        }
+    }
+}
