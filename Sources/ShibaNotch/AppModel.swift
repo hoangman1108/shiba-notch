@@ -36,6 +36,13 @@ final class AppModel {
     var replyDrafts: [String: String] = [:]
     /// Images and files waiting in each session's message field, in the order added.
     var replyAttachments: [String: [ReplyAttachment]] = [:]
+    var agentFileCards = AgentFilesCards()
+    /// Off: files agents send are deleted when their session ends or their card is closed,
+    /// and leftovers at launch.
+    var keepAgentFiles = UserDefaults.standard.bool(forKey: AppModel.keepAgentFilesKey) {
+        didSet { UserDefaults.standard.set(keepAgentFiles, forKey: Self.keepAgentFilesKey) }
+    }
+    @ObservationIgnored let agentFiles = AgentFileStore(root: AgentFileStore.defaultRoot)
     /// One mode for every session, kept while the app runs, as the last one picked.
     var beforeAfterMode: BeforeAfterMode = .split
     @ObservationIgnored var beforeCaptures: [String: Task<Void, Never>] = [:]
@@ -92,6 +99,7 @@ final class AppModel {
     private static let minimumPRRefreshSeconds = 30
     static let alertsDisabledKey = "completionAlertsDisabled"
     static let hotKeyUsesKey = "hotKeyUses"
+    static let keepAgentFilesKey = "keepAgentFiles"
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
@@ -133,13 +141,15 @@ final class AppModel {
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
     func start() throws {
         loadConfig()
+        if !keepAgentFiles { agentFiles.removeAll() }
         let broker = ApprovalBroker()
         let server = HookServer(
             socketURL: NotchPaths.socketURL,
             broker: broker,
             approvalWindow: .seconds(config.approvalWindowSeconds),
             onEvent: { [weak self] event in await self?.handle(event) },
-            snapshot: { [weak self] in await self?.snapshot() ?? Data() }
+            snapshot: { [weak self] in await self?.snapshot() ?? Data() },
+            agentRoutes: makeAgentRoutes()
         )
         try server.start()
         let store = attachmentStore

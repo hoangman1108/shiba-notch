@@ -5,7 +5,9 @@ extension AppModel {
     private static let hotKeyHintUses = 3
 
     var inboxItems: [InboxItem] {
-        InboxFeed.items(approvals: approvals, completions: inboxCompletions.entries, prs: prs)
+        InboxFeed.items(
+            approvals: approvals, completions: inboxCompletions.entries, prs: prs,
+            files: agentFileCards.entries)
     }
 
     var headerSummaryParts: [String] {

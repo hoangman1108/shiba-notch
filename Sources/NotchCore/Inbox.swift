@@ -5,12 +5,14 @@ public enum InboxItem: Identifiable, Equatable, Sendable {
     case approval(PendingApproval)
     case completion(Completion)
     case failingCI(PullRequest)
+    case agentFiles(AgentFilesCard)
 
     public var id: String {
         switch self {
         case let .approval(approval): "approval-\(approval.id.uuidString)"
         case let .completion(completion): "completion-\(completion.sessionId)"
         case let .failingCI(pr): "ci-\(pr.id)"
+        case let .agentFiles(card): "files-\(card.id.uuidString)"
         }
     }
 
@@ -20,6 +22,7 @@ public enum InboxItem: Identifiable, Equatable, Sendable {
         case let .approval(approval): approval.createdAt
         case let .completion(completion): completion.finishedAt
         case let .failingCI(pr): pr.updatedAt ?? .distantPast
+        case let .agentFiles(card): card.receivedAt
         }
     }
 
@@ -36,12 +39,14 @@ public enum InboxFeed {
     public static func items(
         approvals: [PendingApproval],
         completions: [Completion],
-        prs: [PullRequest]
+        prs: [PullRequest],
+        files: [AgentFilesCard] = []
     ) -> [InboxItem] {
         let failing = prs.filter { $0.role == .authored && !$0.isDraft && $0.ciState == .failing }
         let items = approvals.map(InboxItem.approval)
             + completions.map(InboxItem.completion)
             + failing.map(InboxItem.failingCI)
+            + files.map(InboxItem.agentFiles)
         return items.sorted { ($0.date, $0.id) > ($1.date, $1.id) }
     }
 }
@@ -65,5 +70,56 @@ public struct InboxCompletions: Equatable, Sendable {
 
     public mutating func remove(sessionId: String) {
         entries.removeAll { $0.sessionId == sessionId }
+    }
+}
+
+/// Files an agent sent with `shiba send`, or a proof that matched no session.
+public struct AgentFilesCard: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    /// nil when the sender ran outside every agent session; Attach to reply needs one.
+    public let sessionId: String?
+    public let project: String
+    public let title: String?
+    public let files: [StoredAgentFile]
+    public let receivedAt: Date
+
+    public init(
+        id: UUID = UUID(), sessionId: String?, project: String, title: String?,
+        files: [StoredAgentFile], receivedAt: Date
+    ) {
+        self.id = id
+        self.sessionId = sessionId
+        self.project = project
+        self.title = title
+        self.files = files
+        self.receivedAt = receivedAt
+    }
+
+    /// "Photos" when every file is an image, else "Files".
+    public var heading: String {
+        files.allSatisfy(\.kind.isImage) ? "Photos" : "Files"
+    }
+}
+
+/// Files cards stay until closed. Past `capacity` the oldest goes, and the caller deletes its
+/// copies.
+public struct AgentFilesCards: Equatable, Sendable {
+    public static let capacity = 20
+
+    /// Oldest first.
+    public private(set) var entries: [AgentFilesCard] = []
+
+    public init() {}
+
+    /// Returns the card dropped to make room.
+    public mutating func add(_ card: AgentFilesCard) -> AgentFilesCard? {
+        entries.append(card)
+        return entries.count > Self.capacity ? entries.removeFirst() : nil
+    }
+
+    /// Returns the card that was closed.
+    public mutating func remove(id: UUID) -> AgentFilesCard? {
+        guard let index = entries.firstIndex(where: { $0.id == id }) else { return nil }
+        return entries.remove(at: index)
     }
 }

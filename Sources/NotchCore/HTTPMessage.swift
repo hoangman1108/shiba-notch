@@ -38,7 +38,9 @@ struct HTTPResponse: Equatable, Sendable {
         case 400: "Bad Request"
         case 404: "Not Found"
         case 413: "Content Too Large"
+        case 415: "Unsupported Media Type"
         case 501: "Not Implemented"
+        case 503: "Service Unavailable"
         default: "Internal Server Error"
         }
     }

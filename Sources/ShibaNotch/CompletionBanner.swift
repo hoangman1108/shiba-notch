@@ -11,7 +11,7 @@ struct CompletionBanner: View {
     let onShowChanges: (() -> Void)?
     let onOpen: () -> Void
 
-    private var duration: String { CompletionSummary.duration(completion.duration) }
+    private var duration: String? { completion.duration.map(CompletionSummary.duration) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -35,14 +35,18 @@ struct CompletionBanner: View {
                     TurnDiffLabel(summary: diff)
                 }
             }
-            Text(duration)
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(Theme.textTertiary)
-                .fixedSize()
-                .accessibilityLabel("ran \(duration)")
-            Button("Open", action: onOpen)
-                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                .accessibilityLabel("Open \(completion.project)")
+            if let duration {
+                Text(duration)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.textTertiary)
+                    .fixedSize()
+                    .accessibilityLabel("ran \(duration)")
+            }
+            if completion.canOpen {
+                Button("Open", action: onOpen)
+                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                    .accessibilityLabel("Open \(completion.project)")
+            }
         }
         .padding(.horizontal, 14)
         .frame(height: NotchGeometry.bannerContentHeight)

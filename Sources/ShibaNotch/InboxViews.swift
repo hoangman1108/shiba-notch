@@ -55,6 +55,16 @@ struct InboxSection: View {
             )
         case let .failingCI(pr):
             InboxCICard(pr: pr) { model.openPullRequest(pr) }
+        case let .agentFiles(card):
+            AgentFilesCardView(
+                card: card,
+                onAttach: model.canAttach(card) ? {
+                    if let id = card.sessionId {
+                        model.attachToReply(card.files.map(\.file), sessionId: id)
+                    }
+                } : nil,
+                onClose: { model.closeFilesCard(id: card.id) }
+            )
         }
     }
 
@@ -82,9 +92,11 @@ private struct InboxCompletionCard: View {
         ) {
             DismissButton(action: onDismiss)
                 .accessibilityLabel("Dismiss \(completion.project)")
-            Button("Open", action: onOpen)
-                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                .accessibilityLabel("Open \(completion.project)")
+            if completion.canOpen {
+                Button("Open", action: onOpen)
+                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                    .accessibilityLabel("Open \(completion.project)")
+            }
         }
     }
 }
@@ -148,7 +160,7 @@ private struct InboxCard<Tile: View, Actions: View>: View {
 }
 
 /// The card's status glyph: color and symbol together, so state never rides on color alone.
-private struct InboxTile: View {
+struct InboxTile: View {
     let symbol: String
     let color: Color
 
@@ -164,7 +176,7 @@ private struct InboxTile: View {
     }
 }
 
-private struct DismissButton: View {
+struct DismissButton: View {
     let action: () -> Void
 
     var body: some View {
