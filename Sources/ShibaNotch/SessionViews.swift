@@ -130,6 +130,13 @@ struct SessionRow: View {
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
                 .layoutPriority(1)
+            if session.agent == .codex {
+                Text(session.agent.productName)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
             if let tool { ToolTagChip(tool: tool) }
             Spacer(minLength: 8)
             if let link { SessionPRStatus(link: link) }

@@ -18,6 +18,7 @@ public enum SessionReducer {
         let nextPhase = phase(after: event, current: existing?.phase)
         var session = existing ?? AgentSession(
             id: event.sessionId,
+            agent: event.agent,
             cwd: event.cwd,
             phase: nextPhase ?? .working,
             lastEventAt: now
@@ -48,6 +49,8 @@ public enum SessionReducer {
         case "PermissionRequest": .waitingForApproval
         case "Stop": .idle
         case "SessionEnd": .ended
+        // Codex also sends it after compacting, mid-turn, so only a new session starts idle.
+        case "SessionStart": current == nil ? .idle : nil
         case "Notification": phase(forNotification: event.notificationType)
         default: nil
         }
@@ -143,6 +146,8 @@ public enum ApprovalFormatter {
             text = fileSummary(verb: "Edit", input: toolInput) ?? toolName
         case "Write":
             text = fileSummary(verb: "Write", input: toolInput) ?? toolName
+        case CodexPatch.toolName:
+            text = CodexPatch.summary(of: toolInput).map { "Edit \($0)" } ?? "Edit files"
         case "WebFetch":
             text = urlSummary(toolInput) ?? toolName
         default:
@@ -157,6 +162,7 @@ public enum ApprovalFormatter {
         case "Bash": return "Run this command?"
         case "Edit", "MultiEdit", "NotebookEdit": return "Edit this file?"
         case "Write": return "Write this file?"
+        case CodexPatch.toolName: return "Apply this edit?"
         case "Read": return "Read this file?"
         case "WebFetch": return "Fetch this page?"
         case "WebSearch": return "Search the web?"

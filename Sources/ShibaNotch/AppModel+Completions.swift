@@ -41,7 +41,7 @@ extension AppModel {
         inboxCompletions.remove(sessionId: completion.sessionId)
         completions.clear()
         completionExpiryTask?.cancel()
-        focus(target: completion.focus)
+        focus(target: completion.focus, agent: completion.agent)
     }
 
     func setBannerHovered(_ hovered: Bool) {

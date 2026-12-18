@@ -41,6 +41,10 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
+            Entry("Codex sessions show in Sessions with a Codex tag, and their approvals "
+                + "come to the notch. Connect Codex in Settings → Agents. The approval banner "
+                + "now keeps its whole question when the project name is long.", pullRequest: 36,
+                  media: .screenshot("panel-agents.png")),
             Entry("The Simulator tab mirrors the running iOS Simulator, with a device picker, "
                 + "deep links, your apps, and pause, screenshot, record, dark mode and 9:41.",
                   pullRequest: 37, media: .screenshot("panel-simulator.png")),

@@ -1,4 +1,4 @@
-# Claude Code hooks for ShibaNotch
+# Claude Code and Codex hooks for ShibaNotch
 
 `notch-hook.sh` forwards each hook payload to the app over
 `~/Library/Application Support/ShibaNotch/notch.sock`.
@@ -109,7 +109,43 @@ To wire it by hand instead, add the same block with your own script path:
 The approval and question `timeout` (130 s) is longer than the script's own
 `curl --max-time 120`, so the script always gets to print `{}` before Claude Code kills it.
 
-Codex shows as coming soon: the app does not read Codex events yet.
+## Codex
+
+Codex reads hooks from `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`) in the same shape:
+event, matcher group, handler ([Codex hooks docs](https://learn.chatgpt.com/docs/hooks)). Click
+**Connect** next to Codex in Settings → **Agents**. It edits that file the way the Claude Code
+Connect edits `settings.json` (same backups, atomic write, refusals and Disconnect), with these
+rows:
+
+| Event | Matcher | Mode | Timeout |
+|---|---|---|---|
+| `SessionStart` | `""` | `event codex` | 5 |
+| `PermissionRequest` | `""` | `approval codex` | 130 |
+| `UserPromptSubmit` | `""` | `event codex` | 5 |
+| `PreToolUse` | `""` | `event codex` | 5 |
+| `Stop` | `""` | `event codex` | 5 |
+
+- The second word, `codex`, makes the script send an `X-Shiba-Agent: codex` header, and the
+  app marks the session as Codex. It also drops `CLAUDE_CODE_HOST_SESSION_ID`,
+  `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_MESSAGING_SOCKET`, which a Codex started from inside
+  a Claude Code session inherits; only `TERM_PROGRAM` and `TMUX_PANE` describe a Codex session.
+  With no known terminal, Open brings the ChatGPT app (Codex's desktop app) forward.
+- New groups go after the ones already in the file. Codex records trust per hook as
+  `<file>:<event>:<group>:<hook>`, so hooks already there keep their position and their trust.
+  Disconnect can move hooks added after ShibaNotch's up a slot, and Codex then asks to trust
+  them again.
+- Codex runs a hook only after you trust its exact definition. After Connect, Update or a
+  timeout change, the next Codex session shows "Hooks need review"; trust the ShibaNotch entries
+  there, or type `/hooks` in a session that is already open. ShibaNotch does not
+  write trust into `config.toml`.
+- codex-cli 0.141 has no `Notification`, `SessionEnd` or `AskUserQuestion`. A Codex row goes
+  idle at Stop and leaves after 30 minutes without an event; it gets no question
+  chips and no reply field (Codex has no messaging socket).
+- `apply_patch` sends the whole patch as `tool_input.command`. Activity and approvals show the
+  file names from its `*** Add/Update/Delete File:` lines, as in "Edit Navigation.swift and 1
+  more".
+- Codex rejects a `PermissionRequest` answer that carries `updatedPermissions`, so a Codex
+  approval never offers **Always allow in this repo**.
 
 ## The `shiba` command
 

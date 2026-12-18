@@ -2,47 +2,78 @@ import NotchCore
 import SwiftUI
 
 struct AgentsSettingsView: View {
-    let hooks: AgentHooksModel
+    let claude: AgentHooksModel
+    let codex: AgentHooksModel
     @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         Form {
-            Section("Claude Code") {
-                LabeledContent("Status") { StatusLabel(status: hooks.status) }
-                    .background(ThinScroller())
-                if let detail = statusDetail {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-                LabeledContent("Settings file") {
-                    Text(hooks.settingsPath)
-                        .textSelection(.enabled)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                actions
-                if let blocker = hooks.connectBlocker {
-                    Text(blocker).font(.caption).foregroundStyle(.secondary)
-                }
-                if let error = hooks.lastError {
-                    Text(error)
-                        .foregroundStyle(Theme.statusDanger)
-                        .textSelection(.enabled)
-                }
-            }
-            Section("Codex") {
-                LabeledContent("Status", value: "Coming soon")
-                Text("ShibaNotch does not read Codex events yet.")
+            AgentHooksSection(
+                title: "Claude Code", fileLabel: "Settings file", hooks: claude, isPrimary: true)
+            AgentHooksSection(title: "Codex", fileLabel: "Hooks file", hooks: codex) {
+                Text("Codex runs a new or changed hook only after you trust it. After Connect "
+                    + "or Update, the next Codex session asks you to review the ShibaNotch hooks. "
+                    + "In a session that is already open, type /hooks.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .onAppear { hooks.refresh() }
+        .onAppear(perform: refresh)
         .onChange(of: appearsActive) { _, active in
-            if active { hooks.refresh() }
+            if active { refresh() }
+        }
+    }
+
+    private func refresh() {
+        claude.refresh()
+        codex.refresh()
+    }
+}
+
+private struct AgentHooksSection<Footer: View>: View {
+    let title: String
+    let fileLabel: String
+    let hooks: AgentHooksModel
+    /// Return presses this section's Connect; only one section may claim it.
+    let isPrimary: Bool
+    @ViewBuilder var footer: Footer
+
+    init(title: String, fileLabel: String, hooks: AgentHooksModel, isPrimary: Bool = false,
+         @ViewBuilder footer: () -> Footer = { EmptyView() }) {
+        self.title = title
+        self.fileLabel = fileLabel
+        self.hooks = hooks
+        self.isPrimary = isPrimary
+        self.footer = footer()
+    }
+
+    var body: some View {
+        Section(title) {
+            LabeledContent("Status") { StatusLabel(status: hooks.status) }
+                .background(ThinScroller())
+            if let detail = statusDetail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            LabeledContent(fileLabel) {
+                Text(hooks.settingsPath)
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            actions
+            if let blocker = hooks.connectBlocker {
+                Text(blocker).font(.caption).foregroundStyle(.secondary)
+            }
+            if let error = hooks.lastError {
+                Text(error)
+                    .foregroundStyle(Theme.statusDanger)
+                    .textSelection(.enabled)
+            }
+            footer
         }
     }
 
@@ -50,7 +81,7 @@ struct AgentsSettingsView: View {
         HStack {
             Button(connectTitle) { hooks.connect() }
                 .disabled(!hooks.canConnect)
-                .keyboardShortcut(hooks.canConnect ? .defaultAction : nil)
+                .keyboardShortcut(isPrimary && hooks.canConnect ? .defaultAction : nil)
             Button("Disconnect") { hooks.disconnect() }
                 .disabled(!(hooks.status?.hasOurHooks ?? false))
             Spacer()
@@ -70,7 +101,8 @@ struct AgentsSettingsView: View {
     private var statusDetail: String? {
         switch hooks.status {
         case nil, .notConnected:
-            "Connect adds ShibaNotch's hooks to the settings file and backs it up first."
+            "Connect adds ShibaNotch's hooks to the \(fileLabel.lowercased()) and backs it up "
+                + "first."
         case .connected:
             "Every hook runs \(hooks.installer.scriptPath)."
         case let .partial(missing):

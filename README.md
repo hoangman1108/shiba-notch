@@ -5,7 +5,7 @@
 <h1 align="center">ShibaNotch</h1>
 
 <p align="center">
-  <b>Your Claude Code sessions, living in the MacBook notch.</b><br>
+  <b>Your Claude Code and Codex sessions, living in the MacBook notch.</b><br>
   Approve, answer and check in on every agent without leaving the app you're in.
 </p>
 
@@ -17,11 +17,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/panel-agents.png" width="960" alt="The expanded notch panel on the Sessions tab: five Claude Code sessions, each with a pixel avatar, its branch, its linked PR and what it is doing right now.">
+  <img src="docs/images/panel-agents.png" width="960" alt="The expanded notch panel on the Sessions tab: five sessions, one of them marked Codex, each with a pixel avatar, its branch, its linked PR and what it is doing right now.">
 </p>
 
-ShibaNotch turns the MacBook notch into a control surface for Claude Code. Every session reports
-to it through hooks: what it is running, when it needs you, when it is done. You approve a
+ShibaNotch turns the MacBook notch into a control surface for Claude Code and Codex. Every session
+reports to it through hooks: what it is running, when it needs you, when it is done. Codex rows
+carry a small "Codex" tag. You approve a
 command, answer a question or jump to a session from whatever app you are in, and the notch stays
 black and quiet when nothing needs you.
 
@@ -47,8 +48,8 @@ and count, and the panel opens from it.
 
 When a session asks for permission, the notch drops a banner with the exact command, a countdown
 and **Allow** / **Deny** (<kbd>⌘</kbd><kbd>Return</kbd> allows). The ⋯ menu offers **Always allow
-in this repo** for commands that are safe to repeat. If nobody answers within the approval window,
-Claude Code falls back to its own prompt, so the notch never blocks a session.
+in this repo** for commands that are safe to repeat (Claude Code only). If nobody answers within
+the approval window, the agent falls back to its own prompt, so the notch never blocks a session.
 
 <p align="center">
   <img src="docs/images/banner-finished.png" width="760" alt="A Finished banner: webapp, Dark mode is in. All 214 tests pass, 6 files +184 −22, 5m 12s, Open.">
@@ -144,7 +145,8 @@ and the chili draw as a halftone. Reduce Motion keeps every avatar still.
 
 - Any Mac on macOS 26 or later (displays without a notch get a pill in the menu bar)
 - Swift 6.2 (Xcode 26) to build
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) with the ShibaNotch hooks installed
+- [Claude Code](https://docs.claude.com/en/docs/claude-code), Codex, or both, with the ShibaNotch
+  hooks installed
 - [`gh`](https://cli.github.com), logged in, for the PRs tab
 - The `claude` or `codex` CLI, signed in, for the Chat tab
 - `jq` for click-to-focus (it ships in `/usr/bin` since macOS 15)
@@ -169,6 +171,11 @@ Then open Settings → **Agents** and click **Connect** next to Claude Code. It 
 hooks to `~/.claude/settings.json`, pointing at the copy of `notch-hook.sh` inside the installed
 app, after saving a backup beside the file. [hooks/README.md](hooks/README.md) lists exactly
 what it writes and explains what each hook sends.
+
+For Codex, click **Connect** next to Codex. It adds the same kind of entries to
+`~/.codex/hooks.json`, after any hooks already there. Codex runs a new hook only after you trust
+it: the next Codex session asks you to review the ShibaNotch entries (in a session that is already
+open, type `/hooks`).
 
 To let agents and scripts send screenshots, notices and files, link `hooks/shiba` onto your
 PATH; see [the `shiba` command](hooks/README.md#the-shiba-command), which also has a
@@ -237,11 +244,12 @@ the grants.
 <details>
 <summary><b>Uninstall</b></summary>
 
-1. Turn off **Open at login** in Settings, or remove ShibaNotch in System Settings › General ›
+1. Click **Disconnect** for each agent in Settings → Agents, or later remove the
+   `notch-hook.sh` entries from `~/.claude/settings.json` and `~/.codex/hooks.json` by hand.
+2. Turn off **Open at login** in Settings, or remove ShibaNotch in System Settings › General ›
    Login Items.
-2. Quit ShibaNotch from the paw menu.
-3. `trash ~/Applications/ShibaNotch.app`
-4. Remove the hook entries from `~/.claude/settings.json`.
+3. Quit ShibaNotch from the paw menu.
+4. `trash ~/Applications/ShibaNotch.app`
 5. Optional: `trash ~/.config/shiba-notch "$HOME/Library/Application Support/ShibaNotch"`
 
 </details>

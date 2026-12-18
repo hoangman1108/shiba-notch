@@ -2,7 +2,7 @@ import AppKit
 import NotchCore
 import Observation
 
-/// Claude Code's hook wiring as Settings → Agents shows it, plus the Connect and Disconnect
+/// One agent's hook wiring as Settings → Agents shows it, plus the Connect and Disconnect
 /// actions. Nothing reads the settings file until the first `refresh()`.
 @MainActor
 @Observable
@@ -29,8 +29,18 @@ final class AgentHooksModel {
         self.connectBlocker = connectBlocker
     }
 
+    static func codex() -> AgentHooksModel {
+        AgentHooksModel(
+            installer: .codex(hooksURL: codexHooksURL, scriptPath: bundledScriptURL.path),
+            connectBlocker: bundleBlocker())
+    }
+
     static let claudeSettingsURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".claude/settings.json")
+
+    static var codexHooksURL: URL {
+        ChatModelCatalog.codexHome.appendingPathComponent("hooks.json")
+    }
 
     static var bundledScriptURL: URL {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/notch-hook.sh")

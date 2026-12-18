@@ -1,7 +1,7 @@
 # Round 3 spec: Mote parity and beyond
 
-Status: in progress, updated 2026-12-18. Phases 0, 2, 4 and 8 shipped, 1 partly;
-3 and 5 are deferred; 6 and 7 are not started. See [Status by phase](#status-by-phase).
+Status: in progress, updated 2026-12-18. Phases 0, 2, 4, 7 and 8 shipped, 1 partly;
+3 and 5 are deferred; 6 is not started. See [Status by phase](#status-by-phase).
 
 ## Status by phase
 
@@ -19,7 +19,7 @@ numbers overlap, so it is listed by merge commit only. This repository's PRs mer
 | 4 Before/After | Shipped | #10, with three open points: when the Before shot is taken, a prompt sent while Before is still capturing, and the localhost URL in the prompt |
 | 5 Usage + resume | Deferred | Drafts #1 and #2, not merged |
 | 6 Chat | Not started | |
-| 7 Codex agents | Not started | |
+| 7 Codex agents | Shipped | #36: Connect for `~/.codex/hooks.json` (SessionStart, PermissionRequest, UserPromptSubmit, PreToolUse, Stop), Codex-marked rows, approvals and Activity. Not built: SessionEnd (codex-cli 0.141 has none), question chips, reply |
 | 8 Simulator | Shipped | #37: Simulator tab: live mirror (ScreenCaptureKit, cropped to the screen by matching a `simctl` screenshot), device picker, deep link, Your apps, controls bar. Not proven: the Screen Recording prompt for the installed bundle |
 
 Also shipped outside the phases: session titles from the transcript (#9) and every git call
@@ -96,7 +96,7 @@ Proof levels: 1 = said so, 2 = pointed at source or docs, 3 = walked the steps, 
 | Claude `StopFailure` hook, `error: "rate_limit"` | turn ended on a rate limit; no reset time in the input | 2 ([hooks docs](https://code.claude.com/docs/en/hooks)); plan-limit path **unproven** |
 | Claude `Notification` `quota_auto_resume_*` (v2.1.234+), `autoContinueAtUsageLimit` setting | Claude Code may resume on its own after a limit | 2, behaviour **unproven** |
 | `~/.codex/sessions/**/rollout-*.jsonl` `token_count.rate_limits` | `primary`/`secondary` `used_percent`, `window_minutes` (300, 10080), `resets_at`, `plan_type` | 4 (read from local transcripts) |
-| `~/.codex/hooks.json` | Codex supports PermissionRequest, PreToolUse, SessionStart, Stop hooks | 2 (another tool on the test Mac uses them) |
+| `~/.codex/hooks.json` | Codex supports SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, Stop hooks (0.141; 0.155 adds SessionEnd) | 4 (real codex-cli 0.155 sessions reached the notch, marked Codex) |
 | Listening ports per process (`proc_pidinfo` + `proc_pidfdinfo`, not `lsof`) | which dev server belongs to which cwd, 7.9 ms per scan; cpu % and footprint per pid | 4 (`docs/spike-servers.md`). Port → pid → cwd ships as `ListeningPorts` since #10; cpu and memory exist only in the spike. Dev-server classifier 3, Expo detection 2 |
 | ScreenCaptureKit stream on the Simulator window; `xcrun simctl io <udid> screenshot` | live mirror at ~48 fps (SCK); native-resolution stills at ~1 fps (`simctl`); `listapps`, `openurl`, `status_bar`, `ui appearance` | 4 (`docs/spike-simulator.md`). Bezel crop, minimized window, Screen Recording prompt **unproven** |
 | `WKWebView.takeSnapshot` in an invisible window (alpha 0), not with no window | localhost screenshots, ~0.7 s per capture on a quiet page, up to 5 s (+2 s grace) on a page that keeps changing, captures run one at a time, pixel diff ~5 ms | 4 (`docs/spike-web-snapshot.md`; shipping since #10). 1× display, locked screen, full-screen Space **unproven** |

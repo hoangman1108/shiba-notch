@@ -5,6 +5,8 @@ import Foundation
 public enum ActivityFormatter {
     static let detailLimit = 40
     static let labelLimit = 60
+    /// The ChatGPT desktop app's Computer Use runner: `code` is a script, `title` its summary.
+    static let codexDesktopScriptTool = "mcp__cua_repl__js"
 
     public static func label(toolName: String, toolInput: JSONValue?) -> String {
         let text: String
@@ -17,6 +19,8 @@ public enum ActivityFormatter {
             text = detail("Editing", fileName(toolInput?["file_path"]), fallback: "a file")
         case "Write":
             text = detail("Writing", fileName(toolInput?["file_path"]), fallback: "a file")
+        case CodexPatch.toolName:
+            text = detail("Editing", CodexPatch.summary(of: toolInput), fallback: "files")
         case "NotebookEdit":
             text = detail("Editing", fileName(toolInput?["notebook_path"]), fallback: "a notebook")
         case "Grep", "Glob":
@@ -29,6 +33,9 @@ public enum ActivityFormatter {
             text = "Running a subagent"
         case "TodoWrite":
             text = "Updating todos"
+        case codexDesktopScriptTool:
+            text = ApprovalFormatter.nonEmptyString(toolInput?["title"])
+                .map(TextClip.collapseWhitespace) ?? "Running code"
         default:
             text = otherTool(toolName)
         }

@@ -95,6 +95,7 @@ final class AppModel {
     @ObservationIgnored var stagedChatActivities: [UUID: ChatActivity] = [:]
     #endif
     var agentHooks = AgentHooksModel()
+    var codexHooks = AgentHooksModel.codex()
 
     @ObservationIgnored var onNewBanner: (() -> Void)?
     @ObservationIgnored var onBannerCleared: (() -> Void)?
@@ -233,17 +234,18 @@ final class AppModel {
             return
         }
         guard let session = sessionsByID[sessionID] else { return }
-        focus(target: session.focus)
+        focus(target: session.focus, agent: session.agent)
     }
 
     /// "Ghostty" for "Open in Ghostty"; nil once the session is gone.
     func focusAppName(sessionID: String) -> String? {
         if chat.codeChat(owning: sessionID) != nil { return "Chat" }
-        return sessionsByID[sessionID].map { SessionFocuser.appName(for: $0.focus) }
+        guard let session = sessionsByID[sessionID] else { return nil }
+        return SessionFocuser.appName(for: session.focus, agent: session.agent)
     }
 
-    func focus(target: FocusTarget) {
-        switch SessionFocuser.action(for: target) {
+    func focus(target: FocusTarget, agent: ChatAgent = .claude) {
+        switch SessionFocuser.action(for: target, agent: agent) {
         case let .openURL(url):
             if !NSWorkspace.shared.open(url) {
                 Self.log.error("Could not open \(url.absoluteString, privacy: .public)")

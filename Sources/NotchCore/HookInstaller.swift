@@ -28,6 +28,16 @@ public struct HookSlot: Equatable, Hashable, Sendable, CustomStringConvertible {
         HookSlot(event: "Stop", mode: "event", timeout: 5),
         HookSlot(event: "SessionEnd", mode: "event", timeout: 5),
     ]
+
+    /// The events codex-cli 0.141 runs hooks for that the notch reads. It has no Notification,
+    /// SessionEnd or AskUserQuestion, so a Codex row leaves when it goes quiet.
+    public static let codex: [HookSlot] = [
+        HookSlot(event: "SessionStart", mode: "event", timeout: 5),
+        HookSlot(event: "PermissionRequest", mode: "approval", timeout: 130),
+        HookSlot(event: "UserPromptSubmit", mode: "event", timeout: 5),
+        HookSlot(event: "PreToolUse", mode: "event", timeout: 5),
+        HookSlot(event: "Stop", mode: "event", timeout: 5),
+    ]
 }
 
 public enum HookStatus: Equatable, Sendable {
@@ -81,6 +91,8 @@ public struct HookInstaller: Sendable {
     public let settingsURL: URL
     public let scriptPath: String
     public let slots: [HookSlot]
+    /// Names the agent after the mode, as in `notch-hook.sh event codex`; nil for Claude Code.
+    public let agent: ChatAgent?
     public let maxBackups: Int
     private let now: @Sendable () -> Date
 
@@ -88,18 +100,27 @@ public struct HookInstaller: Sendable {
 
     public init(
         settingsURL: URL, scriptPath: String, slots: [HookSlot] = HookSlot.claudeCode,
-        maxBackups: Int = 5, now: @escaping @Sendable () -> Date = { Date() }
+        agent: ChatAgent? = nil, maxBackups: Int = 5,
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.settingsURL = settingsURL
         self.scriptPath = scriptPath
         self.slots = slots
+        self.agent = agent
         self.maxBackups = maxBackups
         self.now = now
     }
 
-    /// The `command` string Connect writes for a mode, quoted for the shell Claude Code uses.
+    /// Codex's `~/.codex/hooks.json`, which has the same shape as Claude Code's `hooks` object.
+    public static func codex(hooksURL: URL, scriptPath: String) -> HookInstaller {
+        HookInstaller(settingsURL: hooksURL, scriptPath: scriptPath, slots: HookSlot.codex,
+                      agent: .codex)
+    }
+
+    /// The `command` string Connect writes for a mode, quoted for the shell the agent uses.
     public func command(mode: String) -> String {
-        "\(ShellWords.quote(scriptPath)) \(mode)"
+        let words = [ShellWords.quote(scriptPath), mode] + (agent.map { [$0.rawValue] } ?? [])
+        return words.joined(separator: " ")
     }
 
     public func status() -> HookStatus {

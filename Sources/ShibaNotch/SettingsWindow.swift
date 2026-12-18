@@ -143,7 +143,7 @@ struct SettingsView: View {
             .padding(.top, 12)
             switch selection.tab {
             case .general: general
-            case .agents: AgentsSettingsView(hooks: model.agentHooks)
+            case .agents: AgentsSettingsView(claude: model.agentHooks, codex: model.codexHooks)
             case .whatsNew: WhatsNewSettingsView()
             }
         }

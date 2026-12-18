@@ -69,7 +69,7 @@ private struct AgentDetailHeader: View {
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                 HStack(spacing: 4) {
-                    Text("Claude Code").foregroundStyle(Theme.textSecondary)
+                    Text(session.agent.productName).foregroundStyle(Theme.textSecondary)
                     Text("·").foregroundStyle(Theme.textTertiary)
                     Text(session.phase.label).foregroundStyle(session.phase.textColor)
                     Text("·").foregroundStyle(Theme.textTertiary)
