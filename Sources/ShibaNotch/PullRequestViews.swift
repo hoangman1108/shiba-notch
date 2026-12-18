@@ -235,7 +235,9 @@ struct PullRequestRow: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textTertiary)
                         .lineLimit(1)
-                        .fixedSize()
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 140, alignment: .trailing)
+                        .layoutPriority(1)
                 }
             }
             .padding(.horizontal, 8)
