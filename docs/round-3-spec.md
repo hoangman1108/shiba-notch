@@ -19,7 +19,7 @@ numbers overlap, so it is listed by merge commit only. This repository's PRs mer
 | 4 Before/After | Shipped | #10, with three open points: when the Before shot is taken, a prompt sent while Before is still capturing, and the localhost URL in the prompt |
 | 5 Usage + resume | Deferred | Drafts #1 and #2, not merged |
 | 6 Chat | Not started | |
-| 7 Codex agents | In review | PR pending: Connect for `~/.codex/hooks.json` (SessionStart, PermissionRequest, UserPromptSubmit, PreToolUse, Stop), Codex-marked rows, approvals and Activity. Not built: SessionEnd (codex-cli 0.141 has none), question chips, reply |
+| 7 Codex agents | In review | #36: Connect for `~/.codex/hooks.json` (SessionStart, PermissionRequest, UserPromptSubmit, PreToolUse, Stop), Codex-marked rows, approvals and Activity. Not built: SessionEnd (codex-cli 0.141 has none), question chips, reply |
 | 8 Simulator | Not started | Spike done |
 
 Also shipped outside the phases: session titles from the transcript (#9) and every git call
