@@ -246,15 +246,16 @@ final class SimulatorMirror {
             }
             guard ContinuousClock.now - lastCheck > Self.windowCheckInterval else { continue }
             lastCheck = .now
-            let current = await Self.window(byID: window.windowID)
-            if current?.frame.size != window.frame.size { return }
+            if Self.windowSize(id: window.windowID) != window.frame.size { return }
         }
     }
 
-    private static func window(byID id: CGWindowID) async -> SCWindow? {
-        let content = try? await SCShareableContent.excludingDesktopWindows(
-            false, onScreenWindowsOnly: false)
-        return content?.windows.first { $0.windowID == id }
+    private static func windowSize(id: CGWindowID) -> CGSize? {
+        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
+        guard let entry = info?.first(where: { $0[kCGWindowNumber as String] as? Int == Int(id) }),
+            let bounds = entry[kCGWindowBounds as String] as? NSDictionary
+        else { return nil }
+        return CGRect(dictionaryRepresentation: bounds as CFDictionary)?.size
     }
 
     /// The device screen inside the window, in window points: a native screenshot matched
