@@ -57,18 +57,11 @@ public enum Changelog {
                   pullRequest: 28),
             Entry("Displays without a notch get a pill in the menu bar instead of a drawn "
                 + "notch.", pullRequest: 27),
-            Entry("Notch text fields take ⌘C, ⌘V, ⌘X, ⌘A and undo; paste or drop files into "
-                + "a chat.", pullRequest: 26),
-            Entry("One click on a notch text field starts typing.", pullRequest: 25),
             Entry("A new app icon, and a choice of menu bar icon in Settings.", pullRequest: 23),
             Entry("The Chat tab has Chat, Ask and Code modes and a project picker.",
                   pullRequest: 22, media: .screenshot("panel-chat-code.png")),
             Entry("Turns with no Before/After captures no longer show an empty row.",
                   pullRequest: 21),
-            Entry("The shiba command lets agents send screenshots, notices and files.",
-                  pullRequest: 20),
-            Entry("The open notch uses less CPU and memory; Settings scroll when the screen "
-                + "is short.", pullRequest: 19),
             Entry("Finished sessions get a martini or a lily, and the header pours a beer "
                 + "after 4 pm.", pullRequest: 18, media: .sprite(.martiniOlive)),
             Entry("Deny an approval with a note, type an answer to a question, and attach "
