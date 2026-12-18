@@ -1,7 +1,7 @@
 """Synthesize the promo soundtrack and sound effects into public/audio/.
 
 Everything is generated from oscillators and seeded noise, so the audio is ours to use
-and rebuilds byte-for-byte. Run: python3 scripts/make_audio.py <duration_seconds>
+and rebuilds byte-for-byte. Run: python3 scripts/make_audio.py <duration_seconds> [music_name]
 """
 
 import math
@@ -226,10 +226,10 @@ def write(name: str, samples: list[float], level: float) -> None:
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
-        sys.exit("usage: make_audio.py <duration_seconds>")
+    if len(sys.argv) not in (2, 3):
+        sys.exit("usage: make_audio.py <duration_seconds> [music_name]")
     OUT.mkdir(parents=True, exist_ok=True)
-    write("music", music(float(sys.argv[1])), 0.8)
+    write(sys.argv[2] if len(sys.argv) == 3 else "music", music(float(sys.argv[1])), 0.8)
     for name, samples in sfx().items():
         write(name, samples, 0.9)
     print(f"wrote audio to {OUT}")

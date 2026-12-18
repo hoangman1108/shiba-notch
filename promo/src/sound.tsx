@@ -1,68 +1,80 @@
 import {Audio, Sequence, staticFile} from 'remotion';
-import {SCENES, type SceneKey} from './theme';
+import type {Cut} from './cuts';
+import type {SceneKey} from './theme';
 
 type Cue = {at: number; name: string; volume: number};
 
-const s = (key: SceneKey, offset: number) => SCENES[key].from + offset;
+const cue = (at: number, name: string, volume: number): Cue => ({at, name, volume});
 
-const TRANSITIONS: SceneKey[] = ['notch', 'approval', 'finished', 'panels', 'chat', 'cleaner', 'cast', 'settings', 'outro'];
+const SCENE_CUES: Record<SceneKey, Cue[]> = {
+  hook: [],
+  notch: [cue(30, 'pop', 0.6), cue(52, 'pop', 0.6), cue(100, 'whoosh', 0.35)],
+  approval: [cue(4, 'drop', 0.6), cue(82, 'click', 0.9), cue(84, 'chime', 0.5)],
+  finished: [cue(4, 'drop', 0.6), cue(24, 'clink', 0.55)],
+  panels: [cue(46, 'tick', 0.5), cue(106, 'tick', 0.5)],
+  chat: [cue(60, 'tick', 0.5), cue(100, 'whoosh', 0.35), cue(145, 'click', 0.9), cue(147, 'chime', 0.45)],
+  cleaner: [
+    cue(56, 'tick', 0.45),
+    cue(84, 'click', 0.85),
+    cue(86, 'drop', 0.4),
+    cue(118, 'click', 0.85),
+    cue(124, 'whoosh', 0.4),
+    cue(140, 'chime', 0.5),
+  ],
+  cast: [0, 1, 2, 3].map((i) => cue(10 + i * 6, `blip${i}`, 0.35)),
+  settings: [
+    cue(0, 'tick', 0.35),
+    cue(15, 'tick', 0.35),
+    cue(30, 'tick', 0.35),
+    cue(45, 'pop', 0.7),
+    cue(47, 'clink', 0.6),
+    cue(112, 'click', 0.8),
+    cue(114, 'pop', 0.45),
+  ],
+  outro: [cue(0, 'stab', 0.55), cue(4, 'shimmer', 0.3)],
+};
 
-export const CUES: Cue[] = [
-  {at: 0, name: 'shimmer', volume: 0.5},
-  ...TRANSITIONS.map((key) => ({at: s(key, -6), name: 'whoosh', volume: 0.45})),
-  {at: s('notch', 30), name: 'pop', volume: 0.6},
-  {at: s('notch', 52), name: 'pop', volume: 0.6},
-  {at: s('notch', 100), name: 'whoosh', volume: 0.35},
-  {at: s('approval', 4), name: 'drop', volume: 0.6},
-  {at: s('approval', 82), name: 'click', volume: 0.9},
-  {at: s('approval', 84), name: 'chime', volume: 0.5},
-  {at: s('finished', 4), name: 'drop', volume: 0.6},
-  {at: s('finished', 24), name: 'clink', volume: 0.55},
-  ...[46, 106].map((offset) => ({at: s('panels', offset), name: 'tick', volume: 0.5})),
-  {at: s('chat', 60), name: 'tick', volume: 0.5},
-  {at: s('chat', 100), name: 'whoosh', volume: 0.35},
-  {at: s('chat', 145), name: 'click', volume: 0.9},
-  {at: s('chat', 147), name: 'chime', volume: 0.45},
-  {at: s('cleaner', 56), name: 'tick', volume: 0.45},
-  {at: s('cleaner', 84), name: 'click', volume: 0.85},
-  {at: s('cleaner', 86), name: 'drop', volume: 0.4},
-  {at: s('cleaner', 118), name: 'click', volume: 0.85},
-  {at: s('cleaner', 124), name: 'whoosh', volume: 0.4},
-  {at: s('cleaner', 140), name: 'chime', volume: 0.5},
-  ...[0, 1, 2, 3].map((i) => ({at: s('cast', 10 + i * 6), name: `blip${i}`, volume: 0.35})),
-  ...[0, 1, 2].map((i) => ({at: s('settings', i * 15), name: 'tick', volume: 0.35})),
-  {at: s('settings', 45), name: 'pop', volume: 0.7},
-  {at: s('settings', 47), name: 'clink', volume: 0.6},
-  {at: s('settings', 112), name: 'click', volume: 0.8},
-  {at: s('settings', 114), name: 'pop', volume: 0.45},
-  {at: s('outro', 0), name: 'stab', volume: 0.55},
-  {at: s('outro', 4), name: 'shimmer', volume: 0.3},
-];
+export function cutCues(cut: Cut): Cue[] {
+  const cues = [cue(0, 'shimmer', 0.5)];
+  cut.scenes.forEach((scene, i) => {
+    if (i > 0) cues.push(cue(scene.from - 6, 'whoosh', 0.45));
+    for (const sceneCue of SCENE_CUES[scene.key]) {
+      const local = sceneCue.at - scene.start;
+      if (local >= 0 && local < scene.duration) cues.push({...sceneCue, at: scene.from + local});
+    }
+  });
+  return cues;
+}
 
 const MUSIC_VOLUME = 0.7;
 const DUCK_DEPTH = 0.35;
 const DUCK = {attack: 3, hold: 10, release: 14};
-const DUCKED_CUES = CUES.filter((cue) => cue.name !== 'whoosh').map((cue) => cue.at);
 
-export function musicVolume(frame: number): number {
-  let duck = 0;
-  for (const at of DUCKED_CUES) {
-    const d = frame - at;
-    if (d < -DUCK.attack || d > DUCK.hold + DUCK.release) continue;
-    const amount =
-      d < 0 ? 1 + d / DUCK.attack : d <= DUCK.hold ? 1 : 1 - (d - DUCK.hold) / DUCK.release;
-    duck = Math.max(duck, amount);
-  }
-  return MUSIC_VOLUME * (1 - DUCK_DEPTH * duck);
+export function musicVolume(cues: Cue[]): (frame: number) => number {
+  const ducked = cues.filter((c) => c.name !== 'whoosh').map((c) => c.at);
+  return (frame) => {
+    let duck = 0;
+    for (const at of ducked) {
+      const d = frame - at;
+      if (d < -DUCK.attack || d > DUCK.hold + DUCK.release) continue;
+      const amount =
+        d < 0 ? 1 + d / DUCK.attack : d <= DUCK.hold ? 1 : 1 - (d - DUCK.hold) / DUCK.release;
+      duck = Math.max(duck, amount);
+    }
+    return MUSIC_VOLUME * (1 - DUCK_DEPTH * duck);
+  };
 }
 
-export const Soundtrack: React.FC = () => (
-  <>
-    <Audio src={staticFile('audio/music.wav')} volume={musicVolume} />
-    {CUES.map((cue, i) => (
-      <Sequence key={`${cue.name}-${i}`} from={cue.at} layout="none">
-        <Audio src={staticFile(`audio/${cue.name}.wav`)} volume={cue.volume} />
-      </Sequence>
-    ))}
-  </>
-);
+export const Soundtrack: React.FC<{cut: Cut}> = ({cut}) => {
+  const cues = cutCues(cut);
+  return (
+    <>
+      <Audio src={staticFile(`audio/${cut.music}.wav`)} volume={musicVolume(cues)} />
+      {cues.map((c, i) => (
+        <Sequence key={`${c.name}-${i}`} from={c.at} layout="none">
+          <Audio src={staticFile(`audio/${c.name}.wav`)} volume={c.volume} />
+        </Sequence>
+      ))}
+    </>
+  );
+};

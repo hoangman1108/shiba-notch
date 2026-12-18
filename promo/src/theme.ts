@@ -20,18 +20,16 @@ export const BEAT = 15;
 export const OVERLAP = 12;
 
 export const SCENES = {
-  hook: {from: 0, duration: 150},
-  notch: {from: 150, duration: 165},
-  approval: {from: 315, duration: 150},
-  finished: {from: 465, duration: 120},
-  panels: {from: 585, duration: 180},
-  chat: {from: 765, duration: 180},
-  cleaner: {from: 945, duration: 150},
-  cast: {from: 1095, duration: 105},
-  settings: {from: 1200, duration: 150},
-  outro: {from: 1350, duration: 135},
+  hook: 150,
+  notch: 165,
+  approval: 150,
+  finished: 120,
+  panels: 180,
+  chat: 180,
+  cleaner: 150,
+  cast: 105,
+  settings: 150,
+  outro: 135,
 };
 
 export type SceneKey = keyof typeof SCENES;
-
-export const TOTAL_FRAMES = SCENES.outro.from + SCENES.outro.duration;
