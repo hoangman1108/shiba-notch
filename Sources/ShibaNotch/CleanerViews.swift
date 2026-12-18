@@ -155,7 +155,7 @@ private struct CleanerActionBar: View {
         if let row = model.selectedRow {
             WorktreeActions(row: row, model: model)
         } else if let entry = model.selectedCache, entry.action != .reportOnly {
-            Button("Clean") { model.ask(.cleanCache(entry)) }
+            Button("Clean…") { model.ask(.cleanCache(entry)) }
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
         }
     }
@@ -183,7 +183,7 @@ private struct WorktreeActions: View {
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             }
             if model.verdict(for: row).isSafe {
-                Button("Remove") { model.askRemove(row) }
+                Button("Remove…") { model.askRemove(row) }
                     .buttonStyle(ActionButtonStyle(fill: Theme.actionDestructive))
             } else if row.entry.branch == nil, !inUse, !row.entry.isLocked,
                 !row.entry.isPrunable
