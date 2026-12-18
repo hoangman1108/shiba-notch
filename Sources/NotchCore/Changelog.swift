@@ -41,7 +41,8 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
-            Entry("Settings has a What's new tab listing these changes, with pictures."),
+            Entry("Settings has a What's new tab listing these changes, with pictures.",
+                  pullRequest: 34),
             Entry("Inbox cards for failing CI show a pixel chili, and tab counts fit their "
                 + "text.", pullRequest: 32, media: .sprite(.chiliPepper)),
             Entry("The Agents tab is now Sessions; approvals and the PR badge take less "
