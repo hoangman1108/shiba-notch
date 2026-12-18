@@ -1,3 +1,4 @@
+import AppKit
 import NotchCore
 import SwiftUI
 
@@ -53,7 +54,8 @@ struct ToolTile: View {
     }
 }
 
-/// One linear animation drains the ring to the deadline; only the number redraws each second.
+/// One Core Animation drain empties the ring by the deadline; only the number redraws each
+/// second.
 struct CountdownRing: View {
     let createdAt: Date
     let deadline: Date
@@ -75,15 +77,9 @@ struct CountdownRing: View {
 
     var body: some View {
         ZStack {
-            Circle().inset(by: 1).stroke(Theme.progressTrack, lineWidth: 2)
-            Circle()
-                .inset(by: 1)
-                .trim(from: 0, to: fraction)
-                .stroke(
-                    isUrgent ? Theme.statusDanger : Theme.statusAttention,
-                    style: StrokeStyle(lineWidth: 2, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
+            CountdownRingLayer(
+                fraction: fraction, deadline: deadline, isUrgent: isUrgent,
+                drains: !reduceMotion)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let remaining = Self.remaining(until: deadline, at: context.date)
                 Text("\(remaining)")
@@ -97,21 +93,12 @@ struct CountdownRing: View {
         }
         .frame(width: 22, height: 22)
         .accessibilityElement(children: .combine)
-        .onAppear(perform: startDrain)
-    }
-
-    /// The panel's expanded view is rebuilt on every expand, so the drain restarts from the
-    /// time actually left, not from the full window.
-    private func startDrain() {
-        let remaining = deadline.timeIntervalSinceNow
-        guard !reduceMotion, remaining > 0 else { return }
-        withAnimation(.linear(duration: remaining)) { fraction = 0 }
     }
 
     private func tick(remaining: Int, at date: Date) {
         let urgent = remaining <= Self.urgentSeconds
         if urgent != isUrgent {
-            withAnimation(.easeOut(duration: 0.2)) { isUrgent = urgent }
+            isUrgent = urgent
             // The ring's color change is silent to VoiceOver; warn once before the timeout.
             if urgent, remaining > 0 {
                 AccessibilityNotification.Announcement(
@@ -136,6 +123,114 @@ struct CountdownRing: View {
         let total = deadline.timeIntervalSince(createdAt)
         guard total > 0 else { return 0 }
         return CGFloat(min(1, max(0, deadline.timeIntervalSince(date) / total)))
+    }
+}
+
+/// The ring's track and arc as shape layers. A SwiftUI trim animation re-renders the stroke on
+/// the main thread at the display's full rate for the whole approval window; this drain runs in
+/// the render server at a capped rate. The view is rebuilt on every expand, so a drain starts
+/// from the time actually left.
+private struct CountdownRingLayer: NSViewRepresentable {
+    let fraction: CGFloat
+    let deadline: Date
+    let isUrgent: Bool
+    let drains: Bool
+
+    func makeNSView(context: Context) -> CountdownRingView { CountdownRingView() }
+
+    func updateNSView(_ view: CountdownRingView, context: Context) {
+        view.update(fraction: fraction, deadline: deadline, isUrgent: isUrgent, drains: drains)
+    }
+}
+
+final class CountdownRingView: NSView {
+    private static let drainKey = "drain"
+    private static let lineWidth: CGFloat = 2
+    private let track = CAShapeLayer()
+    private let arc = CAShapeLayer()
+    private var drainingTo: Date?
+    private var shownUrgent: Bool?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for shape in [track, arc] {
+            shape.fillColor = nil
+            shape.lineWidth = Self.lineWidth
+            shape.lineCap = .round
+            layer?.addSublayer(shape)
+        }
+        track.strokeColor = Self.cgColor(Theme.progressTrack)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used from a nib") }
+
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        let inset = bounds.insetBy(dx: 1, dy: 1)
+        let path = CGMutablePath()
+        // From 12 o'clock, clockwise on the flipped layer.
+        path.addArc(
+            center: CGPoint(x: inset.midX, y: inset.midY), radius: inset.width / 2,
+            startAngle: -.pi / 2, endAngle: .pi * 3 / 2, clockwise: false)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for shape in [track, arc] {
+            shape.frame = bounds
+            shape.path = path
+        }
+        CATransaction.commit()
+    }
+
+    func update(fraction: CGFloat, deadline: Date, isUrgent: Bool, drains: Bool) {
+        if shownUrgent != isUrgent {
+            CATransaction.begin()
+            CATransaction.setAnimationDuration(shownUrgent == nil ? 0 : 0.2)
+            arc.strokeColor = Self.cgColor(isUrgent ? Theme.statusDanger : Theme.statusAttention)
+            CATransaction.commit()
+            shownUrgent = isUrgent
+        }
+        guard drains else {
+            drainingTo = nil
+            arc.removeAnimation(forKey: Self.drainKey)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            arc.strokeEnd = fraction
+            CATransaction.commit()
+            return
+        }
+        guard drainingTo != deadline else { return }
+        drainingTo = deadline
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // The model keeps the starting value, so a snapshot shows the ring as it is now.
+        arc.strokeEnd = fraction
+        CATransaction.commit()
+        let remaining = deadline.timeIntervalSinceNow
+        guard remaining > 0 else { return }
+        let drain = CABasicAnimation(keyPath: "strokeEnd")
+        drain.fromValue = fraction
+        drain.toValue = 0
+        drain.duration = remaining
+        drain.fillMode = .forwards
+        drain.isRemovedOnCompletion = false
+        // A 22pt ring moves about 2pt a second; 30 Hz is smooth and spares a 120 Hz display.
+        drain.preferredFrameRateRange = CAFrameRateRange(minimum: 10, maximum: 30, preferred: 30)
+        arc.add(drain, forKey: Self.drainKey)
+    }
+
+    /// Dynamic system colors resolved for the panel's dark appearance.
+    private static func cgColor(_ color: Color) -> CGColor {
+        var resolved = NSColor(color).cgColor
+        NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
+            resolved = NSColor(color).cgColor
+        }
+        return resolved
     }
 }
 
