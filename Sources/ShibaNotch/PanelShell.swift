@@ -61,7 +61,7 @@ struct PanelTabBar: View {
             ForEach(textTabs, id: \.self) { tab in
                 TextTabButton(
                     tab: tab,
-                    count: counts[tab] ?? TabCount(),
+                    count: counts[tab],
                     isSelected: selection == tab
                 ) { selection = tab }
             }
@@ -94,7 +94,8 @@ struct PanelTabBar: View {
 
 private struct TextTabButton: View {
     let tab: PanelTab
-    let count: TabCount
+    /// Nil for a tab that never counts anything, so it reserves no slot.
+    let count: TabCount?
     let isSelected: Bool
     let action: () -> Void
 
@@ -104,7 +105,7 @@ private struct TextTabButton: View {
                 Text(tab.title)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
-                countLabel
+                countSlot
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
@@ -116,23 +117,45 @@ private struct TextTabButton: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    @ViewBuilder private var countLabel: some View {
-        if count.isUrgent {
-            Text("\(count.value)")
-                .font(.system(size: 10, weight: .bold).monospacedDigit())
-                .foregroundStyle(Theme.badgeUrgentLabel)
-                .padding(.horizontal, 5)
-                .frame(minWidth: 16, minHeight: 16)
-                .background(Capsule().fill(Theme.badgeUrgent))
-        } else if count.value > 0 {
-            Text("\(count.value)")
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(Theme.textTertiary)
+    /// Always laid out at the width of "99+", so a count appearing or growing never moves the
+    /// tabs after it.
+    @ViewBuilder private var countSlot: some View {
+        if let count {
+            ZStack(alignment: .leading) {
+                urgentBadge("99+").hidden()
+                countLabel(count)
+            }
+            .animation(.smooth(duration: 0.2), value: count)
+            .accessibilityHidden(true)
         }
     }
 
+    @ViewBuilder private func countLabel(_ count: TabCount) -> some View {
+        let text = count.value > 99 ? "99+" : "\(count.value)"
+        Group {
+            if count.isUrgent {
+                urgentBadge(text)
+            } else {
+                Text(text)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+        .contentTransition(.numericText(value: Double(count.value)))
+        .opacity(count.value > 0 ? 1 : 0)
+    }
+
+    private func urgentBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold).monospacedDigit())
+            .foregroundStyle(Theme.badgeUrgentLabel)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(Capsule().fill(Theme.badgeUrgent))
+    }
+
     private var spokenLabel: String {
-        guard count.value > 0 else { return tab.title }
+        guard let count, count.value > 0 else { return tab.title }
         return count.isUrgent
             ? "\(tab.title), \(count.value) waiting on you" : "\(tab.title), \(count.value)"
     }
