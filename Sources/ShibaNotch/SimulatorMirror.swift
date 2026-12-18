@@ -62,6 +62,7 @@ final class SimulatorMirror {
         if showing != device.udid {
             frame = nil
             screenSize = nil
+            error = nil
             showing = device.udid
         }
         while !Task.isCancelled {
@@ -73,6 +74,7 @@ final class SimulatorMirror {
                 await slowTick(device, simctl, reason: .noWindow)
                 continue
             }
+            guard !Task.isCancelled else { return }
             await live(window, device: device, simctl: simctl)
         }
     }
@@ -141,10 +143,12 @@ final class SimulatorMirror {
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(
                 false, onScreenWindowsOnly: false)
-            return content.windows.first {
+            let matches = content.windows.filter {
                 $0.owningApplication?.bundleIdentifier == simulatorBundleID
                     && $0.title == device.name && $0.frame.height > 100
             }
+            // Titles carry no iOS version: two devices of one name cannot be told apart.
+            return matches.count == 1 ? matches.first : nil
         } catch {
             log.error("listing windows failed: \(error.localizedDescription, privacy: .public)")
             return nil
@@ -159,6 +163,7 @@ final class SimulatorMirror {
         let sink = StreamSink { [weak self] image in
             Task { @MainActor in self?.deliver(image) }
         }
+        error = nil
         let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
         do {
             try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: sink.queue)
@@ -175,9 +180,10 @@ final class SimulatorMirror {
         try? await stream.stopCapture()
     }
 
-    private func deliver(_ image: CGImage) {
+    /// `nil` is an idle frame: the stream is alive and the screen has not changed.
+    private func deliver(_ image: CGImage?) {
         lastStreamFrame = .now
-        frame = image
+        if let image { frame = image }
     }
 
     /// Fills in with single captures while the stream stalls, and returns once the window is
@@ -188,6 +194,7 @@ final class SimulatorMirror {
         var lastCheck = ContinuousClock.now
         while !Task.isCancelled {
             try? await Task.sleep(for: Self.captureInterval)
+            guard !Task.isCancelled else { return }
             if ContinuousClock.now - lastStreamFrame > Self.stallAfter,
                 let image = try? await SCScreenshotManager.captureImage(
                     contentFilter: filter, configuration: configuration)
@@ -268,13 +275,14 @@ final class SimulatorMirror {
     }
 }
 
-/// Turns complete stream frames into images off the main actor.
+/// Turns complete stream frames into images off the main actor. Idle frames (an unchanged
+/// screen) arrive as `nil`, so a still screen is not taken for a stalled stream.
 private final class StreamSink: NSObject, SCStreamOutput, Sendable {
     let queue = DispatchQueue(label: "dev.shiba.notch.mirror", qos: .userInteractive)
     private let context = CIContext()
-    private let onFrame: @Sendable (CGImage) -> Void
+    private let onFrame: @Sendable (CGImage?) -> Void
 
-    init(onFrame: @escaping @Sendable (CGImage) -> Void) {
+    init(onFrame: @escaping @Sendable (CGImage?) -> Void) {
         self.onFrame = onFrame
     }
 
@@ -282,22 +290,26 @@ private final class StreamSink: NSObject, SCStreamOutput, Sendable {
         _ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
         of type: SCStreamOutputType
     ) {
-        guard type == .screen, Self.isComplete(sampleBuffer),
-            let pixels = sampleBuffer.imageBuffer
-        else { return }
-        let image = CIImage(cvPixelBuffer: pixels)
-        guard let picture = context.createCGImage(image, from: image.extent) else { return }
-        onFrame(picture)
+        guard type == .screen else { return }
+        switch Self.status(of: sampleBuffer) {
+        case .idle:
+            onFrame(nil)
+        case .complete:
+            guard let pixels = sampleBuffer.imageBuffer else { return }
+            let image = CIImage(cvPixelBuffer: pixels)
+            guard let picture = context.createCGImage(image, from: image.extent) else { return }
+            onFrame(picture)
+        default:
+            return
+        }
     }
 
-    /// Idle and blank frames carry no new picture.
-    private static func isComplete(_ sampleBuffer: CMSampleBuffer) -> Bool {
+    private static func status(of sampleBuffer: CMSampleBuffer) -> SCFrameStatus? {
         guard
             let attachments = CMSampleBufferGetSampleAttachmentsArray(
                 sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-            let raw = attachments.first?[.status] as? Int,
-            let status = SCFrameStatus(rawValue: raw)
-        else { return false }
-        return status == .complete
+            let raw = attachments.first?[.status] as? Int
+        else { return nil }
+        return SCFrameStatus(rawValue: raw)
     }
 }

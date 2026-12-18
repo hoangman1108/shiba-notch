@@ -139,9 +139,10 @@ final class SimulatorModel {
         async let apps = simctl.userApps(shown.udid)
         async let appearance = simctl.appearance(shown.udid)
         async let clock = simctl.hasClockOverride(shown.udid)
-        self.apps = (try? await apps) ?? []
-        self.appearance = try? await appearance
-        clockOverridden = (try? await clock) ?? false
+        let loaded = ((try? await apps) ?? [], try? await appearance, (try? await clock) ?? false)
+        // Another device may have been picked while these ran.
+        guard device?.udid == shown.udid else { return }
+        (self.apps, self.appearance, clockOverridden) = loaded
     }
 
     private func boot(_ picked: SimDevice) async {
@@ -185,7 +186,7 @@ final class SimulatorModel {
         let next = (appearance ?? .light).toggled
         await perform(.appearance) {
             try await self.simctl.setAppearance(device.udid, next)
-            self.appearance = next
+            if self.device?.udid == device.udid { self.appearance = next }
         }
     }
 
@@ -198,7 +199,7 @@ final class SimulatorModel {
             } else {
                 try await self.simctl.overrideClock(device.udid)
             }
-            self.clockOverridden = !overridden
+            if self.device?.udid == device.udid { self.clockOverridden = !overridden }
         }
     }
 
