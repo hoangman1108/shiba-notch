@@ -121,8 +121,7 @@ final class AppModel {
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
-    /// Sessions that need the user come first; the id tiebreak keeps rows from reshuffling
-    /// on every hook event.
+    /// In the order they started, so a row never moves under the pointer; the row shows the phase.
     var sessions: [AgentSession] {
         // A question's only hook event is a PreToolUse, which reads as working.
         let asking = Set(approvals.filter { $0.question != nil }.map(\.sessionId))
@@ -134,7 +133,7 @@ final class AppModel {
                 waiting.phase = .needsInput
                 return waiting
             }
-            .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
+            .sorted(by: AgentSession.displayOrder)
     }
 
     var wingActivity: WingActivity? {
@@ -144,16 +143,6 @@ final class AppModel {
     var banner: NotchBanner? {
         NotchBanner.current(
             approvals: approvals, completions: completions, alertsEnabled: alertsEnabled)
-    }
-
-    private static func rank(_ phase: AgentPhase) -> Int {
-        switch phase {
-        case .waitingForApproval: 0
-        case .needsInput: 1
-        case .working: 2
-        case .idle: 3
-        case .ended: 4
-        }
     }
 
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
