@@ -108,7 +108,7 @@ private struct InboxCICard: View {
 
     var body: some View {
         InboxCard(
-            tile: InboxTile(symbol: "xmark", color: Theme.statusDangerText),
+            tile: CIFailingAvatar(),
             title: "CI failing",
             subject: "\(pr.repo)#\(pr.number)",
             detail: pr.title,

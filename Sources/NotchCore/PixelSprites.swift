@@ -31,6 +31,8 @@ extension PixelSprite {
         "k": PixelColor(0x4A3F36),
         "A": PixelColor(0x9FB3D1),
         "Y": PixelColor(0xF8D878),
+        "R": PixelColor(0xE0442E),
+        "d": PixelColor(0x8E2A20),
     ]
 
     public static let beerMug = PixelSprite(
@@ -132,6 +134,75 @@ extension PixelSprite {
                 ".KKKKKKKKKKKK...",
                 "................",
             ],
+        ]
+    )
+
+    public static let chiliPepper = PixelSprite(
+        name: "chili-pepper",
+        width: 24,
+        height: 24,
+        fps: 2,
+        frames: [
+            [
+                "........................",
+                "........................",
+                "....nn..................",
+                "...nMn..................",
+                "...nj...................",
+                "...nj...................",
+                "....nj..................",
+                "...nnjnn................",
+                "..njjjjjn...............",
+                ".ndjMjjjdd..............",
+                ".dRWWRRRRd..............",
+                ".dRWRRRRRRd.............",
+                ".dRWRRRRRRd.............",
+                ".dRRWRRRRRRd............",
+                ".dRRRWRRRRRRd...........",
+                "..dRRRWRRRRRRd......dd..",
+                "..dRRRRWWRRRRRdd...dRd..",
+                "...dRRRRRWWRRRRRdddRRd..",
+                "....dRRRRRRRRRRRRRRRRd..",
+                ".....ddRRRRRRRRRRRRRd...",
+                ".......ddRRRRRRRRRdd....",
+                ".........dddddddddd.....",
+                "........................",
+                "........................",
+            ],
+            [
+                "........................",
+                "........................",
+                "....nn..................",
+                "...nMn..................",
+                "...nj...................",
+                "...nj...................",
+                "....nj..................",
+                "...nnjnn................",
+                "..njjjjjn...............",
+                ".ndjMjjjdd..............",
+                ".dRRWRRRRd..............",
+                ".dRWWRRRRRd.............",
+                ".dRWRRRRRRd.............",
+                ".dRRWRRRRRRd............",
+                ".dRRRWRRRRRRd...........",
+                "..dRRRRWRRRRRd......dd..",
+                "..dRRRRRWWRRRRdd...dWd..",
+                "...dRRRRRRRWWRRRdddRRd..",
+                "....dRRRRRRRRRRRRRRRRd..",
+                ".....ddRRRRRRRRRRRRRd...",
+                ".......ddRRRRRRRRRdd....",
+                ".........dddddddddd.....",
+                "........................",
+                "........................",
+            ],
+        ],
+        halftone: [
+            "d": 1.0,
+            "n": 1.0,
+            "R": 0.6,
+            "j": 0.6,
+            "M": 0.35,
+            "W": 0.25,
         ]
     )
 
@@ -3835,6 +3906,7 @@ extension PixelSprite {
     public static let all: [PixelSprite] = [
         beerMug,
         catPlead,
+        chiliPepper,
         dachshundRun,
         horseCarousel,
         lilyBloom,

@@ -39,6 +39,10 @@ struct PixelSpriteTests {
         #expect(!mood.sprite.halftone.isEmpty)
     }
 
+    @Test func theChiliHasAHalftoneForTheDotsStyle() {
+        #expect(!PixelSprite.chiliPepper.halftone.isEmpty)
+    }
+
     @Test func theHorsesAreEveryDotWhite() {
         let horses = PixelSprite.horseCarousel
         #expect(horses.palette[PixelSprite.dotKey] == PixelColor(0xFFFFFF))
