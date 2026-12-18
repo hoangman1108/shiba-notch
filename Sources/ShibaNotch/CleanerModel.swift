@@ -63,6 +63,8 @@ final class CleanerModel {
     @ObservationIgnored private var cacheTask: Task<Void, Never>?
     // A cancelled scan can still deliver one buffered update; it must not land in the new one.
     @ObservationIgnored private var generation = 0
+    /// Path to tile position; read only alongside `isScanning`, which changes with it.
+    @ObservationIgnored private var settledRank: [String: Int] = [:]
     @ObservationIgnored private let home: String
     // du on a 7 G worktree and brew/pnpm cleanups outlast the 30 s default.
     @ObservationIgnored private let runner = ProcessRunner(
@@ -126,10 +128,25 @@ final class CleanerModel {
         return caches.first { $0.id == id }
     }
 
-    /// Biggest first once every size is in; scan order until then so tiles do not jump.
+    /// The order the last finished scan settled on; rows it has not placed follow in scan order,
+    /// so tiles keep their places through a rescan.
     func ordered(_ rows: [WorktreeRow]) -> [WorktreeRow] {
-        guard !isScanning else { return rows }
-        return rows.sorted { kilobytes($0) > kilobytes($1) }
+        rows.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+    }
+
+    private func rank(_ row: WorktreeRow) -> Int {
+        settledRank[row.path] ?? .max
+    }
+
+    /// Known rows keep their rank; rows new to this scan follow, biggest first.
+    private func settleOrder() {
+        let known = ordered(allRows).filter { settledRank[$0.path] != nil }
+        let new = allRows.filter { settledRank[$0.path] == nil }
+            .sorted { kilobytes($0) > kilobytes($1) }
+        settledRank = Dictionary(
+            (known + new).enumerated().map { ($1.path, $0) }, uniquingKeysWith: min)
     }
 
     func kilobytes(_ row: WorktreeRow) -> Int64 {
@@ -329,7 +346,9 @@ final class CleanerModel {
         switch update {
         case let .repo(scan): repos.append(scan)
         case let .usage(path, measured): usage[path] = measured
-        case .finished: isScanning = false
+        case .finished:
+            settleOrder()
+            isScanning = false
         }
     }
 
