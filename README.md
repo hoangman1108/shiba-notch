@@ -108,6 +108,16 @@ chips you can click.
   <img src="docs/images/panel-simulator.png" width="960" alt="The Simulator tab: a live mirror of an iPhone 17 Pro showing a notes app, a controls bar with pause, screenshot, record, dark mode and a highlighted 9:41, and beside it the device picker, a deep link field and three of your apps.">
 </p>
 
+Quitting Simulator leaves its devices booted in the background, where they keep using memory.
+When Simulator quits with devices still booted, a banner names them and offers **Shut down**,
+which shuts down only the devices it names. A device an agent boots without opening Simulator
+never brings up the banner, but if Simulator quits while one runs, it is named too, so check the
+list before you click.
+
+<p align="center">
+  <img src="docs/images/banner-simulator-shutdown.png" width="760" alt="A banner under the notch: iPhone 17 Pro is still running. Simulator quit, but the device stays booted. Not now and Shut down.">
+</p>
+
 ## Meet the cast
 
 Every session gets a pixel avatar for its state, so you can read the notch from across the desk.

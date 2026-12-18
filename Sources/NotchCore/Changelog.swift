@@ -41,6 +41,9 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
+            Entry("Quitting Simulator with devices still booted brings up a banner that offers "
+                + "to shut them down.", pullRequest: 38,
+                  media: .screenshot("banner-simulator-shutdown.png")),
             Entry("Codex sessions show in Sessions with a Codex tag, and their approvals "
                 + "come to the notch. Connect Codex in Settings → Agents. The approval banner "
                 + "now keeps its whole question when the project name is long.", pullRequest: 36,
