@@ -57,6 +57,7 @@ struct ExpandedNotchView: View {
             .animation(pageAnimation, value: pageKey)
         }
         .frame(height: panelHeight, alignment: .top)
+        .panelHintHost()
         .onChange(of: panelHeight) { _, height in
             // State starts at 0 on every expand; reporting before measuring would aim the
             // shape at the bare notch height mid-expand.

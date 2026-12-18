@@ -270,7 +270,8 @@ private struct WorktreeTile: View {
         ) {
             model.toggleSelection(.worktree(row.path))
         }
-        .help(row.path)
+        .panelHint(row.path)
+        .accessibilityHint(row.path)
     }
 
     private func badge(verdict: WorktreeVerdict, tone: TileTone) -> String {
@@ -316,7 +317,8 @@ private struct CacheTile: View {
         ) {
             model.toggleSelection(.cache(entry.id))
         }
-        .help(entry.path ?? "")
+        .panelHint(entry.path ?? "")
+        .accessibilityHint(entry.path ?? "")
     }
 
     private var size: String {
