@@ -1,0 +1,26 @@
+{
+  "name": "shiba-notch-promo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "audio": "python3 -I scripts/make_audio.py 39.5",
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Promo out/shiba-notch-promo.mp4",
+    "typecheck": "tsc --noEmit",
+    "poster": "remotion still src/index.ts Poster out/poster.png --frame=0"
+  },
+  "dependencies": {
+    "@react-three/fiber": "9.8.2",
+    "@remotion/cli": "4.0.550",
+    "@remotion/three": "4.0.550",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.550",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "@types/three": "0.180.0",
+    "typescript": "5.9.3"
+  }
+}
