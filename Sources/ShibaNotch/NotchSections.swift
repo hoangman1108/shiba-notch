@@ -15,6 +15,7 @@ struct ExpandedNotchView: View {
     let onCollapse: () -> Void
 
     @State private var contentHeight: CGFloat = 0
+    @State private var footerHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let fadeHeight: CGFloat = 24
@@ -37,14 +38,15 @@ struct ExpandedNotchView: View {
         return "tabs"
     }
 
+    /// The scroll area's height; a pinned footer takes its share of the cap first.
     private var visibleHeight: CGFloat {
         let cap = isPushed || model.panelTab == .device ? detailMaxHeight : tabMaxHeight
-        return max(0, min(contentHeight, cap - notchHeight))
+        return max(0, min(contentHeight, cap - notchHeight - footerHeight))
     }
 
     private var overflows: Bool { contentHeight > visibleHeight + 0.5 }
 
-    private var panelHeight: CGFloat { notchHeight + visibleHeight }
+    private var panelHeight: CGFloat { notchHeight + visibleHeight + footerHeight }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -55,6 +57,7 @@ struct ExpandedNotchView: View {
                     .transition(pageTransition)
             }
             .animation(pageAnimation, value: pageKey)
+            footer
         }
         .frame(height: panelHeight, alignment: .top)
         .panelHintHost()
@@ -113,6 +116,17 @@ struct ExpandedNotchView: View {
         .scrollIndicators(.never)
         .mask { fadeMask }
         .frame(height: visibleHeight)
+    }
+
+    private var footer: some View {
+        VStack(spacing: 0) {
+            if !isPushed && model.panelTab == .prs {
+                PRLegendFooter(prs: model.prs)
+                    .padding(.horizontal, Self.horizontalInset)
+                    .padding(.bottom, 6)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0 }
     }
 
     /// A bottom fade tells the user more rows sit below the edge.
