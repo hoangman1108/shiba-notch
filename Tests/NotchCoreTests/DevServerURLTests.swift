@@ -116,6 +116,35 @@ import Testing
         #expect(url?.absoluteString == "http://localhost:5173/")
     }
 
+    @Test func aServerInAWorktreeUnderTheCheckoutIsNotTheCheckouts() {
+        let worktree = root + "/.claude/worktrees/qa-1234"
+        let repos: Set<String> = [root, worktree]
+        let listeners = [listener(3115, cwd: worktree + "/apps/www")]
+        let fromCheckout = DevServerURL.choose(
+            prompt: nil, remembered: nil, listeners: listeners, projectRoot: root,
+            hasGitEntry: repos.contains)
+        #expect(fromCheckout == nil)
+        let fromWorktree = DevServerURL.choose(
+            prompt: nil, remembered: nil, listeners: listeners, projectRoot: worktree,
+            hasGitEntry: repos.contains)
+        #expect(fromWorktree?.port == 3115)
+    }
+
+    @Test func aSessionInHomeOwnsNoRepoServers() {
+        let url = DevServerURL.choose(
+            prompt: "fill the form", remembered: nil,
+            listeners: [listener(3115, cwd: root + "/apps/www")],
+            projectRoot: "/Users/dev", hasGitEntry: { $0 == root })
+        #expect(url == nil)
+    }
+
+    @Test func aServerInAPlainSubfolderStillCounts() {
+        let url = DevServerURL.choose(
+            prompt: nil, remembered: nil, listeners: [listener(5173, cwd: root + "/apps/www")],
+            projectRoot: root, hasGitEntry: { $0 == root })
+        #expect(url?.port == 5173)
+    }
+
     @Test func aSharedPortStillCountsForTheProject() {
         let url = DevServerURL.choose(
             prompt: nil, remembered: nil,

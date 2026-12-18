@@ -26,15 +26,17 @@ public struct Listener: Sendable, Equatable {
 /// 2. The URL an earlier turn of the session used, while its port still listens, so a session
 ///    keeps comparing the same page.
 /// 3. The lowest port a process listens on whose cwd is the session's project root or inside
-///    it. Claude Code's own loopback listeners share that cwd and are left out.
+///    it, but not inside another repo or worktree nested in it: Claude Code puts worktrees in
+///    the main checkout's `.claude/worktrees/`, and a session in `~` holds every repo. Claude
+///    Code's own loopback listeners share that cwd and are left out.
 ///
 /// The host is always `localhost`: vite binds only `[::1]` and refuses `127.0.0.1`.
 public enum DevServerURL {
     public static func choose(
         prompt: String?, remembered: URL?, usedPorts: Set<Int> = [], listeners: [Listener],
-        projectRoot: String
+        projectRoot: String, hasGitEntry: (String) -> Bool = hasGitEntry(in:)
     ) -> URL? {
-        let owned = ownedPorts(listeners, projectRoot: projectRoot)
+        let owned = ownedPorts(listeners, projectRoot: projectRoot, hasGitEntry: hasGitEntry)
         if let prompt, let named = named(in: prompt), let port = named.port,
            owned.contains(port) || usedPorts.contains(port) {
             return named
@@ -92,14 +94,36 @@ public enum DevServerURL {
         return local.url
     }
 
-    private static func ownedPorts(_ listeners: [Listener], projectRoot: String) -> Set<Int> {
+    /// Whether `directory` holds a `.git`: a folder in a checkout, a file in a worktree.
+    public static func hasGitEntry(in directory: String) -> Bool {
+        FileManager.default.fileExists(atPath: directory + "/.git")
+    }
+
+    private static func ownedPorts(
+        _ listeners: [Listener], projectRoot: String, hasGitEntry: (String) -> Bool
+    ) -> Set<Int> {
         let root = normalized(projectRoot)
         guard root != "/" else { return [] }
         let owned = listeners.filter { listener in
-            !ignoredProcesses.contains(listener.processName)
-                && isInside(normalized(listener.cwd), root: root)
+            let cwd = normalized(listener.cwd)
+            return !ignoredProcesses.contains(listener.processName)
+                && isInside(cwd, root: root)
+                && !isInNestedRepo(cwd, root: root, hasGitEntry: hasGitEntry)
         }
         return Set(owned.map(\.port))
+    }
+
+    /// Whether a folder between `path` and `root`, `path` included and `root` not, holds a
+    /// `.git`: the server then belongs to that repo or worktree, not to the session.
+    private static func isInNestedRepo(
+        _ path: String, root: String, hasGitEntry: (String) -> Bool
+    ) -> Bool {
+        var directory = path
+        while directory != root, directory.count > root.count {
+            if hasGitEntry(directory) { return true }
+            directory = (directory as NSString).deletingLastPathComponent
+        }
+        return false
     }
 
     private static func localURL(port: Int) -> URL? {
