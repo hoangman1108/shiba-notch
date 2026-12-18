@@ -74,8 +74,13 @@ enum PerfProbe {
         let cpu = cpuSeconds(end) - cpuSeconds(start)
         let wakeups = end.ri_pkg_idle_wkups - start.ri_pkg_idle_wkups
             + end.ri_interrupt_wkups - start.ri_interrupt_wkups
+        // CPU time depends on which core ran the work and at what clock; instructions do not.
+        let instructions = Double(end.ri_instructions - start.ri_instructions)
+        let cycles = Double(end.ri_cycles - start.ri_cycles)
         print("""
             {"cpu_ms_per_s": \(cpu * 1000 / elapsed), \
+            "minstructions_per_s": \(instructions / 1e6 / elapsed), \
+            "ghz": \(cpu > 0 ? cycles / cpu / 1e9 : 0), \
             "wakeups_per_s": \(Double(wakeups) / elapsed), \
             "footprint_mb": \(Double(end.ri_phys_footprint) / 1_048_576), \
             "window_visible": \(visible)}
