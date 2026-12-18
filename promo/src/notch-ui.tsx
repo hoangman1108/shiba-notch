@@ -214,7 +214,11 @@ export const PANEL_TABS: Tab[] = [
   {label: 'Chat'},
 ];
 
-export const Tabs: React.FC<{tabs: Tab[]; position: number}> = ({tabs, position}) => {
+export const Tabs: React.FC<{tabs: Tab[]; position: number; pill?: boolean}> = ({
+  tabs,
+  position,
+  pill = true,
+}) => {
   const lefts = TAB_WIDTHS.map((_, i) => TAB_WIDTHS.slice(0, i).reduce((a, b) => a + b, 0));
   const pillLeft = interpolate(position, lefts.map((_, i) => i), lefts, clamp);
   const pillWidth = interpolate(position, TAB_WIDTHS.map((_, i) => i), TAB_WIDTHS, clamp);
@@ -228,6 +232,7 @@ export const Tabs: React.FC<{tabs: Tab[]; position: number}> = ({tabs, position}
           height: 58,
           borderRadius: 999,
           background: '#2b2b2b',
+          opacity: pill ? 1 : 0,
         }}
       />
       {tabs.map((tab, i) => (
@@ -240,7 +245,7 @@ export const Tabs: React.FC<{tabs: Tab[]; position: number}> = ({tabs, position}
             alignItems: 'center',
             justifyContent: 'center',
             gap: 10,
-            color: Math.round(position) === i ? UI.text : '#c8c8c8',
+            color: pill && Math.round(position) === i ? UI.text : '#c8c8c8',
           }}
         >
           {tab.label}

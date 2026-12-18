@@ -2,6 +2,7 @@ import {AbsoluteFill, Sequence} from 'remotion';
 import {Approval} from './scenes/Approval';
 import {Cast} from './scenes/Cast';
 import {Chat} from './scenes/Chat';
+import {Cleaner} from './scenes/Cleaner';
 import {Finished} from './scenes/Finished';
 import {Hook} from './scenes/Hook';
 import {Notch} from './scenes/Notch';
@@ -19,6 +20,7 @@ const ORDER: [SceneKey, React.FC, [number, number]][] = [
   ['finished', Finished, [50, 20]],
   ['panels', Panels, [50, 60]],
   ['chat', Chat, [75, 50]],
+  ['cleaner', Cleaner, [50, 0]],
   ['cast', Cast, [50, 50]],
   ['settings', Settings, [30, 45]],
   ['outro', Outro, [25, 50]],

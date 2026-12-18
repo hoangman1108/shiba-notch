@@ -5,7 +5,7 @@ type Cue = {at: number; name: string; volume: number};
 
 const s = (key: SceneKey, offset: number) => SCENES[key].from + offset;
 
-const TRANSITIONS: SceneKey[] = ['notch', 'approval', 'finished', 'panels', 'chat', 'cast', 'settings', 'outro'];
+const TRANSITIONS: SceneKey[] = ['notch', 'approval', 'finished', 'panels', 'chat', 'cleaner', 'cast', 'settings', 'outro'];
 
 export const CUES: Cue[] = [
   {at: 0, name: 'shimmer', volume: 0.5},
@@ -23,6 +23,12 @@ export const CUES: Cue[] = [
   {at: s('chat', 100), name: 'whoosh', volume: 0.35},
   {at: s('chat', 145), name: 'click', volume: 0.9},
   {at: s('chat', 147), name: 'chime', volume: 0.45},
+  {at: s('cleaner', 56), name: 'tick', volume: 0.45},
+  {at: s('cleaner', 84), name: 'click', volume: 0.85},
+  {at: s('cleaner', 86), name: 'drop', volume: 0.4},
+  {at: s('cleaner', 118), name: 'click', volume: 0.85},
+  {at: s('cleaner', 124), name: 'whoosh', volume: 0.4},
+  {at: s('cleaner', 140), name: 'chime', volume: 0.5},
   ...[0, 1, 2, 3].map((i) => ({at: s('cast', 10 + i * 6), name: `blip${i}`, volume: 0.35})),
   ...[0, 1, 2].map((i) => ({at: s('settings', i * 15), name: 'tick', volume: 0.35})),
   {at: s('settings', 45), name: 'pop', volume: 0.7},
