@@ -348,6 +348,7 @@ public struct PRService: Sendable {
             enriched.checksPassed = status.checks.passed
             enriched.checksTotal = status.checks.total
             enriched.reviewDecision = status.reviewDecision
+            enriched.headSha = status.headSha
             if let review = reviews[status.id] {
                 enriched.headRefName = review.headRefName
                 enriched.unresolvedThreads = review.unresolvedThreads
@@ -435,7 +436,7 @@ extension PRService {
         return """
             query { nodes(ids: [\(literals.joined(separator: ","))]) { ... on PullRequest { id \
             headRefName reviewThreads(first: 100) { nodes { isResolved } } \
-            reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state \
+            reviewDecision commits(last: 1) { nodes { commit { oid statusCheckRollup { state \
             contexts(first: 100) { totalCount nodes { __typename \
             ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } } } } }
             """
@@ -455,7 +456,8 @@ extension PRService {
                 rollup?.contexts.nodes, rollupState: rollup?.state,
                 totalCount: rollup?.contexts.totalCount)
             return NodeStatus(
-                id: node.id, checks: checks, reviewDecision: node.reviewDecision.nonEmpty)
+                id: node.id, checks: checks, reviewDecision: node.reviewDecision.nonEmpty,
+                headSha: node.commits?.nodes.last?.commit.oid)
         }
     }
 
@@ -544,6 +546,7 @@ struct NodeStatus: Equatable {
     let id: String
     let checks: CheckSummary
     let reviewDecision: String?
+    var headSha: String?
 }
 
 /// A `statusCheckRollup` entry: CheckRun has status + conclusion, StatusContext has state.
@@ -628,6 +631,7 @@ struct GraphQLResponse: Decodable {
     }
 
     struct Commit: Decodable {
+        let oid: String?
         let statusCheckRollup: Rollup?
     }
 

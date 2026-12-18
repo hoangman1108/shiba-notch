@@ -27,6 +27,12 @@ final class AppModel {
     private(set) var wingActivity: WingActivity?
     private(set) var collapsedSummary = CollapsedNotchView.spokenSummary([], activity: nil)
     var inboxCompletions = InboxCompletions()
+    var ciDismissals = CIDismissals(
+        shaByPR: UserDefaults.standard.dictionary(forKey: AppModel.ciDismissalsKey)
+            as? [String: String] ?? [:]
+    ) {
+        didSet { UserDefaults.standard.set(ciDismissals.shaByPR, forKey: Self.ciDismissalsKey) }
+    }
     private(set) var activityLog = ToolActivityLog()
     var panelTab: PanelTab = .sessions
     /// The agent whose detail view is pushed inside the Sessions tab.
@@ -136,6 +142,7 @@ final class AppModel {
     static let alertsDisabledKey = "completionAlertsDisabled"
     static let hotKeyUsesKey = "hotKeyUses"
     static let keepAgentFilesKey = "keepAgentFiles"
+    static let ciDismissalsKey = "ciDismissals"
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
@@ -476,6 +483,7 @@ final class AppModel {
             let fetched = try await service.fetch(watchedRepos: repos)
             guard !Task.isCancelled else { return }
             prs = fetched
+            ciDismissals.prune(keeping: fetched)
             prsLoaded = true
             prError = nil
         } catch {

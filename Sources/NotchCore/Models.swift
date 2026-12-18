@@ -211,6 +211,8 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
     public var headRefName: String
     /// nil when not fetched (watched-repo listings carry no review threads).
     public var unresolvedThreads: Int?
+    /// The head commit's SHA, from the GraphQL enrichment; nil for watched-repo listings.
+    public var headSha: String?
 
     public init(
         repo: String,
@@ -225,7 +227,8 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
         reviewDecision: String? = nil,
         updatedAt: Date? = nil,
         headRefName: String = "",
-        unresolvedThreads: Int? = nil
+        unresolvedThreads: Int? = nil,
+        headSha: String? = nil
     ) {
         self.repo = repo
         self.number = number
@@ -240,5 +243,6 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
         self.updatedAt = updatedAt
         self.headRefName = headRefName
         self.unresolvedThreads = unresolvedThreads
+        self.headSha = headSha
     }
 }
