@@ -17,8 +17,10 @@ extension PullRequest {
     public var readiness: PRReadiness {
         if isDraft { return .draft }
         switch (ciState, mergeStateStatus) {
-        case (.failing, _), (_, "DIRTY"), (_, "UNSTABLE"): return .needsFix
+        case (.failing, _), (_, "DIRTY"): return .needsFix
+        // GitHub calls a still-running optional check UNSTABLE too, so running CI goes first.
         case (.pending, _): return .running
+        case (_, "UNSTABLE"): return .needsFix
         case (_, "CLEAN"): return .ready
         case (.none, _): return .noCI
         case (.passing, _): return .waiting

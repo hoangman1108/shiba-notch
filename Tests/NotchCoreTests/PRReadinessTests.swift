@@ -35,6 +35,7 @@ private func pr(
     @Test func conflictBeatsRunningCI() {
         #expect(pr(ci: .pending, merge: "DIRTY").readiness == .needsFix)
         #expect(pr(ci: .pending, merge: "BLOCKED").readiness == .running)
+        #expect(pr(ci: .pending, merge: "UNSTABLE").readiness == .running)
     }
 
     @Test func draftsStayDraftWhateverTheirCI() {
