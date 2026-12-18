@@ -80,6 +80,7 @@ final class SettingsWindowController {
 enum SettingsTab: Hashable {
     case general
     case agents
+    case whatsNew
 }
 
 @MainActor
@@ -134,6 +135,7 @@ struct SettingsView: View {
             Picker("Section", selection: $selection.tab) {
                 Text("General").tag(SettingsTab.general)
                 Text("Agents").tag(SettingsTab.agents)
+                Text("What's new").tag(SettingsTab.whatsNew)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -142,6 +144,7 @@ struct SettingsView: View {
             switch selection.tab {
             case .general: general
             case .agents: AgentsSettingsView(hooks: model.agentHooks)
+            case .whatsNew: WhatsNewSettingsView()
             }
         }
     }

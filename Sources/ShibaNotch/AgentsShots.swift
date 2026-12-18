@@ -3,8 +3,9 @@ import AppKit
 import NotchCore
 import SwiftUI
 
-/// Renders Settings → Agents in each hook status, and the Inbox's first-run link, from settings
-/// files it writes under the output folder. Never reads or writes `~/.claude/settings.json`.
+/// Renders Settings → Agents in each hook status, Settings → What's new, and the Inbox's
+/// first-run link, from settings files it writes under the output folder. Never reads or writes
+/// `~/.claude/settings.json`.
 @MainActor
 enum AgentsShots {
     static let flag = "--agents-shots"
@@ -71,6 +72,7 @@ enum AgentsShots {
                             + "from the installed copy, so hooks never point at a build folder."
             ) { _ in },
             inbox(settingsURL: fixtures.appendingPathComponent("inbox/settings.json")),
+            whatsNew(),
         ]
     }
 
@@ -80,6 +82,16 @@ enum AgentsShots {
         for event in events { hooks[event] = nil }
         settings["hooks"] = hooks
         try Data(settings.formatted().utf8).write(to: url)
+    }
+
+    /// Screenshots show only when the binary runs inside a bundle with Resources/WhatsNew.
+    private static func whatsNew() -> Scene {
+        let selection = SettingsSelection()
+        selection.tab = .whatsNew
+        let view = SettingsView(model: AppModel(), selection: selection)
+            .background(Color(nsColor: .windowBackgroundColor))
+        return Scene(name: "settings-whats-new", size: CGSize(width: 480, height: 640),
+                     view: AnyView(view))
     }
 
     private static func inbox(settingsURL: URL) -> Scene {
