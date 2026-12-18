@@ -8,6 +8,8 @@ import os
 final class AppModel {
     private(set) var approvals: [PendingApproval] = []
     private(set) var prs: [PullRequest] = []
+    /// False until the first gh fetch answers, so the PRs tab does not claim there are none.
+    private(set) var prsLoaded = false
     private(set) var prError: String?
     private(set) var configError: String?
     private(set) var hotKeyError: String?
@@ -424,6 +426,7 @@ final class AppModel {
         guard let ghPath = PRService.locateGH() else {
             prError = "gh not found, install with brew install gh"
             prs = []
+            prsLoaded = true
             prLookup = nil
             return
         }
@@ -451,12 +454,14 @@ final class AppModel {
             let fetched = try await service.fetch(watchedRepos: repos)
             guard !Task.isCancelled else { return }
             prs = fetched
+            prsLoaded = true
             prError = nil
         } catch {
             guard !Task.isCancelled else { return }
             if case let .partial(pullRequests, _)? = error as? PRServiceError {
                 prs = pullRequests
             }
+            prsLoaded = true
             prError = "Could not load pull requests: \(error.localizedDescription)\n"
                 + "Check that gh auth status passes in Terminal. "
                 + "ShibaNotch tries again in \(config.prRefreshSeconds) s."
@@ -513,6 +518,7 @@ extension AppModel {
         }
         approvals = state.approvals
         prs = state.prs
+        prsLoaded = true
         for completion in state.completions {
             _ = completions.add(
                 completion, now: now, approvalPending: false, panelExpanded: false)

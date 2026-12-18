@@ -47,6 +47,7 @@ private func roleRank(_ role: PRRole) -> Int {
 
 struct PullRequestsSection: View {
     let prs: [PullRequest]
+    var isLoading = false
     @AppStorage("pullRequestTab") private var tab: PRTab = .mine
 
     var body: some View {
@@ -59,7 +60,11 @@ struct PullRequestsSection: View {
                 PRTabBar(selection: $tab, prs: prs)
             }
             if groups.isEmpty {
-                EmptyStateRow(title: tab.emptyTitle, subtitle: tab.emptySubtitle)
+                if isLoading {
+                    PRLoadingRow()
+                } else {
+                    EmptyStateRow(title: tab.emptyTitle, subtitle: tab.emptySubtitle)
+                }
             }
             // 12 between groups, half the 24 between sections, so Open and Draft read as
             // parts of one pull request block.
@@ -80,6 +85,28 @@ struct PullRequestsSection: View {
             }
             .animation(.easeOut(duration: 0.15), value: tab)
         }
+    }
+}
+
+/// Stands in for the empty state, at its height, until the first gh fetch answers.
+private struct PRLoadingRow: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+                .frame(width: glyphColumnWidth, height: glyphColumnWidth)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Loading pull requests")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                Text("Asking gh for yours and the ones waiting on your review.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

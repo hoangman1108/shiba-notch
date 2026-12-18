@@ -158,7 +158,7 @@ private struct PanelTabContent: View {
                 ReadyToCleanSection(model: model)
             case .prs:
                 if let error = model.prError { ErrorBanner(text: error) }
-                PullRequestsSection(prs: model.prs)
+                PullRequestsSection(prs: model.prs, isLoading: !model.prsLoaded)
             case .cleaner:
                 CleanerSection(model: model.cleaner)
             case .chat:
