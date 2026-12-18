@@ -23,7 +23,7 @@ const Segmented: React.FC<{options: string[]; position: number; width: number}> 
 }) => {
   const slot = (width - 8) / options.length;
   return (
-    <div style={{position: 'relative', display: 'flex', width, height: 52, padding: 4, borderRadius: 12, background: '#2b2b2e'}}>
+    <div style={{position: 'relative', display: 'flex', width, height: 52, padding: 4, boxSizing: 'border-box', borderRadius: 12, background: '#2b2b2e'}}>
       <div
         style={{
           position: 'absolute',
