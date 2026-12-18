@@ -37,6 +37,7 @@
         case attached
         case ask
         case code
+        case desktop
 
         var canvasSize: CGSize {
             switch self {
@@ -46,6 +47,7 @@
             case .attached: CGSize(width: 960, height: 520)
             case .ask: CGSize(width: 960, height: 520)
             case .code: CGSize(width: 960, height: 520)
+            case .desktop: CGSize(width: 960, height: 520)
             }
         }
 
@@ -63,6 +65,7 @@
                 case .attached: [fixtures.attached]
                 case .ask: [fixtures.asked, fixtures.finished, fixtures.older]
                 case .code: [fixtures.coding]
+                case .desktop: [fixtures.movedToDesktop]
                 }
             for chat in chats { try store.save(chat) }
 
@@ -244,6 +247,12 @@
                             + "you can't let an `await` suspend in the middle of the work.",
                         minutesAgo: 3),
                 ])
+        }
+
+        var movedToDesktop: Chat {
+            var chat = finished
+            chat.movedToDesktopAt = now.addingTimeInterval(-60)
+            return chat
         }
 
         var streaming: Chat {

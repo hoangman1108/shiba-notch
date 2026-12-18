@@ -431,9 +431,14 @@ extension AppModel {
     }
 
     /// Hands this chat's Claude session to Claude Desktop, which lists it from then on. The
-    /// notch keeps the chat, but a message sent from both places would write one session twice.
+    /// notch keeps the chat as it was and stops sending: a message sent from both places would
+    /// write one session twice. The chat counts as moved from the click on, so nothing is sent
+    /// while `claude --desktop` runs; a handoff that fails takes the move back.
     func openChatInDesktop(_ id: UUID) async {
-        guard let chat = chat.chat(id) else { return }
+        guard let chat = chat.chat(id), !self.chat.isAnswering(id) else { return }
+        var handedOff = chat.isInDesktop
+        if !handedOff { self.chat.setMovedToDesktop(id, at: .now) }
+        defer { if !handedOff { self.chat.setMovedToDesktop(id, at: nil) } }
         let directory: URL
         do {
             directory = try self.chat.directory(for: chat)
@@ -457,7 +462,8 @@ extension AppModel {
         do {
             _ = try await ProcessRunner(timeout: .seconds(30))
                 .run(executable, Array(launch.dropFirst()))
-            chatNotice = "Opened in Claude Desktop. Keep going there, not here."
+            handedOff = true
+            chatNotice = nil
         } catch ProcessRunnerError.nonZeroExit(_, _, let stderr, let stdout) {
             let output = stdout.isEmpty ? Data(stderr.utf8) : stdout
             chatNotice = ChatCommand.desktopHandoffMessage(output)

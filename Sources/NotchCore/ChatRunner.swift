@@ -162,7 +162,7 @@ public final class ChatRunner {
         let draft = ChatDraft(
             text: draft.text.trimmingCharacters(in: .whitespacesAndNewlines),
             attachments: draft.attachments)
-        guard !draft.isEmpty, chat(id) != nil else { return }
+        guard !draft.isEmpty, let chat = chat(id), !chat.isInDesktop else { return }
         if let activity = activities[id] {
             let queued = activity.queued?.appending(draft) ?? draft
             activities[id]?.queued = queued
@@ -174,6 +174,12 @@ public final class ChatRunner {
         update(id, now: now) { $0.messages.append(message) }
         activities[id] = ChatActivity()
         Task { await run(id, message: draft, allowRestart: true) }
+    }
+
+    /// `nil` takes a move back that failed. Without a new `updatedAt`: the move is not a
+    /// message, so the chat keeps its place.
+    public func setMovedToDesktop(_ id: UUID, at date: Date?) {
+        update(id) { $0.movedToDesktopAt = date }
     }
 
     public func stop(_ id: UUID) {
@@ -438,7 +444,7 @@ public final class ChatRunner {
             errorMessage: activity.failure?.message, at: now)
         update(id, now: now) { $0.messages.append(message) }
         guard let queued = activity.queued else { return }
-        if status == .done {
+        if status == .done, chat(id)?.isInDesktop == false {
             send(queued, to: id, now: now)
         } else {
             returnedDrafts[id] = queued

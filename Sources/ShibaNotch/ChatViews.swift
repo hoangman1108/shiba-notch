@@ -338,6 +338,9 @@ private struct ChatRow: View {
                         if isAnswering {
                             Text("·").foregroundStyle(Theme.textTertiary)
                             Text("Answering").foregroundStyle(Theme.statusWorkingText)
+                        } else if chat.isInDesktop {
+                            Text("·").foregroundStyle(Theme.textTertiary)
+                            Text("In Claude Desktop").foregroundStyle(Theme.textSecondary)
                         }
                     }
                     .font(.system(size: 11))

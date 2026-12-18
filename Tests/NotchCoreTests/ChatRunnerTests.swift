@@ -284,4 +284,56 @@ import Testing
         #expect(reloaded.chats.map(\.id) == [second, first])
         #expect(reloaded.chats.first?.sessionStarted == true)
     }
+
+    @Test func chatMovedToDesktopSendsNothingAndStaysMovedAfterReload() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let (runner, _) = fake.runner()
+        let id = try #require(runner.startChat(agent: .claude, model: nil, text: "a"))
+        try await waitUntilIdle(runner, id)
+        let movedAt = Date(timeIntervalSince1970: 1_800_000_000)
+
+        runner.setMovedToDesktop(id, at: movedAt)
+        runner.send("b", to: id)
+
+        #expect(!runner.isAnswering(id))
+        #expect(runner.chat(id)?.messages.count == 2)
+        #expect(fake.promptLog == ["a"])
+        let (reloaded, _) = fake.runner()
+        #expect(reloaded.chat(id)?.movedToDesktopAt == movedAt)
+    }
+
+    @Test func chatSavedBeforeTheDesktopMoveExistedIsNotInDesktop() throws {
+        let json = """
+            {"agent":"claude","createdAt":"2026-01-01T00:00:00.000Z",
+             "id":"7C9E6679-7425-40DE-944B-E07FC1F90AE7","messages":[],
+             "sessionStarted":true,"updatedAt":"2026-01-01T00:00:00.000Z"}
+            """
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data(json.utf8).write(
+            to: directory.appendingPathComponent("7C9E6679-7425-40DE-944B-E07FC1F90AE7.json"))
+
+        let loaded = ChatStore(directory: directory).loadAll()
+
+        #expect(loaded.unreadable.isEmpty)
+        #expect(loaded.chats.first?.isInDesktop == false)
+    }
+
+    @Test func messageQueuedBeforeTheMoveToDesktopComesBackToTheField() async throws {
+        let fake = try ChatFakeCLI()
+        defer { fake.remove() }
+        let (runner, _) = fake.runner()
+        let id = try #require(runner.startChat(agent: .claude, model: nil, text: "slow please"))
+        try await waitFor { runner.activities[id]?.text.contains("one") == true }
+        runner.send("queued", to: id)
+
+        runner.setMovedToDesktop(id, at: .now)
+        try await waitUntilIdle(runner, id)
+
+        #expect(runner.takeReturnedDraft(id)?.text == "queued")
+        #expect(fake.promptLog == ["slow please"])
+    }
 }

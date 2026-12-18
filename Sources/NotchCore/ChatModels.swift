@@ -123,6 +123,10 @@ public struct Chat: Codable, Equatable, Identifiable, Sendable {
     public let createdAt: Date
     public var updatedAt: Date
     public var messages: [ChatMessage]
+    /// Set once the session was handed to Claude Desktop. Its new messages never come back
+    /// here, and a send from both places would write one session twice, so the notch stops
+    /// sending.
+    public var movedToDesktopAt: Date?
 
     public init(
         id: UUID = UUID(), agent: ChatAgent, model: String?, mode: ChatMode = .chat,
@@ -141,6 +145,8 @@ public struct Chat: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var effectiveMode: ChatMode { mode ?? .chat }
+
+    public var isInDesktop: Bool { movedToDesktopAt != nil }
 
     public var project: URL? {
         projectPath.map { URL(fileURLWithPath: $0, isDirectory: true) }
