@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 import ImageIO
 import NotchCore
 import Observation
@@ -23,7 +22,13 @@ final class SimulatorMirror {
         case noWindow
     }
 
+    /// The still picture shown: a staged frame, a `simctl` screenshot or a stall capture.
     private(set) var frame: CGImage?
+    /// Pixels of the streamed frame in `liveLayer`; set while it, not `frame`, is shown.
+    private(set) var liveSize: CGSize?
+    @ObservationIgnored let liveLayer = SimulatorMirror.makeLiveLayer()
+    /// Keeps the shown surface out of the stream's buffer pool until the next frame.
+    @ObservationIgnored private var liveBuffer: CVPixelBuffer?
     private(set) var mode: Mode?
     /// Native pixels of the device screen, from the last `simctl` screenshot.
     private(set) var screenSize: CGSize?
@@ -63,6 +68,7 @@ final class SimulatorMirror {
         #endif
         if showing != device.udid {
             frame = nil
+            dropLive()
             screenSize = nil
             error = nil
             showing = device.udid
@@ -97,13 +103,24 @@ final class SimulatorMirror {
         #endif
     }
 
+    private func show(_ image: CGImage) {
+        frame = image
+        dropLive()
+        countShown()
+    }
+
+    private func dropLive() {
+        if liveSize != nil { liveSize = nil }
+        liveBuffer = nil
+        liveLayer.contents = nil
+    }
+
     // MARK: Slow path
 
     private func slowTick(_ device: SimDevice, _ simctl: Simctl, reason: SlowReason) async {
         mode = .slow(reason)
         if let image = await screenshot(device, simctl, type: "jpeg") {
-            frame = Self.mirrorSized(image) ?? image
-            countShown()
+            show(Self.mirrorSized(image) ?? image)
         }
         try? await Task.sleep(for: Self.slowInterval)
     }
@@ -169,8 +186,8 @@ final class SimulatorMirror {
         let crop = await screenRect(in: window, device: device, simctl: simctl)
         let configuration = Self.configuration(crop: crop)
         let filter = SCContentFilter(desktopIndependentWindow: window)
-        let sink = StreamSink { [weak self] image in
-            Task { @MainActor in self?.deliver(image) }
+        let sink = StreamSink { [weak self] frame in
+            Task { @MainActor in self?.deliver(frame?.pixels) }
         }
         error = nil
         let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
@@ -189,13 +206,27 @@ final class SimulatorMirror {
         try? await stream.stopCapture()
     }
 
-    /// `nil` is an idle frame: the stream is alive and the screen has not changed.
-    private func deliver(_ image: CGImage?) {
+    /// `nil` is an idle frame: the stream is alive and the screen has not changed. A new frame
+    /// goes straight to `liveLayer`; SwiftUI only hears of the first one and of size changes.
+    private func deliver(_ pixels: CVPixelBuffer?) {
         lastStreamFrame = .now
-        if let image {
-            frame = image
-            countShown()
+        guard let pixels, let surface = CVPixelBufferGetIOSurface(pixels) else { return }
+        liveLayer.contents = surface.takeUnretainedValue()
+        liveBuffer = pixels
+        let size = CGSize(
+            width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels))
+        if liveSize != size {
+            liveSize = size
+            frame = nil
         }
+        countShown()
+    }
+
+    nonisolated private static func makeLiveLayer() -> CALayer {
+        let layer = CALayer()
+        layer.contentsGravity = .resizeAspectFill
+        layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+        return layer
     }
 
     /// Fills in with single captures while the stream stalls, and returns once the window is
@@ -211,8 +242,7 @@ final class SimulatorMirror {
                 let image = try? await SCScreenshotManager.captureImage(
                     contentFilter: filter, configuration: configuration)
             {
-                frame = image
-                countShown()
+                show(image)
             }
             guard ContinuousClock.now - lastCheck > Self.windowCheckInterval else { continue }
             lastCheck = .now
@@ -282,20 +312,26 @@ final class SimulatorMirror {
         configuration.height = Int(crop.height * 2)
         configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         configuration.showsCursor = false
-        configuration.queueDepth = 3
+        // The shown frame and the one Core Animation may still be drawing stay out of the pool.
+        configuration.queueDepth = 5
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
+        configuration.colorSpaceName = CGColorSpace.sRGB
         return configuration
     }
 }
 
-/// Turns complete stream frames into images off the main actor. Idle frames (an unchanged
-/// screen) arrive as `nil`, so a still screen is not taken for a stalled stream.
+/// A frame handed once from the stream's queue to the main actor, and never written to.
+private struct StreamFrame: @unchecked Sendable {
+    let pixels: CVPixelBuffer
+}
+
+/// Hands complete stream frames' pixel buffers on. Idle frames (an unchanged screen) arrive as
+/// `nil`, so a still screen is not taken for a stalled stream.
 private final class StreamSink: NSObject, SCStreamOutput, Sendable {
     let queue = DispatchQueue(label: "dev.shiba.notch.mirror", qos: .userInteractive)
-    private let context = CIContext()
-    private let onFrame: @Sendable (CGImage?) -> Void
+    private let onFrame: @Sendable (StreamFrame?) -> Void
 
-    init(onFrame: @escaping @Sendable (CGImage?) -> Void) {
+    init(onFrame: @escaping @Sendable (StreamFrame?) -> Void) {
         self.onFrame = onFrame
     }
 
@@ -309,9 +345,7 @@ private final class StreamSink: NSObject, SCStreamOutput, Sendable {
             onFrame(nil)
         case .complete:
             guard let pixels = sampleBuffer.imageBuffer else { return }
-            let image = CIImage(cvPixelBuffer: pixels)
-            guard let picture = context.createCGImage(image, from: image.extent) else { return }
-            onFrame(picture)
+            onFrame(StreamFrame(pixels: pixels))
         default:
             return
         }
