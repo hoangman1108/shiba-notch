@@ -69,6 +69,7 @@ enum ShotScene: String, CaseIterable {
     case agents = "panel-agents"
     case inbox = "panel-inbox"
     case prs = "panel-prs"
+    case simulator = "panel-simulator"
     case approval = "banner-approval"
     case finished = "banner-finished"
     case wings = "notch-wings"
@@ -79,6 +80,7 @@ enum ShotScene: String, CaseIterable {
         case .agents: CGSize(width: 960, height: 422)
         case .inbox: CGSize(width: 960, height: 404)
         case .prs: CGSize(width: 960, height: 285)
+        case .simulator: CGSize(width: 960, height: 640)
         case .approval, .finished: CGSize(width: 760, height: 120)
         case .wings: CGSize(width: 760, height: 72)
         }
@@ -98,6 +100,9 @@ enum ShotScene: String, CaseIterable {
         case .agents: model.panelTab = .sessions
         case .inbox: model.panelTab = .inbox
         case .prs: model.panelTab = .prs
+        case .simulator:
+            model.panelTab = .device
+            model.simulator = SimulatorShot.model()
         case .approval, .finished, .wings: break
         }
         layout.mode = mode
@@ -112,7 +117,7 @@ enum ShotScene: String, CaseIterable {
 
     private var mode: NotchMode {
         switch self {
-        case .agents, .inbox, .prs: .expanded
+        case .agents, .inbox, .prs, .simulator: .expanded
         case .approval, .finished: .banner
         case .wings: .collapsed
         }

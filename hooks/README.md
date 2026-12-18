@@ -163,6 +163,9 @@ ln -s /path/to/shiba-notch/hooks/shiba ~/.local/bin/shiba
   card. From a script outside an agent session the card has no Open button.
 - `shiba send <file>…` puts up to 10 files in the Inbox as a Photos or Files card, with Quick
   Look, Reveal and Attach to reply. It stays until closed.
+- `shiba sim-shot [file.png]` saves a PNG of the simulator the Simulator tab shows (else the
+  first booted one) and prints its path; without a file it writes one in `$TMPDIR`. The tab
+  says "An agent saved …" while it shows that device. It exits 1 when no simulator runs.
 
 The session comes from `CLAUDE_CODE_SESSION_ID`, which Claude Code sets for the commands it
 runs; without it the app picks the live session whose folder holds the current directory.
@@ -193,9 +196,9 @@ For a mobile app, the screenshots come from the simulator or emulator. Add the l
 your platform to the snippet:
 
 ```markdown
-Take iOS Simulator screenshots with `xcrun simctl io booted screenshot <file>.png`.
+Take iOS Simulator screenshots with `shiba sim-shot <file>.png`.
 Take Android emulator screenshots with `adb exec-out screencap -p > <file>.png`.
 ```
 
 ShibaNotch's own page capture only sees localhost web pages, so a simulator or emulator
-screen reaches the notch only through `shiba proof`.
+screen reaches the Before/After viewer only through `shiba proof`.

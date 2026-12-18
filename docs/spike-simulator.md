@@ -108,3 +108,20 @@ Estimate: mirror with fallback and crop 1.5–2 days; controls bar and app list 
 Not proven yet: the bezel crop rect, the minimized-window case, WindowServer cost at 15 vs
 30 fps measured separately, the CPU cost of polling `captureImage` every 100 ms, and the
 Screen Recording prompt flow for ShibaNotch's own bundle.
+
+## Bezel crop (phase 8, 2026-12-18)
+
+Measured on an iPhone 17e (iOS 26.5) window of 452×950 pt: the screen sits at (31, 84) pt, 390×844
+pt, below a 52 pt toolbar and inside the bezel. Rather than a fixed inset per device family, the
+app finds the rect at run time (`ScreenLocator`): a `simctl io screenshot` is matched against a
+capture of the window over every horizontally centered rect with the screen's aspect. On real
+captures it returns (32, 84–86) 388×841, a point or two inside the screen edge, in about 0.8 s in
+a debug build. The match needs a screen that holds still during the ~1 s screenshot: one taken
+while Simulator was opening cropped 22 pt too low, so the window is captured before and after the
+screenshot, a match is used only when both agree, and the result is kept per device and window
+size (proof level 4).
+
+Without a Simulator window (device booted headless, or Simulator quit), the mirror falls back to
+`simctl` JPEG stills every 2 s, which works with no permission (level 4). The Screen Recording
+prompt for the installed bundle is still unproven: the checks ran as a child of an app that
+already held the grant.

@@ -32,7 +32,8 @@ public enum HookServerError: Error, Equatable, CustomStringConvertible {
 
 /// Minimal HTTP/1.1 server on a Unix domain socket for `hooks/notch-hook.sh`.
 /// Routes: POST /event, POST /approval, POST /question, GET /state, and the `shiba` CLI's
-/// POST /proof, /notify and /files (see `AgentRoutes`).
+/// POST /proof, /notify and /files (see `AgentRoutes`) and /simulator/screenshot (see
+/// `SimulatorRoute`).
 public final class HookServer: Sendable {
     public typealias EventHandler = @Sendable (HookEvent) async -> Void
     public typealias SnapshotProvider = @Sendable () async -> Data
@@ -48,6 +49,7 @@ public final class HookServer: Sendable {
     private let snapshot: SnapshotProvider
     private let summarize: Summarizer
     private let agentRoutes: AgentRoutes?
+    private let simulatorRoute: SimulatorRoute?
     private let queue = DispatchQueue(label: "ShibaNotch.HookServer")
     private let listener = Mutex<NWListener?>(nil)
     private let connections = Mutex<[ObjectIdentifier: NWConnection]>([:])
@@ -60,7 +62,8 @@ public final class HookServer: Sendable {
         windowOverride: @escaping WindowOverride = { _ in nil },
         onEvent: @escaping EventHandler,
         snapshot: @escaping SnapshotProvider,
-        agentRoutes: AgentRoutes? = nil
+        agentRoutes: AgentRoutes? = nil,
+        simulatorRoute: SimulatorRoute? = nil
     ) {
         self.init(
             socketURL: socketURL,
@@ -70,7 +73,8 @@ public final class HookServer: Sendable {
             onEvent: onEvent,
             snapshot: snapshot,
             summarize: ApprovalFormatter.summary(toolName:toolInput:),
-            agentRoutes: agentRoutes
+            agentRoutes: agentRoutes,
+            simulatorRoute: simulatorRoute
         )
     }
 
@@ -82,7 +86,8 @@ public final class HookServer: Sendable {
         onEvent: @escaping EventHandler,
         snapshot: @escaping SnapshotProvider,
         summarize: @escaping Summarizer,
-        agentRoutes: AgentRoutes? = nil
+        agentRoutes: AgentRoutes? = nil,
+        simulatorRoute: SimulatorRoute? = nil
     ) {
         self.socketURL = socketURL
         self.broker = broker
@@ -92,6 +97,7 @@ public final class HookServer: Sendable {
         self.snapshot = snapshot
         self.summarize = summarize
         self.agentRoutes = agentRoutes
+        self.simulatorRoute = simulatorRoute
     }
 
     /// Binds the socket and returns once it accepts connections.
@@ -321,6 +327,11 @@ public final class HookServer: Sendable {
         case ("POST", let path) where AgentRoutes.paths.contains(path):
             guard let agentRoutes else { return .error(503, "\(path) is not served here") }
             return await agentRoutes.handle(route: path, body: request.body)
+        case ("POST", SimulatorRoute.path):
+            guard let simulatorRoute else {
+                return .error(503, "\(request.path) is not served here")
+            }
+            return await simulatorRoute.handle(body: request.body)
         default:
             return .error(404, "no route for \(request.method) \(request.path)")
         }
