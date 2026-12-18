@@ -24,7 +24,7 @@ ffmpeg -i out/poster.png -vf scale=1440:-1 ../docs/media/promo-poster.png
 
 ## Layout
 
-- `src/theme.ts`: scene timings on a 120 BPM grid. Change `SCENES` and the audio cues follow.
+- `src/theme.ts`: scene timings on a 120 BPM grid. Change `SCENES` and the sound effect cues follow; pass the new length in seconds to the `audio` script for the music.
 - `src/scenes/`: one file per scene.
 - `src/notch-ui.tsx`, `src/panel-views.tsx`: the notch, tabs, rows and cards.
 - `src/sound.tsx`: sound effect cues and the music ducking under them.

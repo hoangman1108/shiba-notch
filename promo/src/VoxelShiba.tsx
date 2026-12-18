@@ -23,7 +23,7 @@ function buildVoxels(): Voxel[] {
           (random(`y${i}`) - 0.5) * 80,
           (random(`z${i}`) - 0.2) * 90,
         ],
-        delay: (rows - r) * 0.9 + random(`d${i}`) * 10,
+        delay: Math.round((rows - r) * 0.9 + random(`d${i}`) * 10),
       });
     });
   });
