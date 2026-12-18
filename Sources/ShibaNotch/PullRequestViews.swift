@@ -218,7 +218,7 @@ struct PullRequestRow: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(scale: 0.985))
         .onHover { isHovering = $0 }
         .pointerStyle(.link)
         .help("\(pr.id): \(pr.title)")

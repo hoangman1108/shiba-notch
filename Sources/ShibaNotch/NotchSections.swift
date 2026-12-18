@@ -216,10 +216,13 @@ struct SectionHeader: View {
     }
 }
 
+/// Full-width rows and tiles pass 0.985, so a ~500pt row shrinks by a few points, not twenty.
 struct PressScaleStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .scaleEffect(configuration.isPressed ? scale : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
@@ -229,6 +232,16 @@ struct ActionButtonStyle: ButtonStyle {
     let fill: Color
 
     func makeBody(configuration: Configuration) -> some View {
+        ActionButtonBody(configuration: configuration, fill: fill)
+    }
+}
+
+private struct ActionButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let fill: Color
+    @State private var isHovered = false
+
+    var body: some View {
         configuration.label
             .font(.caption.weight(.semibold))
             .foregroundStyle(Theme.actionLabel)
@@ -237,6 +250,9 @@ struct ActionButtonStyle: ButtonStyle {
             .frame(minWidth: 64)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .brightness(isHovered ? 0.08 : 0)
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.15), value: isHovered)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }

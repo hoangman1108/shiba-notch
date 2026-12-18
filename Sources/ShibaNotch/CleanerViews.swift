@@ -423,7 +423,7 @@ private struct HeatTile: View {
             .overlay(shape.strokeBorder(ring, lineWidth: isSelected ? 2 : 1))
             .contentShape(shape)
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(scale: 0.985))
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovering)
         .accessibilityElement(children: .combine)

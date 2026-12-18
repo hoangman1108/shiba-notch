@@ -117,7 +117,7 @@ private struct ShowChangesButton: View {
                 .padding(.vertical, 3)
                 .background(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(isHovered ? Theme.surfaceHover : Theme.surfaceControl))
+                        .fill(isHovered ? Theme.surfaceControlHover : Theme.surfaceControl))
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
