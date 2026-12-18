@@ -152,7 +152,8 @@ private struct PanelTabContent: View {
                 SessionsSection(
                     sessions: model.sessions,
                     links: model.sessionLinks,
-                    toolTags: model.toolTags
+                    toolTags: model.toolTags,
+                    gitPending: model.gitPendingSessionIDs
                 ) { model.selectedAgentID = $0 }
                 ReadyToCleanSection(model: model)
             case .prs:

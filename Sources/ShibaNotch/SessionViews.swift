@@ -6,6 +6,7 @@ struct SessionsSection: View {
     var links: [String: SessionLink] = [:]
     /// The running tool per session id, for the row's tag chip.
     var toolTags: [String: String] = [:]
+    var gitPending: Set<String> = []
     let onOpen: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -24,7 +25,12 @@ struct SessionsSection: View {
                 )
             }
             ForEach(sessions) { session in
-                SessionRow(session: session, link: links[session.id], tool: toolTags[session.id])
+                SessionRow(
+                    session: session,
+                    link: links[session.id],
+                    tool: toolTags[session.id],
+                    isGitPending: gitPending.contains(session.id)
+                )
                     .opensSession { onOpen(session.id) }
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
@@ -78,6 +84,7 @@ struct SessionRow: View {
     let session: AgentSession
     var link: SessionLink?
     var tool: String?
+    var isGitPending = false
     // True until told otherwise, so a missed first callback never freezes a visible sprite.
     @State private var isOnScreen = true
 
@@ -89,7 +96,11 @@ struct SessionRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     titleLine
-                    if let link { SessionBranchLine(git: link.git) }
+                    if let link {
+                        SessionBranchLine(git: link.git)
+                    } else if isGitPending {
+                        SessionBranchLine.placeholder
+                    }
                     if let detail = session.activity ?? session.lastMessage, !detail.isEmpty {
                         Text(detail)
                             .font(.system(size: 11))

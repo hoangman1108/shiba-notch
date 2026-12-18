@@ -26,6 +26,9 @@ final class AppModel {
         didSet { UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsDisabledKey) }
     }
     var gitContexts: [String: GitContext] = [:]
+    /// Cwds the git resolver has answered for, a work tree or not, so rows know a branch line
+    /// may still arrive.
+    var gitResolvedCwds: Set<String> = []
     var outbox = Outbox()
     var prLookups: [String: PRLinkState] = [:]
     var turnChanges: [String: TurnChanges] = [:]
@@ -516,6 +519,7 @@ extension AppModel {
         }
         for completion in state.inboxCompletions { inboxCompletions.add(completion) }
         gitContexts = state.gitContexts
+        gitResolvedCwds = Set(state.events.map(\.event.cwd))
         prLookups = state.prLookups
     }
 }
