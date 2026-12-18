@@ -32,6 +32,15 @@ struct SessionBranchLine: View {
 
     var body: some View {
         let label = git.branch ?? git.detachedSHA ?? "detached"
+        Self.chip(label).help(label)
+    }
+
+    /// Holds the line's height while git resolves, so the rows below do not move when it lands.
+    static var placeholder: some View {
+        chip("main").hidden().accessibilityHidden(true)
+    }
+
+    private static func chip(_ label: String) -> some View {
         Text(label)
             .font(.caption2.monospaced())
             .foregroundStyle(Theme.textSecondary)
@@ -40,7 +49,6 @@ struct SessionBranchLine: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(Capsule().fill(Theme.surfaceControl))
-            .help(label)
     }
 }
 
@@ -55,7 +63,9 @@ private struct SessionPRButton: View {
             NSWorkspace.shared.open(pr.url)
         } label: {
             HStack(spacing: 4) {
-                Circle().fill(ciColor).frame(width: 6, height: 6)
+                Image(systemName: pr.ciState.symbol)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(ciColor)
                 Text(verbatim: "#\(pr.number)").monospacedDigit()
                 if pr.state != .open {
                     Text(pr.state.rawValue).foregroundStyle(Theme.textSecondary)

@@ -410,6 +410,14 @@ import Testing
         #expect(whole == FilePatch(text: "abc\n", isTruncated: false))
     }
 
+    @Test(arguments: [
+        (0, "0"), (9999, "9999"), (10_000, "10k"), (12_499, "12.5k"), (99_960, "100k"),
+        (999_949, "999.9k"), (999_950, "1M"), (1_250_000, "1.3M"),
+    ])
+    func compactCount(count: Int, expected: String) {
+        #expect(TurnDiffSummary.compactCount(count) == expected)
+    }
+
     @Test func summaryLabel() {
         #expect(TurnDiffSummary(filesChanged: 4, insertions: 38, deletions: 12).label
             == "4 files +38 \u{2212}12")

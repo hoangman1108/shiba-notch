@@ -47,6 +47,7 @@ private func roleRank(_ role: PRRole) -> Int {
 
 struct PullRequestsSection: View {
     let prs: [PullRequest]
+    var isLoading = false
     @AppStorage("pullRequestTab") private var tab: PRTab = .mine
 
     var body: some View {
@@ -59,7 +60,11 @@ struct PullRequestsSection: View {
                 PRTabBar(selection: $tab, prs: prs)
             }
             if groups.isEmpty {
-                EmptyStateRow(title: tab.emptyTitle, subtitle: tab.emptySubtitle)
+                if isLoading {
+                    PRLoadingRow()
+                } else {
+                    EmptyStateRow(title: tab.emptyTitle, subtitle: tab.emptySubtitle)
+                }
             }
             // 12 between groups, half the 24 between sections, so Open and Draft read as
             // parts of one pull request block.
@@ -78,8 +83,29 @@ struct PullRequestsSection: View {
                     }
                 }
             }
-            .animation(.easeOut(duration: 0.15), value: tab)
         }
+    }
+}
+
+/// Stands in for the empty state, at its height, until the first gh fetch answers.
+private struct PRLoadingRow: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+                .frame(width: glyphColumnWidth, height: glyphColumnWidth)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Loading pull requests")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                Text("Asking gh for yours and the ones waiting on your review.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -200,15 +226,18 @@ struct PullRequestRow: View {
         } label: {
             // The CI dot takes the 28pt avatar column, so PR and session titles share one edge.
             HStack(alignment: .center, spacing: 10) {
-                CIDot(pr: pr).frame(width: glyphColumnWidth)
+                CIStatusIcon(pr: pr).frame(width: glyphColumnWidth)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     title
                     Spacer(minLength: 8)
-                    Text(pr.repoName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.textTertiary)
-                        .lineLimit(1)
-                        .fixedSize()
+                    CappedWidth(maxWidth: 140) {
+                        Text(pr.repoName)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .layoutPriority(1)
                 }
             }
             .padding(.horizontal, 8)
@@ -219,10 +248,10 @@ struct PullRequestRow: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(scale: 0.985))
         .onHover { isHovering = $0 }
         .pointerStyle(.link)
-        .help("\(pr.id): \(pr.title)")
+        .panelHint("\(pr.id): \(pr.title)")
         .accessibilityLabel(accessibilityText)
         .accessibilityHint("Opens in browser")
     }
@@ -255,35 +284,34 @@ struct PullRequestRow: View {
     }
 }
 
-/// Exact check counts live in the tooltip and the VoiceOver label, not on screen.
-private struct CIDot: View {
+/// A shape per state, not only a color, so failing reads without telling red from green.
+/// Exact check counts live in the VoiceOver label, not on screen.
+private struct CIStatusIcon: View {
     let pr: PullRequest
 
     var body: some View {
-        Group {
-            if pr.ciState == .none {
-                Circle().strokeBorder(pr.ciState.color, lineWidth: 1)
-            } else {
-                Circle().fill(pr.ciState.color)
-            }
-        }
-        .frame(width: 8, height: 8)
-        .animation(.easeOut(duration: 0.2), value: pr.ciState)
-        .help(pr.ciTooltip)
-        .accessibilityHidden(true)
+        Image(systemName: pr.ciState.symbol)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(pr.ciState.color)
+            .animation(.easeOut(duration: 0.2), value: pr.ciState)
+            .accessibilityHidden(true)
     }
 }
 
 extension PullRequest {
     var repoName: String { repo.split(separator: "/").last.map(String.init) ?? repo }
-
-    var ciTooltip: String {
-        guard checksTotal > 0 else { return ciState.label }
-        return "\(ciState.label): \(min(checksPassed, checksTotal)) of \(checksTotal) checks passed"
-    }
 }
 
 extension CIState {
+    var symbol: String {
+        switch self {
+        case .none: "circle"
+        case .pending: "clock.fill"
+        case .passing: "checkmark.circle.fill"
+        case .failing: "xmark.circle.fill"
+        }
+    }
+
     /// Running uses the working hue, not yellow: yellow means "needs you".
     var color: Color {
         switch self {

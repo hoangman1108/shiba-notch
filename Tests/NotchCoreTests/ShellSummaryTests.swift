@@ -77,14 +77,32 @@ import Testing
         )
     }
 
-    @Test func mixesKindsNewestFirst() {
+    @Test func approvalsLeadThenOtherKindsNewestFirst() {
         let old = approval(at: 0)
         let items = InboxFeed.items(
             approvals: [old],
             completions: [completion("s2", at: 20)],
             prs: [pr(1, updated: 10)]
         )
-        #expect(items.map(\.id) == ["completion-s2", "ci-o/r#1", "approval-\(old.id)"])
+        #expect(items.map(\.id) == ["approval-\(old.id)", "completion-s2", "ci-o/r#1"])
+    }
+
+    @Test func approvalsOrderByArrivalNotDeadline() {
+        let early = PendingApproval(
+            id: UUID(), sessionId: "chat", cwd: "/tmp/app", toolName: "Bash", summary: "ls",
+            createdAt: base, deadline: base.addingTimeInterval(110))
+        let late = PendingApproval(
+            id: UUID(), sessionId: "term", cwd: "/tmp/app", toolName: "Bash", summary: "ls",
+            createdAt: base.addingTimeInterval(10), deadline: base.addingTimeInterval(40))
+        let items = InboxFeed.items(approvals: [late, early], completions: [], prs: [])
+        #expect(items.map(\.id) == ["approval-\(early.id)", "approval-\(late.id)"])
+    }
+
+    @Test func newerApprovalLandsBelowTheOneBeingRead() {
+        let first = approval(at: 0)
+        let second = approval(at: 30)
+        let items = InboxFeed.items(approvals: [second, first], completions: [], prs: [])
+        #expect(items.map(\.id) == ["approval-\(first.id)", "approval-\(second.id)"])
     }
 
     @Test func onlyOwnReadyFailingPRsCount() {

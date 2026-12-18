@@ -95,7 +95,7 @@ enum ShotScene: String, CaseIterable {
         model.stage(StagedFixtures.state(for: self, now: now), now: now)
         let layout = NotchLayout()
         switch self {
-        case .agents: model.panelTab = .agents
+        case .agents: model.panelTab = .sessions
         case .inbox: model.panelTab = .inbox
         case .prs: model.panelTab = .prs
         case .approval, .finished, .wings: break

@@ -54,7 +54,7 @@ struct AgentsSettingsView: View {
             Button("Disconnect") { hooks.disconnect() }
                 .disabled(!(hooks.status?.hasOurHooks ?? false))
             Spacer()
-            Button("Reveal Backup") { hooks.revealBackup() }
+            Button("Reveal backup") { hooks.revealBackup() }
                 .disabled(hooks.lastBackup == nil)
                 .help(hooks.lastBackup?.path ?? "No backup yet")
         }

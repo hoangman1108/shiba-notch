@@ -5,7 +5,7 @@ import SwiftUI
 /// left out of `shipped`, so the bar never offers an empty screen.
 enum PanelTab: Hashable, CaseIterable {
     case inbox
-    case agents
+    case sessions
     case prs
     case chat
     case servers
@@ -13,14 +13,14 @@ enum PanelTab: Hashable, CaseIterable {
     case cleaner
     case device
 
-    static let shipped: [PanelTab] = [.inbox, .agents, .prs, .chat, .cleaner]
+    static let shipped: [PanelTab] = [.inbox, .sessions, .prs, .chat, .cleaner]
 
     var isShipped: Bool { Self.shipped.contains(self) }
 
     var title: String {
         switch self {
         case .inbox: "Inbox"
-        case .agents: "Agents"
+        case .sessions: "Sessions"
         case .prs: "PRs"
         case .chat: "Chat"
         case .servers: "Servers"
@@ -61,7 +61,7 @@ struct PanelTabBar: View {
             ForEach(textTabs, id: \.self) { tab in
                 TextTabButton(
                     tab: tab,
-                    count: counts[tab] ?? TabCount(),
+                    count: counts[tab],
                     isSelected: selection == tab
                 ) { selection = tab }
             }
@@ -92,11 +92,18 @@ struct PanelTabBar: View {
     }
 }
 
+private func tabFill(isSelected: Bool, isHovered: Bool) -> Color {
+    if isSelected { return Theme.surfaceControl }
+    return isHovered ? Theme.surfaceTabHover : Theme.surfaceNone
+}
+
 private struct TextTabButton: View {
     let tab: PanelTab
-    let count: TabCount
+    /// Nil for a tab that never counts anything, so it reserves no slot.
+    let count: TabCount?
     let isSelected: Bool
     let action: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -104,35 +111,58 @@ private struct TextTabButton: View {
                 Text(tab.title)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
-                countLabel
+                countSlot
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(Capsule().fill(isSelected ? Theme.surfaceControl : Theme.surfaceNone))
+            .background(Capsule().fill(tabFill(isSelected: isSelected, isHovered: isHovered)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
+        .onHover { isHovered = $0 }
         .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    @ViewBuilder private var countLabel: some View {
-        if count.isUrgent {
-            Text("\(count.value)")
-                .font(.system(size: 10, weight: .bold).monospacedDigit())
-                .foregroundStyle(Theme.badgeUrgentLabel)
-                .padding(.horizontal, 5)
-                .frame(minWidth: 16, minHeight: 16)
-                .background(Capsule().fill(Theme.badgeUrgent))
-        } else if count.value > 0 {
-            Text("\(count.value)")
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(Theme.textTertiary)
+    /// Always laid out at the width of "99+", so a count appearing or growing never moves the
+    /// tabs after it.
+    @ViewBuilder private var countSlot: some View {
+        if let count {
+            ZStack(alignment: .leading) {
+                urgentBadge("99+").hidden()
+                countLabel(count)
+            }
+            .animation(.smooth(duration: 0.2), value: count)
+            .accessibilityHidden(true)
         }
     }
 
+    @ViewBuilder private func countLabel(_ count: TabCount) -> some View {
+        let text = count.value > 99 ? "99+" : "\(count.value)"
+        Group {
+            if count.isUrgent {
+                urgentBadge(text)
+            } else {
+                Text(text)
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.textTertiary)
+            }
+        }
+        .contentTransition(.numericText(value: Double(count.value)))
+        .opacity(count.value > 0 ? 1 : 0)
+    }
+
+    private func urgentBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .bold).monospacedDigit())
+            .foregroundStyle(Theme.badgeUrgentLabel)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(Capsule().fill(Theme.badgeUrgent))
+    }
+
     private var spokenLabel: String {
-        guard count.value > 0 else { return tab.title }
+        guard let count, count.value > 0 else { return tab.title }
         return count.isUrgent
             ? "\(tab.title), \(count.value) waiting on you" : "\(tab.title), \(count.value)"
     }
@@ -142,6 +172,7 @@ private struct IconTabButton: View {
     let tab: PanelTab
     let isSelected: Bool
     let action: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -149,10 +180,11 @@ private struct IconTabButton: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
                 .frame(width: 26, height: 22)
-                .background(Capsule().fill(isSelected ? Theme.surfaceControl : Theme.surfaceNone))
+                .background(Capsule().fill(tabFill(isSelected: isSelected, isHovered: isHovered)))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
+        .onHover { isHovered = $0 }
         .help(tab.title)
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

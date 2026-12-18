@@ -12,21 +12,22 @@ import Testing
         #expect(summary("Bash", ["command": .string("git status")]) == "git status")
     }
 
-    @Test func bashUsesFirstLineAndCollapsesWhitespace() {
-        let command = "\n  npm   run\tbuild \\\n  --prod\nrm -rf dist"
-        #expect(summary("Bash", ["command": .string(command)]) == "npm run build \\")
+    @Test func bashKeepsEveryLineAndCollapsesWhitespace() {
+        let command = "\n  npm   run\tbuild \\\n  --prod\n\nrm -rf dist"
+        let expected = "npm run build \\\n--prod\nrm -rf dist"
+        #expect(summary("Bash", ["command": .string(command)]) == expected)
     }
 
-    @Test func bashTruncatesTo120Characters() {
-        let long = String(repeating: "é", count: 300)
+    @Test func bashTruncatesAtTheCommandLimit() {
+        let long = String(repeating: "é", count: 3000)
         let result = summary("Bash", ["command": .string(long)])
-        #expect(result.count == 120)
+        #expect(result.count == ApprovalFormatter.commandLimit)
         #expect(result.hasSuffix("…"))
     }
 
-    @Test func bashAt120CharactersIsUnchanged() {
-        let exact = String(repeating: "b", count: 120)
-        #expect(summary("Bash", ["command": .string(exact)]) == exact)
+    @Test func bashLongerThanAOneLineSummaryIsUnchanged() {
+        let command = String(repeating: "b", count: 300)
+        #expect(summary("Bash", ["command": .string(command)]) == command)
     }
 
     @Test(arguments: [

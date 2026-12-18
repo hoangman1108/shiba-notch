@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import NotchCore
 import SwiftUI
 
@@ -10,13 +11,58 @@ enum CaptureImages {
         cache.countLimit = 30
         return cache
     }()
+    private static let thumbnails: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 100
+        return cache
+    }()
+    private static var aspects: [URL: CGFloat] = [:]
 
-    /// Width over height in pixels, for an agent's screenshot of any shape.
+    /// Width over height in pixels, for an agent's screenshot of any shape. Read from the file's
+    /// header, so asking for the shape never decodes the image.
     static func aspect(at url: URL) -> CGFloat? {
-        guard let rep = image(at: url)?.representations.first,
-              rep.pixelsWide > 0, rep.pixelsHigh > 0
+        if let aspect = aspects[url] { return aspect }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0
         else { return nil }
-        return CGFloat(rep.pixelsWide) / CGFloat(rep.pixelsHigh)
+        let aspect = CGFloat(width) / CGFloat(height)
+        aspects[url] = aspect
+        return aspect
+    }
+
+    static func cachedThumbnail(at url: URL, maxPixels: Int) -> NSImage? {
+        thumbnails.object(forKey: thumbnailKey(url, maxPixels))
+    }
+
+    /// A copy no longer than `maxPixels` on its longest side, decoded off the main thread: a
+    /// banner thumbnail must not decode a full capture while the banner animates in.
+    static func thumbnail(at url: URL, maxPixels: Int) async -> NSImage? {
+        if let image = cachedThumbnail(at: url, maxPixels: maxPixels) { return image }
+        let decoded = await Task.detached(priority: .userInitiated) {
+            decodeThumbnail(at: url, maxPixels: maxPixels)
+        }.value
+        guard let decoded else { return nil }
+        let image = NSImage(cgImage: decoded, size: .zero)
+        thumbnails.setObject(image, forKey: thumbnailKey(url, maxPixels))
+        return image
+    }
+
+    private static func thumbnailKey(_ url: URL, _ maxPixels: Int) -> NSString {
+        "\(maxPixels)|\(url.path)" as NSString
+    }
+
+    private nonisolated static func decodeThumbnail(at url: URL, maxPixels: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     static func image(at url: URL) -> NSImage? {
@@ -322,6 +368,36 @@ struct CaptureThumbnails: View {
     }
 
     private func thumb(_ file: URL) -> some View {
-        CaptureImage(file: file, cornerRadius: 4).frame(width: 48, height: 30)
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        return CaptureThumbnail(file: file, longestSide: 48)
+            .aspectRatio(contentMode: .fit)
+            .frame(width: 48, height: 30)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+    }
+}
+
+/// A downsampled capture that loads off the main thread; until then, and when the file is
+/// gone, the slot holds the code surface at the same size, so nothing around it moves.
+struct CaptureThumbnail: View {
+    let file: URL
+    /// In points; the decode covers the display scale.
+    let longestSide: CGFloat
+    @Environment(\.displayScale) private var displayScale
+    @State private var image: NSImage?
+
+    private var maxPixels: Int { Int((longestSide * displayScale).rounded(.up)) }
+
+    var body: some View {
+        Group {
+            if let image = image ?? CaptureImages.cachedThumbnail(at: file, maxPixels: maxPixels) {
+                Image(nsImage: image).resizable().interpolation(.medium)
+            } else {
+                Theme.surfaceCode
+            }
+        }
+        .task(id: "\(maxPixels)|\(file.path)") {
+            image = await CaptureImages.thumbnail(at: file, maxPixels: maxPixels)
+        }
     }
 }

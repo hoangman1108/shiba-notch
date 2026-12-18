@@ -68,6 +68,7 @@ private struct TurnPager: View {
     let index: Int
     let count: Int
     let select: (Int) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 2) {
@@ -75,7 +76,8 @@ private struct TurnPager: View {
             Text("\(index + 1) of \(count)")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(Theme.textSecondary)
-                .contentTransition(.numericText())
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(index)))
+                .animation(.smooth(duration: 0.2), value: index)
                 .fixedSize()
             step("chevron.right", to: index - 1, label: "Newer turn")
         }

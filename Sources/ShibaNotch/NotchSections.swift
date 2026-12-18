@@ -2,7 +2,7 @@ import AppKit
 import NotchCore
 import SwiftUI
 
-/// The header, then one scrolling page: a tab, or the agent detail pushed over the Agents tab.
+/// The header, then one scrolling page: a tab, or the agent detail pushed over the Sessions tab.
 /// The panel reports its content height so the shape can hug it; a detail view may grow past
 /// the tab height up to `detailMaxHeight`.
 struct ExpandedNotchView: View {
@@ -21,7 +21,7 @@ struct ExpandedNotchView: View {
     private static let horizontalInset: CGFloat = 12
 
     private var detail: AgentSession? {
-        model.panelTab == .agents ? model.selectedSession : nil
+        model.panelTab == .sessions ? model.selectedSession : nil
     }
 
     private var chatThread: Chat? {
@@ -57,6 +57,7 @@ struct ExpandedNotchView: View {
             .animation(pageAnimation, value: pageKey)
         }
         .frame(height: panelHeight, alignment: .top)
+        .panelHintHost()
         .onChange(of: panelHeight) { _, height in
             // State starts at 0 on every expand; reporting before measuring would aim the
             // shape at the bare notch height mid-expand.
@@ -122,7 +123,7 @@ struct ExpandedNotchView: View {
     private var pageAnimation: Animation {
         let duration = isPushed ? 0.2 : 0.15
         if reduceMotion { return .easeOut(duration: duration) }
-        return .timingCurve(0.23, 1, 0.32, 1, duration: duration)
+        return .strongEaseOut(duration)
     }
 
     /// The leaving page only fades: SwiftUI keeps the transition it had when it was on screen,
@@ -148,16 +149,17 @@ private struct PanelTabContent: View {
             switch model.panelTab {
             case .inbox:
                 InboxSection(model: model)
-            case .agents:
+            case .sessions:
                 SessionsSection(
                     sessions: model.sessions,
                     links: model.sessionLinks,
-                    toolTags: model.toolTags
+                    toolTags: model.toolTags,
+                    gitPending: model.gitPendingSessionIDs
                 ) { model.selectedAgentID = $0 }
                 ReadyToCleanSection(model: model)
             case .prs:
                 if let error = model.prError { ErrorBanner(text: error) }
-                PullRequestsSection(prs: model.prs)
+                PullRequestsSection(prs: model.prs, isLoading: !model.prsLoaded)
             case .cleaner:
                 CleanerSection(model: model.cleaner)
             case .chat:
@@ -216,10 +218,13 @@ struct SectionHeader: View {
     }
 }
 
+/// Full-width rows and tiles pass 0.985, so a ~500pt row shrinks by a few points, not twenty.
 struct PressScaleStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .scaleEffect(configuration.isPressed ? scale : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
@@ -229,14 +234,32 @@ struct ActionButtonStyle: ButtonStyle {
     let fill: Color
 
     func makeBody(configuration: Configuration) -> some View {
+        ActionButtonBody(configuration: configuration, fill: fill)
+    }
+}
+
+private struct ActionButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let fill: Color
+    @State private var isHovered = false
+
+    var body: some View {
         configuration.label
             .font(.caption.weight(.semibold))
             .foregroundStyle(Theme.actionLabel)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .frame(minWidth: 64)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
+            .background {
+                // A white wash, not .brightness: brightness cannot lift a translucent white
+                // fill or the white label, so Deny showed no hover at all.
+                let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+                shape.fill(fill)
+                shape.fill(Color.white.opacity(isHovered ? 0.08 : 0))
+            }
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: 0.15), value: isHovered)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
@@ -244,3 +267,9 @@ struct ActionButtonStyle: ButtonStyle {
 
 /// Leading column shared by session and PR rows, so titles in both sections start on one edge.
 let glyphColumnWidth: CGFloat = 28
+
+extension Animation {
+    static func strongEaseOut(_ duration: Double) -> Animation {
+        .timingCurve(0.23, 1, 0.32, 1, duration: duration)
+    }
+}

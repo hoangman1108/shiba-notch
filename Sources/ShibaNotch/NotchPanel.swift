@@ -127,6 +127,9 @@ final class NotchLayout {
     }
     /// Growing reveals content after the shape; shrinking hides it before the shape moves.
     private(set) var isGrowing = false
+    /// The hot key opens and closes the panel without motion: a shortcut pressed many times a
+    /// day must not wait on an animation.
+    var isKeyboardDriven = false
     var geometry = NotchGeometry.placeholder
     /// Measured by the expanded content so the shape hugs it; the hit rect reads the same value.
     var expandedHeight = NotchGeometry.expandedSize.height
@@ -240,11 +243,11 @@ final class NotchPanelController {
 
     func toggleFromHotKey() {
         if expansion == .hotKey {
-            collapse()
+            collapse(byKeyboard: true)
         } else {
             if !panel.isVisible { panel.orderFrontRegardless() }
             model.hotKeyUses += 1
-            expand(.hotKey)
+            expand(.hotKey, byKeyboard: true)
         }
     }
 
@@ -457,6 +460,7 @@ final class NotchPanelController {
     private func bannerArrived() {
         guard expansion == .collapsed else { return }
         expansion = .banner
+        layout.isKeyboardDriven = false
         layout.mode = .banner
         updateMouseCapture()
     }
@@ -466,7 +470,8 @@ final class NotchPanelController {
         collapse()
     }
 
-    private func expand(_ reason: Expansion) {
+    private func expand(_ reason: Expansion, byKeyboard: Bool = false) {
+        layout.isKeyboardDriven = byKeyboard
         cancelHover()
         hoverWatchTask?.cancel()
         if !layout.isExpanded { model.panelWillExpand() }
@@ -481,7 +486,8 @@ final class NotchPanelController {
     }
 
     /// Settles on the banner while approvals wait, so closing the panel never hides them.
-    private func collapse() {
+    private func collapse(byKeyboard: Bool = false) {
+        layout.isKeyboardDriven = byKeyboard
         cancelHover()
         hoverWatchTask?.cancel()
         let resting: Expansion = model.banner == nil ? .collapsed : .banner
