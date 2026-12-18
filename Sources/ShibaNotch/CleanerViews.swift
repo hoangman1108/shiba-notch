@@ -405,7 +405,7 @@ private struct HeatTile: View {
                         .layoutPriority(1)
                     Spacer(minLength: 0)
                     Text(badge)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, 6)
