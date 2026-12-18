@@ -1,4 +1,4 @@
-import {useCurrentFrame} from 'remotion';
+import {interpolate, useCurrentFrame} from 'remotion';
 import {AgentRow, Btn, CiIcon, Pill, Ring, SlideIn, typed, UI} from './notch-ui';
 import {PixelSprite} from './PixelSprite';
 import {SPRITES} from './sprites';
@@ -152,15 +152,44 @@ export const InboxView: React.FC<{at: number}> = ({at}) => (
   </div>
 );
 
-type Pr = {title: string; number: number; repo: string; ok: boolean};
+type PrState = 'ready' | 'waiting' | 'failing' | 'draft';
+
+const PR_COLORS: Record<PrState, string> = {
+  ready: UI.greenDot,
+  waiting: UI.greenDot,
+  failing: UI.red,
+  draft: UI.dim,
+};
+
+const PrIcon: React.FC<{state: PrState; size?: number}> = ({state, size = 26}) => {
+  const color = PR_COLORS[state];
+  if (state === 'ready') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" style={{flexShrink: 0}}>
+        <circle cx={12} cy={12} r={10} fill="none" stroke={color} strokeWidth={2} />
+        <path d="M7.5 12.5l3 3 6-6.5" stroke={color} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" style={{flexShrink: 0}}>
+      <circle cx={7} cy={5} r={2.4} fill="none" stroke={color} strokeWidth={2} />
+      <circle cx={7} cy={19} r={2.4} fill="none" stroke={color} strokeWidth={2} />
+      <circle cx={18} cy={12} r={2.4} fill="none" stroke={color} strokeWidth={2} />
+      <path d="M7 7.4v9.2M7 9c0 3 2.5 3 8.6 3" stroke={color} strokeWidth={2} fill="none" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+type Pr = {title: string; number: number; repo: string; state: PrState};
 
 const PrRow: React.FC<{pr: Pr}> = ({pr}) => {
   const frame = useCurrentFrame();
-  const pulse = pr.ok ? 1 : 1 + 0.12 * Math.max(0, Math.sin(frame / 5));
+  const pulse = pr.state === 'failing' ? 1 + 0.12 * Math.max(0, Math.sin(frame / 5)) : 1;
   return (
-    <div style={{display: 'flex', alignItems: 'center', gap: 22, padding: '12px 0 12px 10px', fontSize: 27}}>
+    <div style={{display: 'flex', alignItems: 'center', gap: 22, padding: '10px 0 10px 10px', fontSize: 27}}>
       <span style={{display: 'flex', transform: `scale(${pulse})`}}>
-        <CiIcon ok={pr.ok} size={26} />
+        <PrIcon state={pr.state} />
       </span>
       <span>{pr.title}</span>
       <span style={{color: UI.dim}}>#{pr.number}</span>
@@ -170,22 +199,44 @@ const PrRow: React.FC<{pr: Pr}> = ({pr}) => {
 };
 
 const Section: React.FC<{label: string; count: number; failing: number}> = ({label, count, failing}) => (
-  <div style={{display: 'flex', alignItems: 'center', gap: 10, fontSize: 25, fontWeight: 600, color: '#ccc', marginTop: 20}}>
+  <div style={{display: 'flex', alignItems: 'center', gap: 10, fontSize: 25, fontWeight: 600, color: '#ccc', marginTop: 18}}>
     {label} <span style={{color: UI.dim, fontWeight: 400}}>{count} ·</span>
     <CiIcon ok={false} size={22} />
     <span style={{color: UI.red}}>{failing} failing</span>
   </div>
 );
 
+const LEGEND: [PrState, string][] = [
+  ['ready', 'Ready to merge'],
+  ['waiting', 'Waiting to merge'],
+  ['failing', 'CI failing or conflict'],
+  ['draft', 'Draft'],
+];
+
+const RefreshButton: React.FC<{at: number}> = ({at}) => {
+  const frame = useCurrentFrame();
+  const spin = interpolate(frame, [at + 30, at + 44], [0, 360], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  return (
+    <span style={{width: 50, height: 50, borderRadius: 999, background: '#1a1a1a', display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: 16}}>
+      <svg width={26} height={26} viewBox="0 0 24 24" style={{transform: `rotate(${spin}deg)`}}>
+        <path d="M19 12a7 7 0 1 1-2.05-4.95" stroke="#ccc" strokeWidth={2.2} fill="none" strokeLinecap="round" />
+        <path d="M17.5 3.5v4h-4" stroke="#ccc" strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+};
+
 export const PrsView: React.FC<{at: number}> = ({at}) => (
   <div style={{padding: '22px 40px 0'}}>
     <SlideIn at={at}>
       <div style={{display: 'flex', alignItems: 'center'}}>
         <span style={{fontSize: 30, fontWeight: 700}}>Pull requests</span>
-        <span style={{fontSize: 26, color: UI.dim, marginLeft: 12}}>5</span>
-        <span style={{marginLeft: 'auto', display: 'flex', alignItems: 'center', background: '#1a1a1a', borderRadius: 999, padding: 4}}>
+        <span style={{fontSize: 26, color: UI.dim, marginLeft: 12}}>6</span>
+        <span style={{marginLeft: 'auto'}} />
+        <RefreshButton at={at} />
+        <span style={{display: 'flex', alignItems: 'center', background: '#1a1a1a', borderRadius: 999, padding: 4}}>
           <span style={{background: '#2b2b2b', borderRadius: 999, padding: '6px 20px', fontSize: 25, fontWeight: 600}}>
-            Mine <span style={{color: UI.dim}}>3</span>
+            Mine <span style={{color: UI.dim}}>4</span>
           </span>
           <span style={{padding: '6px 20px', fontSize: 25, fontWeight: 600, color: '#ccc'}}>
             Need my review <span style={{color: UI.orange}}>2</span>
@@ -194,13 +245,24 @@ export const PrsView: React.FC<{at: number}> = ({at}) => (
       </div>
     </SlideIn>
     <SlideIn at={at + 4}>
-      <Section label="Open" count={2} failing={1} />
-      <PrRow pr={{title: 'Add dark mode to the settings page', number: 482, repo: 'webapp', ok: true}} />
-      <PrRow pr={{title: 'Stop the checkout tests from flaking', number: 1207, repo: 'mobile', ok: false}} />
+      <Section label="Open" count={3} failing={1} />
+      <PrRow pr={{title: 'Add dark mode to the settings page', number: 482, repo: 'webapp', state: 'ready'}} />
+      <PrRow pr={{title: 'Cache the avatar images', number: 479, repo: 'webapp', state: 'waiting'}} />
+      <PrRow pr={{title: 'Stop the checkout tests from flaking', number: 1207, repo: 'mobile', state: 'failing'}} />
     </SlideIn>
     <SlideIn at={at + 8}>
       <Section label="Draft" count={1} failing={1} />
-      <PrRow pr={{title: 'Rename spacing tokens', number: 88, repo: 'design-system', ok: false}} />
+      <PrRow pr={{title: 'Rename spacing tokens', number: 88, repo: 'design-system', state: 'draft'}} />
+    </SlideIn>
+    <SlideIn at={at + 14}>
+      <div style={{display: 'flex', gap: 34, marginTop: 18, paddingTop: 20, borderTop: '2px solid #222', fontSize: 23, color: UI.dim}}>
+        {LEGEND.map(([state, label]) => (
+          <span key={state} style={{display: 'flex', alignItems: 'center', gap: 10}}>
+            <PrIcon state={state} size={22} />
+            {label}
+          </span>
+        ))}
+      </div>
     </SlideIn>
   </div>
 );
