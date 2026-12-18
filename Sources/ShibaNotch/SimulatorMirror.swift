@@ -3,6 +3,7 @@ import ImageIO
 import NotchCore
 import Observation
 import ScreenCaptureKit
+import Synchronization
 import os
 
 /// The picture in the Simulator tab. With Screen Recording allowed it streams the Simulator
@@ -27,13 +28,12 @@ final class SimulatorMirror {
     /// Pixels of the streamed frame in `liveLayer`; set while it, not `frame`, is shown.
     private(set) var liveSize: CGSize?
     @ObservationIgnored let liveLayer = SimulatorMirror.makeLiveLayer()
-    /// Keeps the shown surface out of the stream's buffer pool until the next frame.
-    @ObservationIgnored private var liveBuffer: CVPixelBuffer?
+    /// Puts the stream's frames on `liveLayer` from its own queue.
+    @ObservationIgnored private var sink: StreamSink?
     private(set) var mode: Mode?
     /// Native pixels of the device screen, from the last `simctl` screenshot.
     private(set) var screenSize: CGSize?
     private(set) var error: String?
-    @ObservationIgnored private var lastStreamFrame = ContinuousClock.now
     @ObservationIgnored private var showing: String?
     /// Screen rects found so far, by device and window size.
     @ObservationIgnored private var crops: [String: CGRect] = [:]
@@ -49,8 +49,10 @@ final class SimulatorMirror {
     #if DEBUG
     /// A shot run's frame, which `run` leaves in place.
     @ObservationIgnored private var isStaged = false
+    @ObservationIgnored private var shownStills = 0
+    @ObservationIgnored private var shownByPastSinks = 0
     /// New pictures put on screen, for `scripts/perf-probe-sim.sh`.
-    @ObservationIgnored private(set) var shownFrames = 0
+    var shownFrames: Int { shownStills + shownByPastSinks + (sink?.shownFrames ?? 0) }
 
     func stage(frame: CGImage, screenSize: CGSize) {
         self.frame = frame
@@ -97,22 +99,17 @@ final class SimulatorMirror {
         }
     }
 
-    private func countShown() {
-        #if DEBUG
-        shownFrames += 1
-        #endif
-    }
-
     private func show(_ image: CGImage) {
         frame = image
         dropLive()
-        countShown()
+        #if DEBUG
+        shownStills += 1
+        #endif
     }
 
     private func dropLive() {
         if liveSize != nil { liveSize = nil }
-        liveBuffer = nil
-        liveLayer.contents = nil
+        sink?.drop()
     }
 
     // MARK: Slow path
@@ -186,9 +183,13 @@ final class SimulatorMirror {
         let crop = await screenRect(in: window, device: device, simctl: simctl)
         let configuration = Self.configuration(crop: crop)
         let filter = SCContentFilter(desktopIndependentWindow: window)
-        let sink = StreamSink { [weak self] frame in
-            Task { @MainActor in self?.deliver(frame?.pixels) }
+        let sink = StreamSink(layer: liveLayer) { [weak self] sink, size, generation in
+            Task { @MainActor in self?.adopt(size, from: sink, generation: generation) }
         }
+        #if DEBUG
+        shownByPastSinks += self.sink?.shownFrames ?? 0
+        #endif
+        self.sink = sink
         error = nil
         let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
         do {
@@ -201,25 +202,16 @@ final class SimulatorMirror {
             return
         }
         mode = .live
-        lastStreamFrame = .now
-        await watch(window, filter: filter, configuration: configuration)
+        await watch(window, sink: sink, filter: filter, configuration: configuration)
         try? await stream.stopCapture()
     }
 
-    /// `nil` is an idle frame: the stream is alive and the screen has not changed. A new frame
-    /// goes straight to `liveLayer`; SwiftUI only hears of the first one and of size changes.
-    private func deliver(_ pixels: CVPixelBuffer?) {
-        lastStreamFrame = .now
-        guard let pixels, let surface = CVPixelBufferGetIOSurface(pixels) else { return }
-        liveLayer.contents = surface.takeUnretainedValue()
-        liveBuffer = pixels
-        let size = CGSize(
-            width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels))
-        if liveSize != size {
-            liveSize = size
-            frame = nil
-        }
-        countShown()
+    /// SwiftUI hears of the stream's first frame and of size changes only; an announcement
+    /// made before the last `dropLive` is stale, since a frame after it announces again.
+    private func adopt(_ size: CGSize, from sink: StreamSink, generation: Int) {
+        guard sink === self.sink, sink.generation == generation else { return }
+        liveSize = size
+        frame = nil
     }
 
     nonisolated private static func makeLiveLayer() -> CALayer {
@@ -232,13 +224,14 @@ final class SimulatorMirror {
     /// Fills in with single captures while the stream stalls, and returns once the window is
     /// gone or resized, so the caller measures the crop again.
     private func watch(
-        _ window: SCWindow, filter: SCContentFilter, configuration: SCStreamConfiguration
+        _ window: SCWindow, sink: StreamSink, filter: SCContentFilter,
+        configuration: SCStreamConfiguration
     ) async {
         var lastCheck = ContinuousClock.now
         while !Task.isCancelled {
             try? await Task.sleep(for: Self.captureInterval)
             guard !Task.isCancelled else { return }
-            if ContinuousClock.now - lastStreamFrame > Self.stallAfter,
+            if ContinuousClock.now - sink.lastFrame > Self.stallAfter,
                 let image = try? await SCScreenshotManager.captureImage(
                     contentFilter: filter, configuration: configuration)
             {
@@ -321,19 +314,51 @@ final class SimulatorMirror {
     }
 }
 
-/// A frame handed once from the stream's queue to the main actor, and never written to.
-private struct StreamFrame: @unchecked Sendable {
+/// `CALayer` is not `Sendable`; the sink only sets its `contents`, under its lock and inside an
+/// explicit transaction, which Core Animation allows off the main thread.
+private struct SharedLayer: @unchecked Sendable {
+    let layer: CALayer
+}
+
+/// A frame's pixel buffer, held only to keep its surface out of the stream's pool; never read.
+private struct HeldBuffer: @unchecked Sendable {
     let pixels: CVPixelBuffer
 }
 
-/// Hands complete stream frames' pixel buffers on. Idle frames (an unchanged screen) arrive as
-/// `nil`, so a still screen is not taken for a stalled stream.
+/// Puts complete stream frames on the mirror's layer from the stream's queue, and tells the
+/// main actor only of the first frame after a `drop` and of size changes. Idle frames (an
+/// unchanged screen) count as signs of life, so a still screen is not taken for a stalled stream.
 private final class StreamSink: NSObject, SCStreamOutput, Sendable {
-    let queue = DispatchQueue(label: "dev.shiba.notch.mirror", qos: .userInteractive)
-    private let onFrame: @Sendable (StreamFrame?) -> Void
+    private struct State {
+        var buffer: HeldBuffer?
+        var announced: CGSize?
+        var generation = 0
+        var shown = 0
+        var lastFrame = ContinuousClock.now
+    }
 
-    init(onFrame: @escaping @Sendable (StreamFrame?) -> Void) {
-        self.onFrame = onFrame
+    let queue = DispatchQueue(label: "dev.shiba.notch.mirror", qos: .userInteractive)
+    private let layer: SharedLayer
+    private let onSize: @Sendable (StreamSink, CGSize, Int) -> Void
+    private let state = Mutex(State())
+
+    init(layer: CALayer, onSize: @escaping @Sendable (StreamSink, CGSize, Int) -> Void) {
+        self.layer = SharedLayer(layer: layer)
+        self.onSize = onSize
+    }
+
+    var lastFrame: ContinuousClock.Instant { state.withLock { $0.lastFrame } }
+    var generation: Int { state.withLock { $0.generation } }
+    var shownFrames: Int { state.withLock { $0.shown } }
+
+    /// Clears the layer; the next frame puts it back and is announced again.
+    func drop() {
+        state.withLock { state in
+            state.buffer = nil
+            state.announced = nil
+            state.generation += 1
+            layer.layer.contents = nil
+        }
     }
 
     func stream(
@@ -343,13 +368,35 @@ private final class StreamSink: NSObject, SCStreamOutput, Sendable {
         guard type == .screen else { return }
         switch Self.status(of: sampleBuffer) {
         case .idle:
-            onFrame(nil)
+            state.withLock { $0.lastFrame = .now }
         case .complete:
             guard let pixels = sampleBuffer.imageBuffer else { return }
-            onFrame(StreamFrame(pixels: pixels))
+            show(pixels)
         default:
             return
         }
+    }
+
+    private func show(_ pixels: CVPixelBuffer) {
+        guard let surface = CVPixelBufferGetIOSurface(pixels)?.takeUnretainedValue() else {
+            return
+        }
+        let size = CGSize(
+            width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels))
+        let held = HeldBuffer(pixels: pixels)
+        let announce: Int? = state.withLock { state in
+            state.lastFrame = .now
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.layer.contents = surface
+            CATransaction.commit()
+            state.buffer = held
+            state.shown += 1
+            guard state.announced != size else { return nil }
+            state.announced = size
+            return state.generation
+        }
+        if let announce { onSize(self, size, announce) }
     }
 
     private static func status(of sampleBuffer: CMSampleBuffer) -> SCFrameStatus? {
