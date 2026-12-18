@@ -25,11 +25,12 @@ export const SCENES = {
   approval: {from: 315, duration: 150},
   finished: {from: 465, duration: 120},
   panels: {from: 585, duration: 180},
-  chat: {from: 765, duration: 180},
-  cleaner: {from: 945, duration: 150},
-  cast: {from: 1095, duration: 105},
-  settings: {from: 1200, duration: 150},
-  outro: {from: 1350, duration: 135},
+  simulator: {from: 765, duration: 165},
+  chat: {from: 930, duration: 180},
+  cleaner: {from: 1110, duration: 150},
+  cast: {from: 1260, duration: 105},
+  settings: {from: 1365, duration: 150},
+  outro: {from: 1515, duration: 135},
 };
 
 export type SceneKey = keyof typeof SCENES;

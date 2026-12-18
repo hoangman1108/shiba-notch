@@ -5,7 +5,7 @@ type Cue = {at: number; name: string; volume: number};
 
 const s = (key: SceneKey, offset: number) => SCENES[key].from + offset;
 
-const TRANSITIONS: SceneKey[] = ['notch', 'approval', 'finished', 'panels', 'chat', 'cleaner', 'cast', 'settings', 'outro'];
+const TRANSITIONS: SceneKey[] = ['notch', 'approval', 'finished', 'panels', 'simulator', 'chat', 'cleaner', 'cast', 'settings', 'outro'];
 
 export const CUES: Cue[] = [
   {at: 0, name: 'shimmer', volume: 0.5},
@@ -19,6 +19,10 @@ export const CUES: Cue[] = [
   {at: s('finished', 4), name: 'drop', volume: 0.6},
   {at: s('finished', 24), name: 'clink', volume: 0.55},
   ...[46, 106].map((offset) => ({at: s('panels', offset), name: 'tick', volume: 0.5})),
+  {at: s('simulator', 78), name: 'click', volume: 0.85},
+  {at: s('simulator', 82), name: 'whoosh', volume: 0.35},
+  {at: s('simulator', 118), name: 'click', volume: 0.85},
+  {at: s('simulator', 120), name: 'pop', volume: 0.5},
   {at: s('chat', 60), name: 'tick', volume: 0.5},
   {at: s('chat', 100), name: 'whoosh', volume: 0.35},
   {at: s('chat', 145), name: 'click', volume: 0.9},
