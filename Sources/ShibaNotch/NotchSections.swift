@@ -75,7 +75,10 @@ struct ExpandedNotchView: View {
     }
 
     private var page: some View {
-        ScrollView {
+        // The page fading out still observes the model: starting a chat adds a row to the list
+        // it shows, and its new height must not land on the thread that replaced it.
+        let key = pageKey
+        return ScrollView {
             Group {
                 if let detail {
                     AgentDetailView(model: model, session: detail)
@@ -96,7 +99,9 @@ struct ExpandedNotchView: View {
             .padding(.horizontal, Self.horizontalInset)
             .padding(.top, 12)
             .padding(.bottom, overflows ? Self.fadeHeight : 16)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                if key == pageKey { contentHeight = height }
+            }
         }
         .scrollBounceBehavior(.basedOnSize)
         // A chat opens on its newest message and follows a streaming answer as it grows.
