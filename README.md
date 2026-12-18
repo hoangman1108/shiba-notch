@@ -27,7 +27,7 @@ black and quiet when nothing needs you.
 
 <p align="center">
   <a href="docs/media/shiba-notch-promo.mp4">
-    <img src="docs/media/promo-poster.png" width="760" alt="Watch the 40-second tour: a voxel shiba next to the line Your Claude Code sessions, living in the notch.">
+    <img src="docs/media/promo-poster.png" width="760" alt="Watch the 50-second tour: a voxel shiba next to the line Your Claude Code sessions, living in the notch.">
   </a>
 </p>
 
