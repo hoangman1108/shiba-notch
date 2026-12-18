@@ -78,7 +78,6 @@ struct PullRequestsSection: View {
                     }
                 }
             }
-            .animation(.easeOut(duration: 0.15), value: tab)
         }
     }
 }
