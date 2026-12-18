@@ -51,7 +51,7 @@ final class SimulatorModel {
     /// a simulator pay for no simctl runs.
     @ObservationIgnored private(set) var wasOpened = false
 
-    private static let refreshInterval: Duration = .seconds(3)
+    private static let refreshInterval: Duration = .seconds(10)
 
     init(
         simctl: Simctl = Simctl(),
@@ -81,7 +81,7 @@ final class SimulatorModel {
     }
 
     /// Keeps the device list current while the tab is open: a simulator booted or shut down
-    /// elsewhere shows up within a few seconds.
+    /// elsewhere shows up within 10 s.
     func watchDevices() async {
         wasOpened = true
         while !Task.isCancelled {

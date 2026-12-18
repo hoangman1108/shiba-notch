@@ -72,6 +72,7 @@ struct SimulatorMirrorView: View {
     private static let radius: CGFloat = 24
 
     private var aspect: CGFloat {
+        if let size = mirror.liveSize { return size.width / size.height }
         if let frame = mirror.frame { return CGFloat(frame.width) / CGFloat(frame.height) }
         if let size = mirror.screenSize { return size.width / size.height }
         return 9 / 19.5
@@ -81,7 +82,9 @@ struct SimulatorMirrorView: View {
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         ZStack {
             shape.fill(Theme.surfaceCard)
-            if let frame = mirror.frame {
+            if mirror.liveSize != nil {
+                LiveSurfaceView(surface: mirror.liveLayer, cornerRadius: Self.radius)
+            } else if let frame = mirror.frame {
                 Image(decorative: frame, scale: 1).resizable().interpolation(.medium)
             } else {
                 ProgressView().controlSize(.small)
@@ -92,6 +95,42 @@ struct SimulatorMirrorView: View {
         .overlay(shape.strokeBorder(Theme.imageOutline, lineWidth: 1))
         .accessibilityElement()
         .accessibilityLabel("Simulator screen")
+    }
+}
+
+/// Hosts the mirror's stream layer, which the mirror updates without SwiftUI.
+private struct LiveSurfaceView: NSViewRepresentable {
+    let surface: CALayer
+    let cornerRadius: CGFloat
+
+    func makeNSView(context: Context) -> LiveSurfaceHost {
+        LiveSurfaceHost(surface: surface, cornerRadius: cornerRadius)
+    }
+
+    func updateNSView(_ view: LiveSurfaceHost, context: Context) {}
+}
+
+final class LiveSurfaceHost: NSView {
+    private let surface: CALayer
+
+    init(surface: CALayer, cornerRadius: CGFloat) {
+        self.surface = surface
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = cornerRadius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.addSublayer(surface)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used from a nib") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        surface.frame = bounds
     }
 }
 
