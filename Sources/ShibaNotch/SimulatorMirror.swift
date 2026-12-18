@@ -44,6 +44,8 @@ final class SimulatorMirror {
     #if DEBUG
     /// A shot run's frame, which `run` leaves in place.
     @ObservationIgnored private var isStaged = false
+    /// New pictures put on screen, for `scripts/perf-probe-sim.sh`.
+    @ObservationIgnored private(set) var shownFrames = 0
 
     func stage(frame: CGImage, screenSize: CGSize) {
         self.frame = frame
@@ -89,12 +91,19 @@ final class SimulatorMirror {
         }
     }
 
+    private func countShown() {
+        #if DEBUG
+        shownFrames += 1
+        #endif
+    }
+
     // MARK: Slow path
 
     private func slowTick(_ device: SimDevice, _ simctl: Simctl, reason: SlowReason) async {
         mode = .slow(reason)
         if let image = await screenshot(device, simctl, type: "jpeg") {
             frame = Self.mirrorSized(image) ?? image
+            countShown()
         }
         try? await Task.sleep(for: Self.slowInterval)
     }
@@ -183,7 +192,10 @@ final class SimulatorMirror {
     /// `nil` is an idle frame: the stream is alive and the screen has not changed.
     private func deliver(_ image: CGImage?) {
         lastStreamFrame = .now
-        if let image { frame = image }
+        if let image {
+            frame = image
+            countShown()
+        }
     }
 
     /// Fills in with single captures while the stream stalls, and returns once the window is
@@ -200,6 +212,7 @@ final class SimulatorMirror {
                     contentFilter: filter, configuration: configuration)
             {
                 frame = image
+                countShown()
             }
             guard ContinuousClock.now - lastCheck > Self.windowCheckInterval else { continue }
             lastCheck = .now

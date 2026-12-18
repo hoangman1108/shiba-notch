@@ -11,21 +11,32 @@ enum PerfProbe {
     static let flag = "--perf-probe"
     private static let settleSeconds: TimeInterval = 3
 
+    /// The Simulator tab on the real booted simulator, instead of a staged frame.
+    static let liveSimulatorScene = "panel-simulator-live"
+
     static func run(scene name: String, seconds: TimeInterval) {
-        guard let scene = ShotScene(rawValue: name) else {
-            let known = ShotScene.allCases.map(\.rawValue).joined(separator: ", ")
+        let simulator = name == liveSimulatorScene ? SimulatorModel() : nil
+        guard let scene = simulator == nil ? ShotScene(rawValue: name) : .simulator else {
+            let known = (ShotScene.allCases.map(\.rawValue) + [liveSimulatorScene])
+                .joined(separator: ", ")
             fail("unknown scene \(name); expected one of \(known)")
         }
         Task {
-            let panel = show(scene)
+            let panel = show(scene, simulator: simulator)
             await pause(settleSeconds)
             let start = usage()
+            let shownBefore = simulator?.mirror.shownFrames ?? 0
             let began = Date()
             await pause(seconds)
             let elapsed = Date().timeIntervalSince(began)
             report(
                 from: start, to: usage(), elapsed: elapsed,
                 visible: panel.occlusionState.contains(.visible))
+            if let simulator {
+                reportMirror(
+                    simulator, shown: simulator.mirror.shownFrames - shownBefore,
+                    elapsed: elapsed)
+            }
             exit(0)
         }
         NSApplication.shared.run()
@@ -37,6 +48,24 @@ enum PerfProbe {
         } catch {
             fail("interrupted: \(error)")
         }
+    }
+
+    /// A second JSON line: whether the mirror ran live on an on-screen Simulator window, and
+    /// how many new pictures it showed.
+    private static func reportMirror(
+        _ simulator: SimulatorModel, shown: Int, elapsed: TimeInterval
+    ) {
+        let live = simulator.mirror.mode == .live
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        let onScreen = windows.contains {
+            $0[kCGWindowOwnerName as String] as? String == "Simulator"
+                && $0[kCGWindowName as String] as? String == simulator.device?.name
+        }
+        print("""
+            {"mirror_live": \(live), "sim_window_onscreen": \(onScreen), \
+            "shown_frames_per_s": \(Double(shown) / elapsed)}
+            """)
     }
 
     private static func report(
@@ -55,10 +84,10 @@ enum PerfProbe {
 
     /// The app's own panel, nearly transparent rather than hidden: SwiftUI may stop timelines in
     /// an occluded window, which would measure nothing.
-    private static func show(_ scene: ShotScene) -> NotchPanel {
+    private static func show(_ scene: ShotScene, simulator: SimulatorModel?) -> NotchPanel {
         let panel = NotchPanel()
         panel.alphaValue = 0.02
-        let host = FirstMouseHostingView(rootView: scene.notchView())
+        let host = FirstMouseHostingView(rootView: scene.notchView(simulator: simulator))
         host.sizingOptions = []
         panel.contentView = host
         if let geometry = NotchGeometry.current() {

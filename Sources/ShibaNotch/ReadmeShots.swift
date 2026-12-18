@@ -92,7 +92,10 @@ enum ShotScene: String, CaseIterable {
     }
 
     /// The staged notch alone, without the made-up desktop behind it.
-    func notchView(geometry: NotchGeometry = .placeholder) -> some View {
+    /// `simulator` replaces the staged Simulator tab, as the perf probe's live scene does.
+    func notchView(
+        geometry: NotchGeometry = .placeholder, simulator: SimulatorModel? = nil
+    ) -> some View {
         let model = AppModel()
         let now = Date()
         model.stage(StagedFixtures.state(for: self, now: now), now: now)
@@ -103,7 +106,7 @@ enum ShotScene: String, CaseIterable {
         case .prs: model.panelTab = .prs
         case .simulator:
             model.panelTab = .device
-            model.simulator = SimulatorShot.model()
+            model.simulator = simulator ?? SimulatorShot.model()
         case .simulatorShutdown:
             model.simulatorOffer = SimulatorShutdownOffer(
                 booted: [SimDevice(
