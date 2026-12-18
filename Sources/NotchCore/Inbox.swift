@@ -42,16 +42,49 @@ public enum InboxFeed {
         approvals: [PendingApproval],
         completions: [Completion],
         prs: [PullRequest],
-        files: [AgentFilesCard] = []
+        files: [AgentFilesCard] = [],
+        ciDismissals: CIDismissals = CIDismissals()
     ) -> [InboxItem] {
         let waiting = approvals
             .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
             .map(InboxItem.approval)
-        let failing = prs.filter { $0.role == .authored && !$0.isDraft && $0.ciState == .failing }
+        let failing = prs.filter(CIDismissals.isFailingCard).filter { !ciDismissals.hides($0) }
         let rest = completions.map(InboxItem.completion)
             + failing.map(InboxItem.failingCI)
             + files.map(InboxItem.agentFiles)
         return waiting + rest.sorted { ($0.date, $0.id) > ($1.date, $1.id) }
+    }
+}
+
+/// Failing-CI cards the user closed, by PR id, each with the head SHA it failed on. A card
+/// stays hidden for that commit only, so the next push that fails brings it back.
+public struct CIDismissals: Equatable, Sendable {
+    public private(set) var shaByPR: [String: String]
+
+    public init(shaByPR: [String: String] = [:]) {
+        self.shaByPR = shaByPR
+    }
+
+    static func isFailingCard(_ pr: PullRequest) -> Bool {
+        pr.role == .authored && !pr.isDraft && pr.ciState == .failing
+    }
+
+    public mutating func dismiss(_ pr: PullRequest) {
+        shaByPR[pr.id] = pr.headSha ?? ""
+    }
+
+    public func hides(_ pr: PullRequest) -> Bool {
+        guard let dismissedSha = shaByPR[pr.id] else { return false }
+        // A refresh whose enrichment failed has no SHA; keep the card hidden, not flickering.
+        guard let headSha = pr.headSha else { return true }
+        return headSha == dismissedSha
+    }
+
+    /// Drops entries for PRs that closed or moved on to a new commit. A CI re-run on the same
+    /// commit keeps its entry. Call with the full PR list after a successful refresh.
+    public mutating func prune(keeping prs: [PullRequest]) {
+        let live = Set(prs.filter { hides($0) }.map(\.id))
+        shaByPR = shaByPR.filter { live.contains($0.key) }
     }
 }
 

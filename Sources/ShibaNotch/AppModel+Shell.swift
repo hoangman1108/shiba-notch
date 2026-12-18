@@ -8,7 +8,7 @@ extension AppModel {
     var inboxItems: [InboxItem] {
         InboxFeed.items(
             approvals: approvals, completions: inboxCompletions.entries, prs: prs,
-            files: agentFileCards.entries)
+            files: agentFileCards.entries, ciDismissals: ciDismissals)
     }
 
     var headerSummaryParts: [String] {
@@ -72,6 +72,10 @@ extension AppModel {
 
     func dismissInboxCompletion(sessionId: String) {
         inboxCompletions.remove(sessionId: sessionId)
+    }
+
+    func dismissFailingCI(_ pr: PullRequest) {
+        ciDismissals.dismiss(pr)
     }
 
     func openPullRequest(_ pr: PullRequest) {

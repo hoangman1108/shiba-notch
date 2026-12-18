@@ -69,12 +69,54 @@ import Testing
     }
 
     func pr(_ number: Int, role: PRRole = .authored, draft: Bool = false,
-            ci: CIState = .failing, updated: TimeInterval? = 0) -> PullRequest {
+            ci: CIState = .failing, updated: TimeInterval? = 0, sha: String? = "a1")
+        -> PullRequest {
         PullRequest(
             repo: "o/r", number: number, title: "t", url: URL(string: "https://x.test")!,
             isDraft: draft, role: role, ciState: ci,
-            updatedAt: updated.map { base.addingTimeInterval($0) }
+            updatedAt: updated.map { base.addingTimeInterval($0) }, headSha: sha
         )
+    }
+
+    @Test func dismissedCIHidesOnlyThatPR() {
+        var dismissals = CIDismissals()
+        dismissals.dismiss(pr(1))
+        let items = InboxFeed.items(
+            approvals: [], completions: [], prs: [pr(1), pr(2)], ciDismissals: dismissals)
+        #expect(items.map(\.id) == ["ci-o/r#2"])
+    }
+
+    @Test func dismissedCIReturnsOnANewCommit() {
+        var dismissals = CIDismissals()
+        dismissals.dismiss(pr(1, sha: "a1"))
+        #expect(!dismissals.hides(pr(1, sha: "b2")))
+    }
+
+    @Test func dismissedCIStaysHiddenWhenOnlyUpdateTimeMoves() {
+        var dismissals = CIDismissals()
+        dismissals.dismiss(pr(1, updated: 0))
+        #expect(dismissals.hides(pr(1, updated: 600)))
+    }
+
+    @Test func dismissedCIStaysHiddenWhenTheSHAIsUnknown() {
+        var dismissals = CIDismissals()
+        dismissals.dismiss(pr(1, sha: "a1"))
+        #expect(dismissals.hides(pr(1, sha: nil)))
+        #expect(!CIDismissals().hides(pr(1, sha: nil)))
+    }
+
+    @Test func pruneDropsDismissalsForClosedOrPushedPRs() {
+        var dismissals = CIDismissals()
+        for number in 1...3 { dismissals.dismiss(pr(number)) }
+        dismissals.prune(keeping: [pr(1), pr(2, sha: "b2")])
+        #expect(dismissals.shaByPR == ["o/r#1": "a1"])
+    }
+
+    @Test func ciRerunOnTheSameCommitStaysDismissed() {
+        var dismissals = CIDismissals()
+        dismissals.dismiss(pr(1))
+        dismissals.prune(keeping: [pr(1, ci: .pending)])
+        #expect(dismissals.hides(pr(1)))
     }
 
     @Test func approvalsLeadThenOtherKindsNewestFirst() {

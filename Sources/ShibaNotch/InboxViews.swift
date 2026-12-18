@@ -54,7 +54,11 @@ struct InboxSection: View {
                 onDismiss: { model.dismissInboxCompletion(sessionId: completion.sessionId) }
             )
         case let .failingCI(pr):
-            InboxCICard(pr: pr) { model.openPullRequest(pr) }
+            InboxCICard(
+                pr: pr,
+                onOpen: { model.openPullRequest(pr) },
+                onDismiss: { model.dismissFailingCI(pr) }
+            )
         case let .agentFiles(card):
             AgentFilesCardView(
                 card: card,
@@ -105,6 +109,7 @@ private struct InboxCompletionCard: View {
 private struct InboxCICard: View {
     let pr: PullRequest
     let onOpen: () -> Void
+    let onDismiss: () -> Void
 
     var body: some View {
         InboxCard(
@@ -114,6 +119,8 @@ private struct InboxCICard: View {
             detail: pr.title,
             date: pr.updatedAt
         ) {
+            DismissButton(action: onDismiss)
+                .accessibilityLabel("Dismiss pull request \(pr.number) until the next push")
             Button("Open", action: onOpen)
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
                 .accessibilityLabel("Open pull request \(pr.number)")

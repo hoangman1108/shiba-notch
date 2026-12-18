@@ -160,7 +160,7 @@ private func checkSummary(_ json: [String]) throws -> CheckSummary {
         routes.graphql = .success("""
             {"data":{"nodes":[
               {"id":"NA","reviewDecision":"APPROVED","commits":{"nodes":[{"commit":
-                {"statusCheckRollup":{"contexts":{"nodes":\(contexts)}}}}]}},
+                {"oid":"abc123","statusCheckRollup":{"contexts":{"nodes":\(contexts)}}}}]}},
               {"id":"NR","reviewDecision":"","commits":{"nodes":[{"commit":
                 {"statusCheckRollup":null}}]}},
               null
@@ -172,6 +172,7 @@ private func checkSummary(_ json: [String]) throws -> CheckSummary {
         let authored = try #require(prs.first { $0.id == "me/app#1" })
         #expect(authored.ciState == .failing)
         #expect(authored.reviewDecision == "APPROVED")
+        #expect(authored.headSha == "abc123")
         let review = try #require(prs.first { $0.id == "t/lib#2" })
         #expect(review.ciState == CIState.none)
         #expect(review.reviewDecision == nil)
