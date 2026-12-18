@@ -90,7 +90,7 @@ chips you can click.
   allow waits for your OK in the notch. Continue in Terminal picks any chat up in a full
   session. A Claude chat can also move to Claude Desktop; its replies there don't come back,
   so the notch stops sending in it and offers to open it in Claude Desktop or Terminal, or to
-  delete the notch's copy.
+  delete the notch's copy. A chat already resumed in Claude Desktop locks the same way.
 
 <p align="center">
   <img src="docs/images/panel-chat.png" width="960" alt="The Chat tab: a question about Swift actors and a finished answer from Claude Sonnet, with Copy, Continue in Terminal, New chat and Delete.">

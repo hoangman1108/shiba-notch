@@ -61,6 +61,8 @@ struct ChatThreadView: View {
             }
         }
         .onAppear { model.restoreReturnedChatDraft(chat.id) }
+        // The panel can reopen straight on a thread, so the list's check may not have run.
+        .task(id: chat.id) { await model.lockChatsOpenedInDesktop() }
         .onChange(of: model.chat.returnedDrafts[chat.id]) {
             model.restoreReturnedChatDraft(chat.id)
         }

@@ -21,7 +21,10 @@ struct ChatSection: View {
                 ChatList(model: model)
             }
         }
-        .task { await model.refreshChatProjects() }
+        .task {
+            await model.refreshChatProjects()
+            await model.lockChatsOpenedInDesktop()
+        }
     }
 }
 

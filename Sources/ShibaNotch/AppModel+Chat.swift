@@ -72,8 +72,7 @@ extension AppModel {
         let picked = chat.chats.compactMap { chat in chat.projectPath.map { ($0, chat.updatedAt) } }
         let live = sessions.map { ($0.cwd, $0.lastEventAt) }
         let excluded = ChatProjects.temporaryFolders
-        let projectsFolder = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".claude/projects")
+        let projectsFolder = Self.claudeProjectsFolder
         let found = await Task.detached(priority: .utility) {
             let transcripts = ChatProjects.transcriptFolders(in: projectsFolder)
             return ChatProjects.list(
@@ -81,6 +80,31 @@ extension AppModel {
         }.value
         chatProjects = found
         if chatMode.needsProject, chatProject == nil { chatProject = found.first?.url }
+    }
+
+    static var claudeProjectsFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+    }
+
+    /// Locks the chats Claude Desktop took over without the notch's own handoff: ones moved
+    /// before the notch recorded moves, or resumed from Desktop. Skips a chat that is
+    /// answering, whose run is the notch's own.
+    func lockChatsOpenedInDesktop(now: Date = .now) async {
+        let unlocked = chat.chats.filter {
+            $0.agent == .claude && $0.sessionStarted && !$0.isInDesktop
+                && !chat.isAnswering($0.id)
+        }
+        let sessions = Set(unlocked.compactMap(\.sessionID))
+        guard !sessions.isEmpty else { return }
+        let folder = Self.claudeProjectsFolder
+        let found = await Task.detached(priority: .utility) {
+            DesktopHandoffScan.sessionsInDesktop(sessions, projectsFolder: folder)
+        }.value
+        for moved in unlocked where moved.sessionID.map(found.contains) == true {
+            guard !chat.isAnswering(moved.id), chat.chat(moved.id)?.isInDesktop == false
+            else { continue }
+            chat.setMovedToDesktop(moved.id, at: now)
+        }
     }
 
     func pickChatProject() {
