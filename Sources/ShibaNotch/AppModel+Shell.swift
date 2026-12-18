@@ -35,9 +35,12 @@ extension AppModel {
     }
 
     /// Red while the Simulator tab records, green while any simulator runs.
-    var tabDots: [PanelTab: Color] {
-        if simulator.isRecording { return [.device: Theme.statusDanger] }
-        return simulator.hasBootedDevice ? [.device: Theme.statusSuccess] : [:]
+    var tabDots: [PanelTab: TabDot] {
+        if simulator.isRecording {
+            return [.device: TabDot(color: Theme.statusDanger, meaning: "Recording")]
+        }
+        guard simulator.hasBootedDevice else { return [:] }
+        return [.device: TabDot(color: Theme.statusSuccess, meaning: "A simulator is running")]
     }
 
     /// Only sessions mid tool call get a tag; the log's last entry names the tool.

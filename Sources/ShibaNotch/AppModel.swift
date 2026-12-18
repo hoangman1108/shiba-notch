@@ -182,7 +182,8 @@ final class AppModel {
             },
             onEvent: { [weak self] event in await self?.handle(event) },
             snapshot: { [weak self] in await self?.snapshot() ?? Data() },
-            agentRoutes: makeAgentRoutes()
+            agentRoutes: makeAgentRoutes(),
+            simulatorRoute: makeSimulatorRoute()
         )
         try server.start()
         let store = attachmentStore

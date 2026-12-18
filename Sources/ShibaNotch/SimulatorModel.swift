@@ -212,6 +212,12 @@ final class SimulatorModel {
         }
     }
 
+    /// `shiba sim-shot` saved a screenshot; the tab says so while it shows that device.
+    func agentSaved(_ file: URL, of device: SimDevice) {
+        guard device.udid == self.device?.udid else { return }
+        notice = Notice(text: "An agent saved \(file.lastPathComponent)", file: file)
+    }
+
     func toggleRecording() async {
         if let recording {
             self.recording = nil

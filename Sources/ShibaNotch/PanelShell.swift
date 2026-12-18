@@ -51,8 +51,7 @@ struct TabCount: Equatable {
 struct PanelTabBar: View {
     @Binding var selection: PanelTab
     let counts: [PanelTab: TabCount]
-    /// A colored dot on an icon tab, such as the Simulator's while a device runs.
-    var dots: [PanelTab: Color] = [:]
+    var dots: [PanelTab: TabDot] = [:]
     let showsHotKeyHint: Bool
 
     private var textTabs: [PanelTab] { PanelTab.shipped.filter { $0.symbol == nil } }
@@ -167,9 +166,16 @@ private struct TextTabButton: View {
     }
 }
 
+/// A colored dot on an icon tab, such as the Simulator's while a device runs. `meaning` is
+/// what the tooltip and VoiceOver say about it.
+struct TabDot: Equatable {
+    let color: Color
+    let meaning: String
+}
+
 private struct IconTabButton: View {
     let tab: PanelTab
-    let dot: Color?
+    let dot: TabDot?
     let isSelected: Bool
     let action: () -> Void
     @State private var isHovered = false
@@ -182,7 +188,7 @@ private struct IconTabButton: View {
                 .frame(width: 26, height: 22)
                 .overlay(alignment: .topTrailing) {
                     if let dot {
-                        Circle().fill(dot).frame(width: 5, height: 5).offset(x: -5, y: 4)
+                        Circle().fill(dot.color).frame(width: 5, height: 5).offset(x: -5, y: 4)
                     }
                 }
                 .background(Capsule().fill(tabFill(isSelected: isSelected, isHovered: isHovered)))
@@ -190,9 +196,9 @@ private struct IconTabButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .onHover { isHovered = $0 }
-        .help(tab.title)
+        .help(dot.map { "\(tab.title) · \($0.meaning)" } ?? tab.title)
         .accessibilityLabel(tab.title)
-        .accessibilityValue(dot == nil ? "" : "Live")
+        .accessibilityValue(dot?.meaning ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -96,12 +96,12 @@ chips you can click.
   <img src="docs/images/panel-chat-code.png" width="960" alt="A Code chat in the api project: Claude explains the change, the status line says Edit is waiting for your OK, and the approval card for editing retry.ts sits under it with Deny and Allow.">
 </p>
 
-- **Simulator** (the phone icon, with a green dot while a simulator runs) mirrors the booted iOS
-  Simulator live in the notch. Pick or boot a device, open a URL or deep link, launch your own
+- **Simulator** (the phone icon, with a green dot while a simulator runs and a red one while it
+  records) mirrors the booted iOS Simulator live in the notch. Pick or boot a device, open a URL or deep link, launch your own
   apps, and use the controls bar to pause the mirror, save a screenshot or a recording to the
   Desktop, switch light and dark mode, and set the status bar clock to 9:41. The live view needs
   Screen Recording permission; without it, or with the Simulator window closed, the mirror
-  updates every 2 seconds instead.
+  updates every 2 seconds instead. Agents can grab the same screen with `shiba sim-shot`.
 
 <p align="center">
   <img src="docs/images/panel-simulator.png" width="960" alt="The Simulator tab: a live mirror of an iPhone 17 Pro showing a notes app, a controls bar with pause, screenshot, record, dark mode and a highlighted 9:41, and beside it the device picker, a deep link field and three of your apps.">

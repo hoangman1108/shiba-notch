@@ -14,6 +14,7 @@ usage:
   shiba proof <after.png> [--title T] [--url U]
   shiba notify "<title>" [--body B] [--project P]
   shiba send <file>...
+  shiba sim-shot [file.png]
   shiba --help
 
 proof   Shows a Before and After (or an After alone) in this session's Before/After viewer
@@ -24,6 +25,10 @@ notify  Shows a Finished banner and an Inbox card. --body adds a line, --project
         (default: the session's project, else this folder's name).
 send    Puts up to 10 files in the Inbox as a Photos or Files card, with Quick Look, Reveal
         and Attach to reply. It stays until closed.
+sim-shot
+        Saves a PNG of the simulator the Simulator tab shows (else the first booted one) and
+        prints its path. Without a file it writes one in $TMPDIR. Read the image to check a
+        UI change; pass it to proof to show it to the user.
 
 Images: PNG, JPEG or HEIC. send also takes PDF. Each file at most 25 MB. ShibaNotch copies
 the files, so they can be deleted right after.
@@ -168,6 +173,23 @@ send() {
   echo "Sent ${#files[@]} file(s) to the Inbox."
 }
 
+sim_shot() {
+  [[ $# -le 1 ]] || usage_error "sim-shot takes at most one file"
+  local file="${1:-}"
+  if [[ -z "$file" ]]; then
+    file="$(mktemp "${TMPDIR:-/tmp}/shiba-sim-XXXXXX")"
+    mv "$file" "$file.png"
+    file="$file.png"
+  fi
+  [[ "$file" != --* ]] || usage_error "unknown option $file"
+  [[ "$file" == *.png || "$file" == *.PNG ]] || usage_error "$file: sim-shot writes PNG files"
+  local folder
+  folder="$(dirname "$file")"
+  [[ -d "$folder" ]] || usage_error "$folder is not a folder"
+  file="$(cd "$folder" && pwd)/$(basename "$file")"
+  jq -n --arg path "$file" '{path: $path}' | post simulator/screenshot | jq -r .path
+}
+
 command -v jq >/dev/null 2>&1 || fail "jq is needed (it ships in /usr/bin on macOS 15 and later)"
 
 [[ $# -ge 1 ]] || {
@@ -180,6 +202,7 @@ case "$command" in
 proof) proof "$@" ;;
 notify) notify "$@" ;;
 send) send "$@" ;;
+sim-shot) sim_shot "$@" ;;
 -h | --help | help) usage ;;
 *) usage_error "unknown command $command" ;;
 esac
