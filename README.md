@@ -151,6 +151,9 @@ The script builds a release bundle, quits the running ShibaNotch, moves the old
 It prints the install path and the commit it came from (`-dirty` means uncommitted changes went
 in). Run it again from any checkout to update.
 
+After an update, Settings → **What's new** lists what changed, newest day first, each line with
+a link to its PR and, where one helps, a picture.
+
 `~/Applications` needs no admin password, and Spotlight, Raycast and the Apps view index it.
 
 Then open Settings → **Agents** and click **Connect** next to Claude Code. It adds ShibaNotch's

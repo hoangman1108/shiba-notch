@@ -11,3 +11,10 @@ A change anyone can see in the app (a view, a sprite, a tab, a banner, copy) als
   come back with byte-level noise and no visible difference.
 - A new sprite gets a cell in the "Meet the cast" tables; the script writes its GIF as
   `docs/images/sprite-<name>.gif`.
+
+### Announce visible changes in What's new
+
+The same PR adds a line to `Sources/NotchCore/Changelog.swift`, on today's date at the top, with
+its PR number. Attach `.sprite(...)` for a new sprite, or `.screenshot("panel-….png")` when a
+README image shows the change; `scripts/bundle-app.sh` copies `docs/images/{panel,banner}-*.png`
+into the app, and `ChangelogTests` fails on a name it would not copy.

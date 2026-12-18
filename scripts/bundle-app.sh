@@ -21,6 +21,9 @@ cp "$binary" "$app/Contents/MacOS/ShibaNotch"
 install -m 755 "$root/hooks/notch-hook.sh" "$app/Contents/Resources/notch-hook.sh"
 # scripts/gen-icon.py renders this from design/logo/shiba-mark.json.
 install -m 644 "$root/design/logo/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
+# Settings > What's new shows these under its entries (NotchCore/Changelog.swift).
+mkdir -p "$app/Contents/Resources/WhatsNew"
+install -m 644 "$root"/docs/images/{panel,banner}-*.png "$app/Contents/Resources/WhatsNew/"
 
 cat >"$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
