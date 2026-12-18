@@ -25,11 +25,7 @@ to it through hooks: what it is running, when it needs you, when it is done. You
 command, answer a question or jump to a session from whatever app you are in, and the notch stays
 black and quiet when nothing needs you.
 
-<p align="center">
-  <a href="docs/media/shiba-notch-promo.mp4">
-    <img src="docs/media/promo-poster.png" width="760" alt="Watch the 50-second tour: a voxel shiba next to the line Your Claude Code sessions, living in the notch.">
-  </a>
-</p>
+https://github.com/user-attachments/assets/e4dc4cde-d2e2-4373-8ef4-3e1719ce9d5c
 
 ## At rest
 

@@ -14,13 +14,16 @@ npm run poster     # out/poster.png
 
 `npm run studio` opens the Remotion editor for scrubbing the timeline.
 
-The README copies are compressed for the web:
+The README copy is compressed for the web:
 
 ```bash
 ffmpeg -i out/shiba-notch-promo.mp4 -c:v libx264 -crf 28 -preset slow -pix_fmt yuv420p \
   -c:a aac -b:a 128k -movflags +faststart ../docs/media/shiba-notch-promo.mp4
-ffmpeg -i out/poster.png -vf scale=1440:-1 ../docs/media/promo-poster.png
 ```
+
+GitHub plays a README video inline only from a `user-attachments` URL, not from a file in the
+repo. To replace it, drag `docs/media/shiba-notch-promo.mp4` into any GitHub comment box, copy
+the URL it inserts and put it on its own line in the main README in place of the old one.
 
 ## Layout
 
