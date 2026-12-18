@@ -148,7 +148,7 @@ private struct InboxCard<Tile: View, Actions: View>: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(2)
-                        .help(detail)
+                        .panelHint(detail)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -204,7 +204,8 @@ struct AgeText: View {
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize()
         }
-        .help(since.formatted(date: .abbreviated, time: .shortened))
+        .panelHint(since.formatted(date: .abbreviated, time: .shortened))
+        .accessibilityHint(since.formatted(date: .abbreviated, time: .shortened))
     }
 }
 

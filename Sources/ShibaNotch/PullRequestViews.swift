@@ -221,7 +221,7 @@ struct PullRequestRow: View {
         .buttonStyle(PressScaleStyle(scale: 0.985))
         .onHover { isHovering = $0 }
         .pointerStyle(.link)
-        .help("\(pr.id): \(pr.title)")
+        .panelHint("\(pr.id): \(pr.title)")
         .accessibilityLabel(accessibilityText)
         .accessibilityHint("Opens in browser")
     }

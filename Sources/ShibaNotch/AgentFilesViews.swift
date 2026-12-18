@@ -102,7 +102,7 @@ private struct AgentFileThumbnail: View {
                 VStack(spacing: 2) {
                     Image(systemName: "doc.richtext").font(.system(size: 13))
                     Text(verbatim: file.originalName)
-                        .font(.system(size: 8))
+                        .font(.system(size: 10))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .padding(.horizontal, 3)
