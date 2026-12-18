@@ -77,14 +77,21 @@ import Testing
         )
     }
 
-    @Test func mixesKindsNewestFirst() {
+    @Test func approvalsLeadThenOtherKindsNewestFirst() {
         let old = approval(at: 0)
         let items = InboxFeed.items(
             approvals: [old],
             completions: [completion("s2", at: 20)],
             prs: [pr(1, updated: 10)]
         )
-        #expect(items.map(\.id) == ["completion-s2", "ci-o/r#1", "approval-\(old.id)"])
+        #expect(items.map(\.id) == ["approval-\(old.id)", "completion-s2", "ci-o/r#1"])
+    }
+
+    @Test func newerApprovalLandsBelowTheOneBeingRead() {
+        let first = approval(at: 0)
+        let second = approval(at: 30)
+        let items = InboxFeed.items(approvals: [second, first], completions: [], prs: [])
+        #expect(items.map(\.id) == ["approval-\(first.id)", "approval-\(second.id)"])
     }
 
     @Test func onlyOwnReadyFailingPRsCount() {

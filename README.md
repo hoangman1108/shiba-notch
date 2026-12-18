@@ -62,9 +62,9 @@ chips you can click.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/panel-inbox.png" alt="The Inbox tab: a finished turn, a pending approval with its command, another finished turn and a failing CI run.">
-      <p><b>Inbox</b> collects what is waiting on you: approvals, finished turns and failing CI on
-      your PRs, newest first.</p>
+      <img src="docs/images/panel-inbox.png" alt="The Inbox tab: a pending approval with its command, then two finished turns and a failing CI run.">
+      <p><b>Inbox</b> collects what is waiting on you: approvals first, oldest first, then finished
+      turns and failing CI on your PRs, newest first.</p>
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/panel-prs.png" alt="The PRs tab: open and draft pull requests with green check and red cross CI symbols, split into Mine and Need my review.">

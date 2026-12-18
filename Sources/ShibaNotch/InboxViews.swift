@@ -68,7 +68,8 @@ struct InboxSection: View {
         }
     }
 
-    /// Command-Return and Command-Delete go to the topmost permission card; questions take none.
+    /// Command-Return and Command-Delete go to the topmost permission card, the oldest, so a
+    /// new approval never takes the shortcut over; questions take none.
     private static func firstPermissionID(_ items: [InboxItem]) -> UUID? {
         for item in items {
             if case let .approval(approval) = item, approval.question == nil { return approval.id }
