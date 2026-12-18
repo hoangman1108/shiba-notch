@@ -77,7 +77,7 @@ struct ApprovalRow: View {
     }
 
     private var denyWithNoteButton: some View {
-        Button("Deny…") { writingNote = true }
+        Button("Deny with note…") { writingNote = true }
             .buttonStyle(.plain)
             .font(.caption)
             .foregroundStyle(Theme.textSecondary)

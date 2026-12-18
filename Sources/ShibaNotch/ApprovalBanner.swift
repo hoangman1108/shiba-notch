@@ -157,7 +157,7 @@ struct ApprovalBanner: View {
 
     private var moreButton: some View {
         Menu {
-            Button("Deny…") { setWritingNote(true) }
+            Button("Deny with note…") { setWritingNote(true) }
                 .help("Deny and tell Claude why")
             if let rule = approval.repoRule, let label = Self.ruleLabel(rule) {
                 Button("Always allow \(label) in this repo") {
