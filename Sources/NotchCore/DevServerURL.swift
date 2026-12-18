@@ -26,15 +26,18 @@ public struct Listener: Sendable, Equatable {
 /// 2. The URL an earlier turn of the session used, while its port still listens, so a session
 ///    keeps comparing the same page.
 /// 3. The lowest port a process listens on whose cwd is the session's project root or inside
-///    it. Claude Code's own loopback listeners share that cwd and are left out.
+///    it, but not inside another repo or worktree nested in it: Claude Code puts worktrees in
+///    the main checkout's `.claude/worktrees/`, and a session in `~` holds every repo. A
+///    submodule is part of the project and still counts. Claude Code's own loopback listeners
+///    share that cwd and are left out.
 ///
 /// The host is always `localhost`: vite binds only `[::1]` and refuses `127.0.0.1`.
 public enum DevServerURL {
     public static func choose(
         prompt: String?, remembered: URL?, usedPorts: Set<Int> = [], listeners: [Listener],
-        projectRoot: String
+        projectRoot: String, isSeparateRepo: (String) -> Bool = DevServerURL.isSeparateRepo
     ) -> URL? {
-        let owned = ownedPorts(listeners, projectRoot: projectRoot)
+        let owned = ownedPorts(listeners, projectRoot: projectRoot, isSeparateRepo: isSeparateRepo)
         if let prompt, let named = named(in: prompt), let port = named.port,
            owned.contains(port) || usedPorts.contains(port) {
             return named
@@ -92,14 +95,47 @@ public enum DevServerURL {
         return local.url
     }
 
-    private static func ownedPorts(_ listeners: [Listener], projectRoot: String) -> Set<Int> {
+    /// Whether `directory` is the top of a repo or worktree of its own: it holds a `.git`
+    /// folder, or a `.git` file whose `gitdir:` is not under a `modules/` folder, as a
+    /// submodule's is.
+    public static func isSeparateRepo(_ directory: String) -> Bool {
+        let gitPath = directory + "/.git"
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: gitPath, isDirectory: &isFolder) else {
+            return false
+        }
+        if isFolder.boolValue { return true }
+        guard let pointer = try? String(contentsOfFile: gitPath, encoding: .utf8) else {
+            return true
+        }
+        return !pointer.contains("/modules/")
+    }
+
+    private static func ownedPorts(
+        _ listeners: [Listener], projectRoot: String, isSeparateRepo: (String) -> Bool
+    ) -> Set<Int> {
         let root = normalized(projectRoot)
         guard root != "/" else { return [] }
         let owned = listeners.filter { listener in
-            !ignoredProcesses.contains(listener.processName)
-                && isInside(normalized(listener.cwd), root: root)
+            let cwd = normalized(listener.cwd)
+            return !ignoredProcesses.contains(listener.processName)
+                && isInside(cwd, root: root)
+                && !isInNestedRepo(cwd, root: root, isSeparateRepo: isSeparateRepo)
         }
         return Set(owned.map(\.port))
+    }
+
+    /// Whether a folder between `path` and `root`, `path` included and `root` not, is a repo or
+    /// worktree of its own: the server then belongs to it, not to the session.
+    private static func isInNestedRepo(
+        _ path: String, root: String, isSeparateRepo: (String) -> Bool
+    ) -> Bool {
+        var directory = path
+        while directory != root, directory.count > root.count {
+            if isSeparateRepo(directory) { return true }
+            directory = (directory as NSString).deletingLastPathComponent
+        }
+        return false
     }
 
     private static func localURL(port: Int) -> URL? {
