@@ -125,12 +125,15 @@ struct ApprovalBanner: View {
 
     private var titleLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(ApprovalFormatter.prompt(toolName: approval.toolName))
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(1)
-            // Level with the prompt but capped, so neither squeezes the other to a sliver.
+            // The prompt is sized first so a long project name never cuts it; its cap leaves
+            // the project room when an MCP tool name makes the prompt long.
+            CappedWidth(maxWidth: 180) {
+                Text(ApprovalFormatter.prompt(toolName: approval.toolName))
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .layoutPriority(2)
             CappedWidth(maxWidth: 120) {
                 Text(project)
                     .font(.system(size: 11))
@@ -163,7 +166,7 @@ struct ApprovalBanner: View {
     private var moreButton: some View {
         Menu {
             Button("Deny with note…") { setWritingNote(true) }
-                .help("Deny and tell Claude why")
+                .help("Deny and tell the agent why")
             if let rule = approval.repoRule, let label = Self.ruleLabel(rule) {
                 Button("Always allow \(label) in this repo") {
                     answer(approval.id, .allowInRepo)

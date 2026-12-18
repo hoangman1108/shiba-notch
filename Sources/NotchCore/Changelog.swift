@@ -42,7 +42,8 @@ public enum Changelog {
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
             Entry("Codex sessions show in Sessions with a Codex tag, and their approvals "
-                + "come to the notch. Connect Codex in Settings → Agents.", pullRequest: 36,
+                + "come to the notch. Connect Codex in Settings → Agents. The approval banner "
+                + "now keeps its whole question when the project name is long.", pullRequest: 36,
                   media: .screenshot("panel-agents.png")),
             Entry("A chat moved to Claude Desktop locks in the notch, with buttons to open it "
                 + "there or in Terminal; chats Desktop already resumed lock too.",

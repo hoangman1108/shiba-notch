@@ -239,6 +239,18 @@ import Testing
         #expect(ApprovalFormatter.summary(toolName: "apply_patch", toolInput: nil) == "Edit files")
     }
 
+    @Test func desktopScriptCallsShowTheirTitle() {
+        let input = JSONValue.object([
+            "code": .string("await cua.getState()"),
+            "title": .string("  Check available\n desktop apps "),
+        ])
+
+        #expect(ActivityFormatter.label(toolName: "js", toolInput: input)
+            == "Check available desktop apps")
+        #expect(ActivityFormatter.label(toolName: "js", toolInput: .object([:])) == "Running code")
+        #expect(ActivityFormatter.label(toolName: "js", toolInput: nil) == "Running code")
+    }
+
     @Test func aCodexRowWithNoTerminalOpensTheDesktopApp() {
         #expect(SessionFocuser.action(for: FocusTarget(), agent: .codex) == .activate(.codex))
         #expect(SessionFocuser.action(for: FocusTarget()) == .activate(.claude))

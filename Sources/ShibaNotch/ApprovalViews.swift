@@ -83,7 +83,7 @@ struct ApprovalRow: View {
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
-            .help("Deny and tell Claude why")
+            .help("Deny and tell the agent why")
             .accessibilityLabel("Deny \(approval.toolName) in \(project) with a note")
     }
 
