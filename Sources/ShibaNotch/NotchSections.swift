@@ -249,9 +249,14 @@ private struct ActionButtonBody: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .frame(minWidth: 64)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(fill))
+            .background {
+                // A white wash, not .brightness: brightness cannot lift a translucent white
+                // fill or the white label, so Deny showed no hover at all.
+                let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+                shape.fill(fill)
+                shape.fill(Color.white.opacity(isHovered ? 0.08 : 0))
+            }
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .brightness(isHovered ? 0.08 : 0)
             .onHover { isHovered = $0 }
             .animation(.easeOut(duration: 0.15), value: isHovered)
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
