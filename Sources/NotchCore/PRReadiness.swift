@@ -1,5 +1,5 @@
 /// What the PR list shows for a pull request: one icon for CI and merge state together.
-public enum PRReadiness: Sendable, Equatable {
+public enum PRReadiness: Sendable, Hashable, CaseIterable {
     /// GitHub says it can merge now (`mergeStateStatus` CLEAN).
     case ready
     /// CI is green but something else holds the merge: review, an out-of-date branch, a rule.

@@ -86,6 +86,9 @@ struct PullRequestsSection: View {
                     }
                 }
             }
+            if !groups.isEmpty {
+                ReadinessLegend(shown: Set(shown.map(\.readiness)))
+            }
         }
     }
 }
@@ -316,6 +319,61 @@ struct PullRequestRow: View {
     }
 }
 
+/// Keys only the icons in the list, in a fixed order: one line when it fits, else three
+/// columns. VoiceOver skips it: each row already speaks its own state.
+private struct ReadinessLegend: View {
+    private let present: [PRReadiness]
+
+    init(shown: Set<PRReadiness>) {
+        present = PRReadiness.allCases.filter(shown.contains)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                ForEach(present, id: \.self, content: LegendItem.init)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                ForEach(rows.indices, id: \.self) { index in
+                    GridRow {
+                        ForEach(rows[index], id: \.self, content: LegendItem.init)
+                    }
+                }
+            }
+        }
+        .padding(.top, 10)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.separator).frame(height: 0.5).padding(.horizontal, 8)
+        }
+        .padding(.top, 8)
+        .accessibilityHidden(true)
+    }
+
+    private var rows: [[PRReadiness]] {
+        stride(from: 0, to: present.count, by: 3).map {
+            Array(present[$0..<min($0 + 3, present.count)])
+        }
+    }
+}
+
+private struct LegendItem: View {
+    let readiness: PRReadiness
+
+    var body: some View {
+        HStack(spacing: 6) {
+            TablerIcon(glyph: readiness.glyph, size: 12)
+                .foregroundStyle(readiness.color)
+            Text(readiness.label)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textTertiary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+}
+
 /// Exact check counts and the merge reason live in the VoiceOver label, not on screen.
 private struct ReadinessIcon: View {
     let readiness: PRReadiness
@@ -350,8 +408,8 @@ extension PRReadiness {
     var label: String {
         switch self {
         case .ready: "Ready to merge"
-        case .waiting: "Not mergeable yet"
-        case .needsFix: "CI failing or conflicting"
+        case .waiting: "Waiting to merge"
+        case .needsFix: "CI failing or conflict"
         case .running: "CI running"
         case .noCI: "No CI"
         case .draft: "Draft"
