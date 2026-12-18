@@ -21,6 +21,7 @@ if [[ -z "$udid" ]]; then
 	exit 1
 fi
 appearance="$(xcrun simctl ui "$udid" appearance)"
+trap 'xcrun simctl ui "$udid" appearance "$appearance"' EXIT
 
 flip() {
 	sleep 4
@@ -42,7 +43,7 @@ probe() {
 	probe still
 	flip &
 	flipper=$!
+	trap 'kill "$flipper" 2>/dev/null || true' EXIT
 	probe changing
 	wait "$flipper"
 } | jq -s 'add'
-xcrun simctl ui "$udid" appearance "$appearance"

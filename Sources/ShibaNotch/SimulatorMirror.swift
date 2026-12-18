@@ -73,6 +73,7 @@ final class SimulatorMirror {
         if showing != device.udid {
             frame = nil
             dropLive()
+            replaceSink(with: nil)
             screenSize = nil
             error = nil
             showing = device.udid
@@ -112,6 +113,16 @@ final class SimulatorMirror {
     private func dropLive() {
         if liveSize != nil { liveSize = nil }
         sink?.drop()
+    }
+
+    /// A replaced sink's stream may still deliver until `stopCapture` returns; retiring it
+    /// keeps those frames off the shared layer.
+    private func replaceSink(with next: StreamSink?) {
+        #if DEBUG
+        shownByPastSinks += sink?.shownFrames ?? 0
+        #endif
+        sink?.retire()
+        sink = next
     }
 
     // MARK: Slow path
@@ -183,15 +194,14 @@ final class SimulatorMirror {
     /// Streams `window` until it closes or changes size, or the task is cancelled.
     private func live(_ window: SCWindow, device: SimDevice, simctl: Simctl) async {
         let crop = await screenRect(in: window, device: device, simctl: simctl)
+        // A cancelled run must not replace the sink of the run that superseded it.
+        guard !Task.isCancelled else { return }
         let configuration = Self.configuration(crop: crop)
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let sink = StreamSink(layer: liveLayer) { [weak self] sink, size, generation in
             Task { @MainActor in self?.adopt(size, from: sink, generation: generation) }
         }
-        #if DEBUG
-        shownByPastSinks += self.sink?.shownFrames ?? 0
-        #endif
-        self.sink = sink
+        replaceSink(with: sink)
         error = nil
         let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
         do {
@@ -340,6 +350,7 @@ private final class StreamSink: NSObject, SCStreamOutput, Sendable {
         var generation = 0
         var shown = 0
         var lastFrame = ContinuousClock.now
+        var retired = false
     }
 
     let queue = DispatchQueue(label: "dev.shiba.notch.mirror", qos: .userInteractive)
@@ -366,6 +377,11 @@ private final class StreamSink: NSObject, SCStreamOutput, Sendable {
         }
     }
 
+    /// Stops putting frames on the layer; what is shown stays until the next sink's frame.
+    func retire() {
+        state.withLock { $0.retired = true }
+    }
+
     func stream(
         _ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
         of type: SCStreamOutputType
@@ -390,6 +406,7 @@ private final class StreamSink: NSObject, SCStreamOutput, Sendable {
             width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels))
         let held = HeldBuffer(pixels: pixels)
         let announce: Int? = state.withLock { state in
+            guard !state.retired else { return nil }
             state.lastFrame = .now
             CATransaction.begin()
             CATransaction.setDisableActions(true)
