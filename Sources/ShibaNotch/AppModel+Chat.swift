@@ -72,8 +72,7 @@ extension AppModel {
         let picked = chat.chats.compactMap { chat in chat.projectPath.map { ($0, chat.updatedAt) } }
         let live = sessions.map { ($0.cwd, $0.lastEventAt) }
         let excluded = ChatProjects.temporaryFolders
-        let projectsFolder = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".claude/projects")
+        let projectsFolder = Self.claudeProjectsFolder
         let found = await Task.detached(priority: .utility) {
             let transcripts = ChatProjects.transcriptFolders(in: projectsFolder)
             return ChatProjects.list(
@@ -81,6 +80,31 @@ extension AppModel {
         }.value
         chatProjects = found
         if chatMode.needsProject, chatProject == nil { chatProject = found.first?.url }
+    }
+
+    static var claudeProjectsFolder: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+    }
+
+    /// Locks the chats Claude Desktop took over without the notch's own handoff: ones moved
+    /// before the notch recorded moves, or resumed from Desktop. Skips a chat that is
+    /// answering, whose run is the notch's own.
+    func lockChatsOpenedInDesktop(now: Date = .now) async {
+        let unlocked = chat.chats.filter {
+            $0.agent == .claude && $0.sessionStarted && !$0.isInDesktop
+                && !chat.isAnswering($0.id)
+        }
+        let sessions = Set(unlocked.compactMap(\.sessionID))
+        guard !sessions.isEmpty else { return }
+        let folder = Self.claudeProjectsFolder
+        let found = await Task.detached(priority: .utility) {
+            DesktopHandoffScan.sessionsInDesktop(sessions, projectsFolder: folder)
+        }.value
+        for moved in unlocked where moved.sessionID.map(found.contains) == true {
+            guard !chat.isAnswering(moved.id), chat.chat(moved.id)?.isInDesktop == false
+            else { continue }
+            chat.setMovedToDesktop(moved.id, at: now)
+        }
     }
 
     func pickChatProject() {
@@ -431,9 +455,14 @@ extension AppModel {
     }
 
     /// Hands this chat's Claude session to Claude Desktop, which lists it from then on. The
-    /// notch keeps the chat, but a message sent from both places would write one session twice.
+    /// notch keeps the chat as it was and stops sending: a message sent from both places would
+    /// write one session twice. The chat counts as moved from the click on, so nothing is sent
+    /// while `claude --desktop` runs; a handoff that fails takes the move back.
     func openChatInDesktop(_ id: UUID) async {
-        guard let chat = chat.chat(id) else { return }
+        guard let chat = chat.chat(id), !self.chat.isAnswering(id) else { return }
+        var handedOff = chat.isInDesktop
+        if !handedOff { self.chat.setMovedToDesktop(id, at: .now) }
+        defer { if !handedOff { self.chat.setMovedToDesktop(id, at: nil) } }
         let directory: URL
         do {
             directory = try self.chat.directory(for: chat)
@@ -457,7 +486,8 @@ extension AppModel {
         do {
             _ = try await ProcessRunner(timeout: .seconds(30))
                 .run(executable, Array(launch.dropFirst()))
-            chatNotice = "Opened in Claude Desktop. Keep going there, not here."
+            handedOff = true
+            chatNotice = nil
         } catch ProcessRunnerError.nonZeroExit(_, _, let stderr, let stdout) {
             let output = stdout.isEmpty ? Data(stderr.utf8) : stdout
             chatNotice = ChatCommand.desktopHandoffMessage(output)

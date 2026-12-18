@@ -22,7 +22,7 @@ struct ChatThreadView: View {
             // Above the messages, so an action's hover hint is drawn over them.
             ChatThreadHeader(model: model, chat: chat, isAnswering: activity != nil)
                 .zIndex(1)
-            if let notice = model.chatNotice { ErrorBanner(text: notice) }
+            if let notice = model.chatNotice, !chat.isInDesktop { ErrorBanner(text: notice) }
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(chat.messages) { message in
                     switch message.role {
@@ -48,9 +48,21 @@ struct ChatThreadView: View {
             }
             .animation(
                 .strongEaseOut(0.2), value: model.pendingApproval(forChat: chat.id)?.id)
-            composer
+            if chat.isInDesktop {
+                // By the card, whose buttons report here: the page sits at its bottom.
+                if let notice = model.chatNotice { ErrorBanner(text: notice) }
+                InDesktopCard(
+                    hasAttachments: chat.messages.contains { !($0.attachments ?? []).isEmpty },
+                    onOpenDesktop: { Task { await model.openChatInDesktop(chat.id) } },
+                    onOpenTerminal: { model.continueChatInTerminal(chat.id) },
+                    onDelete: { model.deleteChat(chat.id) })
+            } else {
+                composer
+            }
         }
         .onAppear { model.restoreReturnedChatDraft(chat.id) }
+        // The panel can reopen straight on a thread, so the list's check may not have run.
+        .task(id: chat.id) { await model.lockChatsOpenedInDesktop() }
         .onChange(of: model.chat.returnedDrafts[chat.id]) {
             model.restoreReturnedChatDraft(chat.id)
         }
@@ -96,6 +108,8 @@ private struct ChatThreadHeader: View {
                     Text("·").foregroundStyle(Theme.textTertiary)
                     if isAnswering {
                         Text("Answering").foregroundStyle(Theme.statusWorkingText)
+                    } else if chat.isInDesktop {
+                        Text("In Claude Desktop")
                     } else {
                         AgeText(since: chat.updatedAt)
                     }
@@ -123,7 +137,8 @@ private struct ChatThreadHeader: View {
             if chat.agent == .claude {
                 IconButton(
                     symbol: "macwindow",
-                    help: "Move this chat to Claude Desktop"
+                    help: chat.isInDesktop
+                        ? "Open this chat in Claude Desktop" : "Move this chat to Claude Desktop"
                 ) {
                     Task { await model.openChatInDesktop(chat.id) }
                 }
@@ -145,6 +160,68 @@ private struct ChatThreadHeader: View {
             Button("Cancel") { confirmingDelete = false }
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             Button("Delete") { model.deleteChat(chat.id) }
+                .buttonStyle(ActionButtonStyle(fill: Theme.actionDestructive))
+        }
+    }
+}
+
+/// Takes the composer's place once the chat moved to Claude Desktop: replies there never come
+/// back to the notch, so the notch only offers the places that show the latest messages.
+private struct InDesktopCard: View {
+    let hasAttachments: Bool
+    let onOpenDesktop: () -> Void
+    let onOpenTerminal: () -> Void
+    let onDelete: () -> Void
+    @State private var confirmingDelete = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("This chat moved to Claude Desktop", systemImage: "macwindow")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+            Text(
+                "Replies sent there don't come back to the notch, so this copy stops at the "
+                    + "move. Open it in Claude Desktop or Terminal to see the latest messages."
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            if confirmingDelete { deleteConfirmation } else { actions }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(CardBackground())
+        .accessibilityElement(children: .contain)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 6) {
+            Button("Open in Claude Desktop", action: onOpenDesktop)
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            Button("Open in Terminal", action: onOpenTerminal)
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            Spacer(minLength: 8)
+            Button("Delete") { confirmingDelete = true }
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+                .help(deleteNote)
+        }
+    }
+
+    /// Files attached in the notch live in its own folder, and the session points at them.
+    private var deleteNote: String {
+        "Deletes the notch's copy. Claude Desktop keeps the conversation"
+            + (hasAttachments ? ", but files attached here are removed." : ".")
+    }
+
+    private var deleteConfirmation: some View {
+        HStack(spacing: 6) {
+            Text("Delete the notch's copy?")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: 8)
+            Button("Cancel") { confirmingDelete = false }
+                .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            Button("Delete", action: onDelete)
                 .buttonStyle(ActionButtonStyle(fill: Theme.actionDestructive))
         }
     }
