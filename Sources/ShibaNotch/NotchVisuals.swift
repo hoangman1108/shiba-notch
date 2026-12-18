@@ -28,10 +28,18 @@ struct PawGlyph: Shape {
 
 /// Radius 6 inside the 14pt card's 8pt padding stays concentric.
 struct ToolTile: View {
-    let toolName: String
+    let symbol: String
+
+    init(toolName: String) {
+        symbol = Self.symbol(for: toolName)
+    }
+
+    init(symbol: String) {
+        self.symbol = symbol
+    }
 
     var body: some View {
-        Image(systemName: Self.symbol(for: toolName))
+        Image(systemName: symbol)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(Theme.textPrimary)
             .frame(width: 24, height: 24)
