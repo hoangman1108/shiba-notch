@@ -81,12 +81,15 @@ struct NotchRootView: View {
         }
         .frame(width: geometry.expandedWidth, height: geometry.detailMaxHeight, alignment: .top)
         .padding(.top, geometry.topInset)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.wingActivity)
+        .animation(
+            reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: model.wingActivity)
         .animation(
             reduceMotion ? nil : .spring(duration: 0.3, bounce: 0),
             value: layout.expandedHeight
         )
         .animation(morphAnimation, value: mode)
+        // Outside the morph so a mode change keeps the morph's timing.
+        .animation(bannerHeightAnimation, value: bannerHeight)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         .foregroundStyle(Theme.textPrimary)
@@ -115,7 +118,7 @@ struct NotchRootView: View {
         ZStack(alignment: .top) {
             collapsedContent.frame(height: geometry.collapsedHeight)
             .opacity(isExpanded ? 0 : 1)
-            .animation(layout.isKeyboardDriven ? nil : .easeOut(duration: 0.15), value: isExpanded)
+            .animation(wingsAnimation, value: isExpanded)
             .accessibilityHidden(isExpanded)
             if mode == .banner, let banner = model.banner {
                 bannerView(banner)
@@ -231,6 +234,18 @@ struct NotchRootView: View {
             : .spring(duration: 0.28, bounce: 0).delay(0.08)
     }
 
+    private var bannerHeightAnimation: Animation? {
+        if layout.isKeyboardDriven || reduceMotion { return nil }
+        return .spring(duration: 0.3, bounce: 0)
+    }
+
+    /// On collapse the wings wait for the panel content to leave before fading back in.
+    private var wingsAnimation: Animation? {
+        if layout.isKeyboardDriven { return nil }
+        if reduceMotion { return .easeOut(duration: 0.15) }
+        return isExpanded ? .easeOut(duration: 0.1) : .easeOut(duration: 0.15).delay(0.18)
+    }
+
     /// Content appears once the shape has mostly grown, and leaves before it shrinks.
     private var revealAnimation: Animation? {
         if layout.isKeyboardDriven { return nil }
@@ -260,6 +275,7 @@ struct CollapsedNotchView: View {
     let activity: WingActivity?
     let sessions: [AgentSession]
     let notchWidth: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let outerInset: CGFloat = 10
 
@@ -275,7 +291,7 @@ struct CollapsedNotchView: View {
                 .frame(width: NotchGeometry.wingWidth)
                 .overlay(alignment: .trailing) { trailing.padding(.trailing, Self.outerInset) }
         }
-        .animation(.easeOut(duration: 0.15), value: activity)
+        .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spokenSummary(sessions, activity: activity))
     }
@@ -330,6 +346,7 @@ struct CollapsedNotchView: View {
 struct CollapsedPillView: View {
     let activity: WingActivity?
     let sessions: [AgentSession]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: PillMetrics.spacing) {
@@ -340,7 +357,7 @@ struct CollapsedPillView: View {
         }
         .padding(.horizontal, PillMetrics.horizontalInset)
         .frame(width: PillMetrics.width(for: activity))
-        .animation(.easeOut(duration: 0.15), value: activity)
+        .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             CollapsedNotchView.spokenSummary(sessions, activity: activity))
