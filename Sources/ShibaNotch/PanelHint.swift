@@ -88,13 +88,11 @@ private struct PanelHintHost: ViewModifier {
     func body(content: Content) -> some View {
         content.overlayPreferenceValue(PanelHintKey.self) { request in
             GeometryReader { proxy in
-                ZStack {
+                HintPlacement(anchor: request.map { proxy[$0.anchor] } ?? .zero) {
                     if let request {
-                        HintPlacement(anchor: proxy[request.anchor]) {
-                            PanelHintBubble(text: request.text)
-                        }
-                        .id(request.id)
-                        .transition(transition(for: request))
+                        PanelHintBubble(text: request.text)
+                            .id(request.id)
+                            .transition(transition(for: request))
                     }
                 }
                 .animation(animation(for: request), value: request?.id)
