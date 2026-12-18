@@ -94,14 +94,15 @@ private struct AgentFileThumbnail: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         Group {
-            if file.kind.isImage, let image = CaptureImages.image(at: file.file) {
-                Image(nsImage: image).resizable().interpolation(.medium)
+            if file.kind.isImage {
+                // Fill crops a tall image to 64pt wide, so its long side needs far more room.
+                CaptureThumbnail(file: file.file, longestSide: 160)
                     .aspectRatio(contentMode: .fill)
             } else {
                 VStack(spacing: 2) {
                     Image(systemName: "doc.richtext").font(.system(size: 13))
                     Text(verbatim: file.originalName)
-                        .font(.system(size: 8))
+                        .font(.system(size: 10))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .padding(.horizontal, 3)

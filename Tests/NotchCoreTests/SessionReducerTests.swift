@@ -237,3 +237,36 @@ import Testing
         #expect(try #require(sessions["s1"]).focus == FocusTarget())
     }
 }
+
+@Suite struct SessionDisplayOrderTests {
+    let start = Date(timeIntervalSince1970: 1_000_000)
+
+    func event(_ name: String, session: String) -> HookEvent {
+        HookEvent(hookEventName: name, sessionId: session, cwd: "/tmp/\(session)")
+    }
+
+    func ordered(_ sessions: [String: AgentSession]) -> [String] {
+        sessions.values.sorted(by: AgentSession.displayOrder).map(\.id)
+    }
+
+    @Test func phaseChangesNeverMoveARow() {
+        var sessions: [String: AgentSession] = [:]
+        SessionReducer.apply(event("UserPromptSubmit", session: "b"), to: &sessions, now: start)
+        SessionReducer.apply(
+            event("UserPromptSubmit", session: "a"), to: &sessions, now: start + 5)
+        #expect(ordered(sessions) == ["b", "a"])
+        SessionReducer.apply(
+            event("PermissionRequest", session: "a"), to: &sessions, now: start + 10)
+        SessionReducer.apply(event("Stop", session: "b"), to: &sessions, now: start + 11)
+        #expect(ordered(sessions) == ["b", "a"])
+        #expect(sessions["a"]?.startedAt == start + 5)
+    }
+
+    @Test func sessionsStartedTogetherSortById() {
+        var sessions: [String: AgentSession] = [:]
+        for id in ["c", "a", "b"] {
+            SessionReducer.apply(event("UserPromptSubmit", session: id), to: &sessions, now: start)
+        }
+        #expect(ordered(sessions) == ["a", "b", "c"])
+    }
+}

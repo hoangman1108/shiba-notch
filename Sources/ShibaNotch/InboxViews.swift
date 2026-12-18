@@ -7,11 +7,11 @@ struct InboxSection: View {
     let model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let rowTransition = AnyTransition.asymmetric(
+    static let rowTransition = AnyTransition.asymmetric(
         insertion: .opacity
             .combined(with: .offset(y: -8))
             .combined(with: .scale(scale: 0.96, anchor: .top)),
-        removal: .opacity.combined(with: .offset(y: -4))
+        removal: .opacity.combined(with: .offset(y: -4)).animation(.strongEaseOut(0.14))
     )
 
     var body: some View {
@@ -32,7 +32,7 @@ struct InboxSection: View {
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: items.map(\.id))
+        .animation(.strongEaseOut(0.2), value: items.map(\.id))
     }
 
     @ViewBuilder private func row(_ item: InboxItem, firstPermissionID: UUID?) -> some View {
@@ -68,7 +68,8 @@ struct InboxSection: View {
         }
     }
 
-    /// Command-Return and Command-Delete go to the topmost permission card; questions take none.
+    /// Command-Return and Command-Delete go to the topmost permission card, the oldest, so a
+    /// new approval never takes the shortcut over; questions take none.
     private static func firstPermissionID(_ items: [InboxItem]) -> UUID? {
         for item in items {
             if case let .approval(approval) = item, approval.question == nil { return approval.id }
@@ -147,7 +148,7 @@ private struct InboxCard<Tile: View, Actions: View>: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(2)
-                        .help(detail)
+                        .panelHint(detail)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,7 +204,8 @@ struct AgeText: View {
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize()
         }
-        .help(since.formatted(date: .abbreviated, time: .shortened))
+        .panelHint(since.formatted(date: .abbreviated, time: .shortened))
+        .accessibilityHint(since.formatted(date: .abbreviated, time: .shortened))
     }
 }
 

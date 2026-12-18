@@ -155,7 +155,7 @@ private struct CleanerActionBar: View {
         if let row = model.selectedRow {
             WorktreeActions(row: row, model: model)
         } else if let entry = model.selectedCache, entry.action != .reportOnly {
-            Button("Clean") { model.ask(.cleanCache(entry)) }
+            Button("Clean…") { model.ask(.cleanCache(entry)) }
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
         }
     }
@@ -183,7 +183,7 @@ private struct WorktreeActions: View {
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             }
             if model.verdict(for: row).isSafe {
-                Button("Remove") { model.askRemove(row) }
+                Button("Remove…") { model.askRemove(row) }
                     .buttonStyle(ActionButtonStyle(fill: Theme.actionDestructive))
             } else if row.entry.branch == nil, !inUse, !row.entry.isLocked,
                 !row.entry.isPrunable
@@ -270,7 +270,8 @@ private struct WorktreeTile: View {
         ) {
             model.toggleSelection(.worktree(row.path))
         }
-        .help(row.path)
+        .panelHint(row.path)
+        .accessibilityHint(row.path)
     }
 
     private func badge(verdict: WorktreeVerdict, tone: TileTone) -> String {
@@ -316,7 +317,8 @@ private struct CacheTile: View {
         ) {
             model.toggleSelection(.cache(entry.id))
         }
-        .help(entry.path ?? "")
+        .panelHint(entry.path ?? "")
+        .accessibilityHint(entry.path ?? "")
     }
 
     private var size: String {
@@ -403,7 +405,7 @@ private struct HeatTile: View {
                         .layoutPriority(1)
                     Spacer(minLength: 0)
                     Text(badge)
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, 6)
@@ -423,7 +425,7 @@ private struct HeatTile: View {
             .overlay(shape.strokeBorder(ring, lineWidth: isSelected ? 2 : 1))
             .contentShape(shape)
         }
-        .buttonStyle(PressScaleStyle())
+        .buttonStyle(PressScaleStyle(scale: 0.985))
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovering)
         .accessibilityElement(children: .combine)

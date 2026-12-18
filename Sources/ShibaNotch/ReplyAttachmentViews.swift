@@ -131,7 +131,7 @@ private struct AttachmentThumbnail: View {
                 Image(systemName: attachment.isImage ? "photo" : "doc")
                     .font(.system(size: 14))
                 Text(verbatim: attachment.name)
-                    .font(.system(size: 8))
+                    .font(.system(size: 10))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .padding(.horizontal, 2)

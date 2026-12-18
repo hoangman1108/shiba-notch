@@ -6,18 +6,30 @@ import os
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var approvals: [PendingApproval] = []
+    private(set) var approvals: [PendingApproval] = [] {
+        didSet { refreshCollapsedNotch() }
+    }
     private(set) var prs: [PullRequest] = []
+    /// False until the first gh fetch answers, so the PRs tab does not claim there are none.
+    private(set) var prsLoaded = false
     private(set) var prError: String?
     private(set) var configError: String?
     private(set) var hotKeyError: String?
     private(set) var config: NotchConfig = .default
-    private var sessionsByID: [String: AgentSession] = [:]
-    var completions = CompletionQueue()
+    private var sessionsByID: [String: AgentSession] = [:] {
+        didSet { refreshCollapsedNotch() }
+    }
+    var completions = CompletionQueue() {
+        didSet { refreshCollapsedNotch() }
+    }
+    // Stored rather than derived from `sessions`: every hook event rewrites `sessionsByID`
+    // (`lastEventAt` at least), and the collapsed notch must not re-render for that.
+    private(set) var wingActivity: WingActivity?
+    private(set) var collapsedSummary = CollapsedNotchView.spokenSummary([], activity: nil)
     var inboxCompletions = InboxCompletions()
     private(set) var activityLog = ToolActivityLog()
-    var panelTab: PanelTab = .agents
-    /// The agent whose detail view is pushed inside the Agents tab.
+    var panelTab: PanelTab = .sessions
+    /// The agent whose detail view is pushed inside the Sessions tab.
     var selectedAgentID: String?
     var hotKeyUses = UserDefaults.standard.integer(forKey: AppModel.hotKeyUsesKey) {
         didSet { UserDefaults.standard.set(hotKeyUses, forKey: Self.hotKeyUsesKey) }
@@ -26,6 +38,9 @@ final class AppModel {
         didSet { UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsDisabledKey) }
     }
     var gitContexts: [String: GitContext] = [:]
+    /// Cwds the git resolver has answered for, a work tree or not, so rows know a branch line
+    /// may still arrive.
+    var gitResolvedCwds: Set<String> = []
     var outbox = Outbox()
     var prLookups: [String: PRLinkState] = [:]
     var turnChanges: [String: TurnChanges] = [:]
@@ -121,8 +136,7 @@ final class AppModel {
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
-    /// Sessions that need the user come first; the id tiebreak keeps rows from reshuffling
-    /// on every hook event.
+    /// In the order they started, so a row never moves under the pointer; the row shows the phase.
     var sessions: [AgentSession] {
         // A question's only hook event is a PreToolUse, which reads as working.
         let asking = Set(approvals.filter { $0.question != nil }.map(\.sessionId))
@@ -134,26 +148,22 @@ final class AppModel {
                 waiting.phase = .needsInput
                 return waiting
             }
-            .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
+            .sorted(by: AgentSession.displayOrder)
     }
 
-    var wingActivity: WingActivity? {
-        WingActivity.current(for: sessions, finishedCount: completions.entries.count)
+    /// Assigns only on a real change, so views reading these are not invalidated per event.
+    private func refreshCollapsedNotch() {
+        let current = sessions
+        let activity = WingActivity.current(
+            for: current, finishedCount: completions.entries.count)
+        let summary = CollapsedNotchView.spokenSummary(current, activity: activity)
+        if activity != wingActivity { wingActivity = activity }
+        if summary != collapsedSummary { collapsedSummary = summary }
     }
 
     var banner: NotchBanner? {
         NotchBanner.current(
             approvals: approvals, completions: completions, alertsEnabled: alertsEnabled)
-    }
-
-    private static func rank(_ phase: AgentPhase) -> Int {
-        switch phase {
-        case .waitingForApproval: 0
-        case .needsInput: 1
-        case .working: 2
-        case .idle: 3
-        case .ended: 4
-        }
     }
 
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
@@ -414,7 +424,11 @@ final class AppModel {
         let known = Set(approvals.map(\.id))
         let hasNew = list.contains { !known.contains($0.id) }
         let wasEmpty = approvals.isEmpty
-        approvals = list.sorted { $0.deadline < $1.deadline }
+        // By arrival, not deadline: a Code chat's longer window must not put a newer approval
+        // ahead of the one the user is reading.
+        approvals = list.sorted {
+            ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString)
+        }
         if hasNew {
             completions.approvalArrived()
             onNewBanner?()
@@ -428,6 +442,7 @@ final class AppModel {
         guard let ghPath = PRService.locateGH() else {
             prError = "gh not found, install with brew install gh"
             prs = []
+            prsLoaded = true
             prLookup = nil
             return
         }
@@ -455,13 +470,17 @@ final class AppModel {
             let fetched = try await service.fetch(watchedRepos: repos)
             guard !Task.isCancelled else { return }
             prs = fetched
+            prsLoaded = true
             prError = nil
         } catch {
             guard !Task.isCancelled else { return }
             if case let .partial(pullRequests, _)? = error as? PRServiceError {
                 prs = pullRequests
             }
-            prError = "Could not load pull requests: \(error.localizedDescription)"
+            prsLoaded = true
+            prError = "Could not load pull requests: \(error.localizedDescription)\n"
+                + "Check that gh auth status passes in Terminal. "
+                + "ShibaNotch tries again in \(config.prRefreshSeconds) s."
         }
     }
 
@@ -515,12 +534,14 @@ extension AppModel {
         }
         approvals = state.approvals
         prs = state.prs
+        prsLoaded = true
         for completion in state.completions {
             _ = completions.add(
                 completion, now: now, approvalPending: false, panelExpanded: false)
         }
         for completion in state.inboxCompletions { inboxCompletions.add(completion) }
         gitContexts = state.gitContexts
+        gitResolvedCwds = Set(state.events.map(\.event.cwd))
         prLookups = state.prLookups
     }
 }

@@ -127,14 +127,18 @@ public enum SessionReducer {
 
 public enum ApprovalFormatter {
     static let summaryLimit = 120
+    /// Bash keeps every line up to this cap: the user approves the whole command, so the
+    /// summary must not stop at a first line that hides what follows.
+    static let commandLimit = 2000
     static let preferredGenericKeys = ["pattern", "query", "description", "prompt", "path"]
 
-    /// One-line, human-readable description of what the tool wants to do.
+    /// Human-readable description of what the tool wants to do: one line, except a Bash
+    /// command, which keeps its lines.
     public static func summary(toolName: String, toolInput: JSONValue?) -> String {
         let text: String
         switch toolName {
         case "Bash":
-            text = bashSummary(toolInput) ?? toolName
+            return bashCommand(toolInput) ?? toolName
         case "Edit", "MultiEdit", "NotebookEdit":
             text = fileSummary(verb: "Edit", input: toolInput) ?? toolName
         case "Write":
@@ -168,10 +172,12 @@ public enum ApprovalFormatter {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func bashSummary(_ input: JSONValue?) -> String? {
+    private static func bashCommand(_ input: JSONValue?) -> String? {
         guard let command = nonEmptyString(input?["command"]) else { return nil }
-        let firstLine = command.split(whereSeparator: \.isNewline).first.map(String.init)
-        return firstLine ?? command
+        let lines = command.split(whereSeparator: \.isNewline)
+            .map { TextClip.collapseWhitespace(String($0)) }
+            .filter { !$0.isEmpty }
+        return TextClip.truncate(lines.joined(separator: "\n"), limit: commandLimit)
     }
 
     private static func fileSummary(verb: String, input: JSONValue?) -> String? {

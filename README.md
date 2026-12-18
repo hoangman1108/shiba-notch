@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/panel-agents.png" width="960" alt="The expanded notch panel on the Agents tab: five Claude Code sessions, each with a pixel avatar, its branch, its linked PR and what it is doing right now.">
+  <img src="docs/images/panel-agents.png" width="960" alt="The expanded notch panel on the Sessions tab: five Claude Code sessions, each with a pixel avatar, its branch, its linked PR and what it is doing right now.">
 </p>
 
 ShibaNotch turns the MacBook notch into a control surface for Claude Code. Every session reports
@@ -62,19 +62,19 @@ chips you can click.
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/panel-inbox.png" alt="The Inbox tab: a finished turn, a pending approval with its command, another finished turn and a failing CI run.">
-      <p><b>Inbox</b> collects what is waiting on you: approvals, finished turns and failing CI on
-      your PRs, newest first.</p>
+      <img src="docs/images/panel-inbox.png" alt="The Inbox tab: a pending approval with its command, then two finished turns and a failing CI run.">
+      <p><b>Inbox</b> collects what is waiting on you: approvals first, oldest first, then finished
+      turns and failing CI on your PRs, newest first.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/panel-prs.png" alt="The PRs tab: open and draft pull requests with green and red CI dots, split into Mine and Need my review.">
+      <img src="docs/images/panel-prs.png" alt="The PRs tab: open and draft pull requests with green check and red cross CI symbols, split into Mine and Need my review.">
       <p><b>PRs</b> lists your open pull requests and the ones waiting for your review, with CI
       state and unresolved threads, refreshed through <code>gh</code>.</p>
     </td>
   </tr>
 </table>
 
-- **Agents** shows every live session with its branch, linked PR and current tool. Click a row to
+- **Sessions** shows every live session with its branch, linked PR and current tool. Click a row to
   open its detail and send it a message from the notch.
 - **Cleaner** finds worktrees and developer caches you can safely reclaim, shows what each would
   cost to delete and asks before it removes anything.

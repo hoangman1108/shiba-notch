@@ -7,6 +7,7 @@ import SwiftUI
 struct ChatThreadView: View {
     let model: AppModel
     let chat: Chat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var activity: ChatActivity? { model.chatActivity(chat.id) }
 
@@ -42,8 +43,11 @@ struct ChatThreadView: View {
                     ApprovalRow(approval: approval, isFirst: false) {
                         model.decide(id: $0, decision: $1)
                     }
+                    .transition(reduceMotion ? .opacity : InboxSection.rowTransition)
                 }
             }
+            .animation(
+                .strongEaseOut(0.2), value: model.pendingApproval(forChat: chat.id)?.id)
             composer
         }
         .onAppear { model.restoreReturnedChatDraft(chat.id) }
@@ -151,10 +155,6 @@ private struct IconButton: View {
     let help: String
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
-    /// Drawn here because AppKit tooltips (`.help`) don't show in the non-activating panel
-    /// while another app is active.
-    @State private var showsHint = false
-    @State private var hintTask: Task<Void, Never>?
 
     var body: some View {
         Button(action: action) {
@@ -165,35 +165,7 @@ private struct IconButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
-        .overlay(alignment: .topTrailing) {
-            if showsHint {
-                Text(help)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.textPrimary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Theme.surfaceTooltip, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.surfaceCardRing))
-                    .shadow(color: .black.opacity(0.5), radius: 6, y: 2)
-                    .fixedSize()
-                    .offset(y: 26)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
-        .onHover { hovering in
-            hintTask?.cancel()
-            guard hovering else {
-                showsHint = false
-                return
-            }
-            hintTask = Task {
-                try? await Task.sleep(for: .milliseconds(400))
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.12)) { showsHint = true }
-            }
-        }
+        .panelHint(help)
         .accessibilityLabel(help)
     }
 }

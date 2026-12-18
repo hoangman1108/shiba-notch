@@ -61,7 +61,6 @@ struct ApprovalRow: View {
         commandText
             .font(.system(size: 11).monospaced())
             .foregroundStyle(Theme.textCode)
-            .lineLimit(3)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8)
@@ -78,8 +77,8 @@ struct ApprovalRow: View {
     }
 
     private var denyWithNoteButton: some View {
-        Button("Deny…") { writingNote = true }
-            .buttonStyle(.plain)
+        Button("Deny with note…") { writingNote = true }
+            .buttonStyle(PressScaleStyle())
             .font(.caption)
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 6)

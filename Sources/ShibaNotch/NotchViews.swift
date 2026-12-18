@@ -81,12 +81,15 @@ struct NotchRootView: View {
         }
         .frame(width: geometry.expandedWidth, height: geometry.detailMaxHeight, alignment: .top)
         .padding(.top, geometry.topInset)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.wingActivity)
+        .animation(
+            reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: model.wingActivity)
         .animation(
             reduceMotion ? nil : .spring(duration: 0.3, bounce: 0),
             value: layout.expandedHeight
         )
         .animation(morphAnimation, value: mode)
+        // Outside the morph so a mode change keeps the morph's timing.
+        .animation(bannerHeightAnimation, value: bannerHeight)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         .foregroundStyle(Theme.textPrimary)
@@ -115,13 +118,13 @@ struct NotchRootView: View {
         ZStack(alignment: .top) {
             collapsedContent.frame(height: geometry.collapsedHeight)
             .opacity(isExpanded ? 0 : 1)
-            .animation(.easeOut(duration: 0.15), value: isExpanded)
+            .animation(wingsAnimation, value: isExpanded)
             .accessibilityHidden(isExpanded)
             if mode == .banner, let banner = model.banner {
                 bannerView(banner)
                     .padding(.top, geometry.collapsedHeight)
                     .frame(width: geometry.bannerWidth, height: bannerHeight, alignment: .top)
-                    .transition(revealTransition)
+                    .transition(bannerTransition)
             }
             if isExpanded {
                 ExpandedNotchView(
@@ -143,11 +146,11 @@ struct NotchRootView: View {
 
     @ViewBuilder private var collapsedContent: some View {
         if geometry.isPill {
-            CollapsedPillView(activity: model.wingActivity, sessions: model.sessions)
+            CollapsedPillView(activity: model.wingActivity, summary: model.collapsedSummary)
         } else {
             CollapsedNotchView(
                 activity: model.wingActivity,
-                sessions: model.sessions,
+                summary: model.collapsedSummary,
                 notchWidth: geometry.cutoutWidth
             )
         }
@@ -224,14 +227,28 @@ struct NotchRootView: View {
 
     /// Shrinking waits for the content to fade first, so nothing is clipped mid-shrink.
     private var morphAnimation: Animation? {
+        if layout.isKeyboardDriven { return nil }
         if reduceMotion { return .easeInOut(duration: 0.15) }
         return layout.isGrowing
             ? .spring(duration: 0.35, bounce: 0)
             : .spring(duration: 0.28, bounce: 0).delay(0.08)
     }
 
+    private var bannerHeightAnimation: Animation? {
+        if layout.isKeyboardDriven || reduceMotion { return nil }
+        return .spring(duration: 0.3, bounce: 0)
+    }
+
+    /// On collapse the wings wait for the panel content to leave before fading back in.
+    private var wingsAnimation: Animation? {
+        if layout.isKeyboardDriven { return nil }
+        if reduceMotion { return .easeOut(duration: 0.15) }
+        return isExpanded ? .easeOut(duration: 0.1) : .easeOut(duration: 0.15).delay(0.18)
+    }
+
     /// Content appears once the shape has mostly grown, and leaves before it shrinks.
-    private var revealAnimation: Animation {
+    private var revealAnimation: Animation? {
+        if layout.isKeyboardDriven { return nil }
         if reduceMotion { return .easeInOut(duration: 0.15) }
         return layout.isGrowing ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.1)
     }
@@ -240,6 +257,15 @@ struct NotchRootView: View {
         if reduceMotion { return .opacity }
         return .modifier(active: RevealEffect(hidden: true), identity: RevealEffect(hidden: false))
     }
+
+    /// When the panel grows out of a banner, the banner leaves at once instead of riding the
+    /// panel's delayed reveal, so the two never show together.
+    private var bannerTransition: AnyTransition {
+        .asymmetric(
+            insertion: revealTransition,
+            removal: revealTransition.animation(.easeOut(duration: 0.1))
+        )
+    }
 }
 
 /// Stays mounted at opacity 0 while expanded, so it runs no repeating effect: one would keep
@@ -247,8 +273,9 @@ struct NotchRootView: View {
 /// item of the current `WingActivity`: the leading wing its glyph, the trailing wing a count.
 struct CollapsedNotchView: View {
     let activity: WingActivity?
-    let sessions: [AgentSession]
+    let summary: String
     let notchWidth: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let outerInset: CGFloat = 10
 
@@ -264,9 +291,9 @@ struct CollapsedNotchView: View {
                 .frame(width: NotchGeometry.wingWidth)
                 .overlay(alignment: .trailing) { trailing.padding(.trailing, Self.outerInset) }
         }
-        .animation(.easeOut(duration: 0.15), value: activity)
+        .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.spokenSummary(sessions, activity: activity))
+        .accessibilityLabel(summary)
     }
 
     @ViewBuilder private var leading: some View {
@@ -318,7 +345,8 @@ struct CollapsedNotchView: View {
 /// With nothing running it shows a dim paw, so there is always something to hover.
 struct CollapsedPillView: View {
     let activity: WingActivity?
-    let sessions: [AgentSession]
+    let summary: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: PillMetrics.spacing) {
@@ -329,10 +357,9 @@ struct CollapsedPillView: View {
         }
         .padding(.horizontal, PillMetrics.horizontalInset)
         .frame(width: PillMetrics.width(for: activity))
-        .animation(.easeOut(duration: 0.15), value: activity)
+        .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            CollapsedNotchView.spokenSummary(sessions, activity: activity))
+        .accessibilityLabel(summary)
     }
 
     @ViewBuilder private var glyph: some View {
