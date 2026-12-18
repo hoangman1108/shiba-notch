@@ -182,21 +182,26 @@ public struct CompletionQueue: Equatable, Sendable {
     }
 }
 
-/// What the strip under the notch shows. An approval always outranks a completion.
+/// What the strip under the notch shows: an approval, then a completion, then the offer to
+/// shut down simulators.
 public enum NotchBanner: Equatable, Sendable {
     case approval(PendingApproval, waitingCount: Int)
     case completion(Completion, othersCount: Int)
+    case simulatorShutdown(SimulatorShutdownOffer)
 
     public static func current(
         approvals: [PendingApproval],
         completions: CompletionQueue,
-        alertsEnabled: Bool
+        alertsEnabled: Bool,
+        simulatorOffer: SimulatorShutdownOffer? = nil
     ) -> NotchBanner? {
         if let first = approvals.first {
             return .approval(first, waitingCount: approvals.count)
         }
-        guard alertsEnabled, let latest = completions.latest else { return nil }
-        return .completion(latest, othersCount: completions.othersCount)
+        if alertsEnabled, let latest = completions.latest {
+            return .completion(latest, othersCount: completions.othersCount)
+        }
+        return simulatorOffer.map(NotchBanner.simulatorShutdown)
     }
 
     /// A question banner is taller: its chips get a row of their own.

@@ -44,6 +44,9 @@ public enum Changelog {
             Entry("Failing CI cards in Inbox have a close button; a closed card comes back "
                 + "only when you push a new commit.", pullRequest: 39,
                   media: .screenshot("panel-inbox.png")),
+            Entry("Quitting Simulator with devices still booted brings up a banner that offers "
+                + "to shut them down.", pullRequest: 38,
+                  media: .screenshot("banner-simulator-shutdown.png")),
             Entry("Codex sessions show in Sessions with a Codex tag, and their approvals "
                 + "come to the notch. Connect Codex in Settings → Agents. The approval banner "
                 + "now keeps its whole question when the project name is long.", pullRequest: 36,

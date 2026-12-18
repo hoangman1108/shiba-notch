@@ -33,7 +33,7 @@ final class SimulatorMirror {
     /// Screen rects found so far, by device and window size.
     @ObservationIgnored private var crops: [String: CGRect] = [:]
 
-    private static let simulatorBundleID = "com.apple.iphonesimulator"
+    nonisolated static let simulatorBundleID = "com.apple.iphonesimulator"
     private static let slowInterval: Duration = .seconds(2)
     private static let stallAfter: Duration = .seconds(1)
     private static let captureInterval: Duration = .milliseconds(100)

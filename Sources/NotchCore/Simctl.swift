@@ -178,6 +178,10 @@ public struct Simctl: Sendable {
         _ = try await simctl(["boot", udid])
     }
 
+    public func shutdown(_ udid: String) async throws {
+        _ = try await simctl(["shutdown", udid])
+    }
+
     public func userApps(_ udid: String) async throws -> [SimApp] {
         try SimctlParser.userApps(await simctl(["listapps", udid]))
     }
