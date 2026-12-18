@@ -112,7 +112,6 @@ private struct PRLoadingRow: View {
     }
 }
 
-/// Asks gh again now, without waiting out the poll interval.
 private struct PRRefreshButton: View {
     let isRefreshing: Bool
     let action: () -> Void

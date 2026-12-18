@@ -12,7 +12,6 @@ final class AppModel {
     private(set) var prs: [PullRequest] = []
     /// False until the first gh fetch answers, so the PRs tab does not claim there are none.
     private(set) var prsLoaded = false
-    /// True from a manual refresh until gh answers.
     private(set) var prsRefreshing = false
     private(set) var prError: String?
     private(set) var configError: String?
@@ -457,7 +456,6 @@ final class AppModel {
         }
     }
 
-    /// Restarts the poll loop, whose first pass fetches at once.
     func refreshPullRequests() {
         prsRefreshing = true
         startPRPolling()

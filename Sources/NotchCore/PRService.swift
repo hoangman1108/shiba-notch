@@ -210,7 +210,6 @@ public struct PRService: Sendable {
     // Filtered by GitHub, not here, so drafts and shiba's own PRs never use up the 30 slots.
     static let watchedRepoSearch = "draft:false -author:@me"
     static let ghCandidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
-    /// GitHub rejects a `nodes(ids:)` lookup of more than 100 ids.
     static let nodesPerQuery = 100
 
     private let runner: any CommandRunner
@@ -231,8 +230,7 @@ public struct PRService: Sendable {
     }
 
     /// Open PRs I authored, PRs waiting on my review, and other people's ready PRs in
-    /// `watchedRepos`, deduplicated. A PR I approved is left out; one whose approval was
-    /// dismissed counts as waiting on my review again.
+    /// `watchedRepos`, deduplicated.
     ///
     /// Throws `.authoredSearchFailed` when gh itself is unusable, and `.partial` (carrying every PR
     /// that did load) when any other source fails, so a broken repo is never silently dropped.
@@ -259,8 +257,6 @@ public struct PRService: Sendable {
             failures.append(PRFetchFailure(
                 source: "review-requested search", message: Self.describe(error)))
         }
-        // Not candidates yet: only shiba's own review state, read by the enrichment, says
-        // whether a reviewed PR is listed at all.
         var reviewed: [SearchHit] = []
         switch await reviewedResult {
         case let .success(hits):
@@ -417,9 +413,6 @@ extension PRService {
         }
     }
 
-    /// Where a PR belongs once shiba's own latest review is known. An approved watched-repo PR
-    /// leaves the list (nil); a dismissed approval asks for the review again, since GitHub does
-    /// not re-request it on its own.
     static func resolvedRole(_ role: PRRole, myReview: String?) -> PRRole? {
         switch (role, myReview) {
         case (.authored, _), (.reviewRequested, _): role
@@ -435,7 +428,6 @@ extension PRService {
         guard let role = resolvedRole(pr.role, myReview: review?.myReviewState) else { return nil }
         var enriched = pr
         enriched.role = role
-        // Watched-repo listings already carry their own CI and review decision.
         guard pr.role != .watchedRepo, let status else { return enriched }
         enriched.ciState = status.checks.ciState
         enriched.checksPassed = status.checks.passed
@@ -708,8 +700,7 @@ extension Optional where Wrapped == String {
 }
 
 extension PRService {
-    /// Head branch, open review threads and shiba's own latest review, decoded in a pass
-    /// separate from the CI parsing.
+    /// Head branch and open review threads, decoded in a pass separate from the CI parsing.
     static func parseReviewInfo(_ data: Data) throws -> [String: ReviewInfo] {
         let response = try decoder.decode(ReviewInfoResponse.self, from: data)
         var byID: [String: ReviewInfo] = [:]
@@ -727,7 +718,6 @@ extension PRService {
 struct ReviewInfo: Equatable {
     let headRefName: String
     let unresolvedThreads: Int?
-    /// `APPROVED`, `DISMISSED`, `COMMENTED`..., or nil when shiba never reviewed the PR.
     var myReviewState: String?
 }
 
