@@ -82,7 +82,7 @@ private struct SettingsButton: View {
                 .frame(width: 22, height: 22)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isHovered)
         .help("Settings")
