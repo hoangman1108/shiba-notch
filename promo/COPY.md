@@ -1,0 +1,23 @@
+# ShibaNotch launch copy
+
+## X post
+
+Your Claude Code sessions now live in the MacBook notch.
+
+Approve a command, answer a question or see what finished without leaving the app you're in. Each session gets a pixel avatar, so you can read the notch from across the desk.
+
+Open source, macOS 26+: github.com/thuhoangle/shiba-notch
+
+## Changelog / release blurb
+
+ShibaNotch shows every Claude Code session in the MacBook notch, with approvals, finished-turn banners, an inbox, your PRs and a chat, all reachable from any app.
+
+## Demo script (matches the video)
+
+1. Hook: "Your Claude Code sessions, living in the notch."
+2. Quiet: the notch stays black until a session needs you, then a wing shows who and how many.
+3. Approve: a banner drops with the exact command. Allow, Deny or ⌘↩. No answer, and Claude Code asks the usual way.
+4. Done: a finished turn shows its last line, files changed and time taken. Open jumps to the session.
+5. One panel: Sessions, Inbox and PRs, one hover or ⌃⌥Space away.
+6. Chat: ask Claude or Codex from the notch. Chat answers with tools off, Ask reads a project, Code runs a full session where each edit waits for your OK.
+7. Payoff: ShibaNotch, open source under MIT, github.com/thuhoangle/shiba-notch.
