@@ -17,6 +17,8 @@ public enum ActivityFormatter {
             text = detail("Editing", fileName(toolInput?["file_path"]), fallback: "a file")
         case "Write":
             text = detail("Writing", fileName(toolInput?["file_path"]), fallback: "a file")
+        case CodexPatch.toolName:
+            text = detail("Editing", CodexPatch.summary(of: toolInput), fallback: "files")
         case "NotebookEdit":
             text = detail("Editing", fileName(toolInput?["notebook_path"]), fallback: "a notebook")
         case "Grep", "Glob":

@@ -38,13 +38,17 @@ enum StagedFixtures {
 
     private static func events(now: Date) -> [(event: HookEvent, at: Date)] {
         func at(_ secondsAgo: TimeInterval) -> Date { now.addingTimeInterval(-secondsAgo) }
-        func prompt(_ id: String, _ text: String) -> HookEvent {
-            HookEvent(hookEventName: "UserPromptSubmit", sessionId: id, cwd: cwd(id), prompt: text)
+        func prompt(_ id: String, _ text: String, agent: ChatAgent = .claude) -> HookEvent {
+            HookEvent(
+                hookEventName: "UserPromptSubmit", sessionId: id, cwd: cwd(id), prompt: text,
+                agent: agent)
         }
-        func tool(_ id: String, _ name: String, _ input: [String: String]) -> HookEvent {
+        func tool(
+            _ id: String, _ name: String, _ input: [String: String], agent: ChatAgent = .claude
+        ) -> HookEvent {
             HookEvent(
                 hookEventName: "PreToolUse", sessionId: id, cwd: cwd(id), toolName: name,
-                toolInput: .object(input.mapValues { .string($0) }))
+                toolInput: .object(input.mapValues { .string($0) }), agent: agent)
         }
         return [
             (prompt("docs", "Rewrite the install guide for the new CLI"), at(900)),
@@ -68,8 +72,9 @@ enum StagedFixtures {
             (prompt("webapp", "Add dark mode to the settings page"), at(260)),
             (tool("webapp", "Edit", ["file_path": cwd("webapp") + "/src/settings/ThemeToggle.tsx"]),
              at(4)),
-            (prompt("mobile", "Make the checkout tests stop flaking"), at(75)),
-            (tool("mobile", "Bash", ["command": "pnpm test --filter checkout"]), at(2)),
+            (prompt("mobile", "Make the checkout tests stop flaking", agent: .codex), at(75)),
+            (tool("mobile", "Bash", ["command": "pnpm test --filter checkout"], agent: .codex),
+             at(2)),
         ]
     }
 

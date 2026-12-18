@@ -311,11 +311,11 @@ public final class HookServer: Sendable {
     func route(_ request: HTTPRequest) async -> HTTPResponse {
         switch (request.method, request.path) {
         case ("POST", "/event"):
-            return await handleEvent(request.body)
+            return await handleEvent(request)
         case ("POST", "/approval"):
-            return await handleApproval(request.body)
+            return await handleApproval(request)
         case ("POST", "/question"):
-            return await handleQuestion(request.body)
+            return await handleQuestion(request)
         case ("GET", "/state"):
             return .json(200, await snapshot())
         case ("POST", let path) where AgentRoutes.paths.contains(path):
@@ -326,10 +326,10 @@ public final class HookServer: Sendable {
         }
     }
 
-    private func handleEvent(_ body: Data) async -> HTTPResponse {
+    private func handleEvent(_ request: HTTPRequest) async -> HTTPResponse {
         let event: HookEvent
         do {
-            event = try HookEvent.decode(body)
+            event = try Self.decodeEvent(request)
         } catch {
             return .error(400, "invalid hook event JSON: \(error)")
         }
@@ -337,10 +337,10 @@ public final class HookServer: Sendable {
         return .json(200, Data("{}".utf8))
     }
 
-    private func handleApproval(_ body: Data) async -> HTTPResponse {
+    private func handleApproval(_ request: HTTPRequest) async -> HTTPResponse {
         let event: HookEvent
         do {
-            event = try HookEvent.decode(body)
+            event = try Self.decodeEvent(request)
         } catch {
             return .error(400, "invalid hook event JSON: \(error)")
         }
@@ -362,17 +362,17 @@ public final class HookServer: Sendable {
             summary: summarize(toolName, event.toolInput),
             createdAt: now,
             deadline: now.addingTimeInterval(await windowSeconds(for: event.sessionId)),
-            repoRule: RepoAllowRule.from(suggestions: event.permissionSuggestions)
+            repoRule: repoRule(for: event)
         )
         let decision = await broker.request(approval)
         return .json(200, Self.hookResponse(for: decision, repoRule: approval.repoRule))
     }
 
     /// The session's own `event` hook already posts this PreToolUse, so it is not re-applied.
-    private func handleQuestion(_ body: Data) async -> HTTPResponse {
+    private func handleQuestion(_ request: HTTPRequest) async -> HTTPResponse {
         let event: HookEvent
         do {
-            event = try HookEvent.decode(body)
+            event = try Self.decodeEvent(request)
         } catch {
             return .error(400, "invalid hook event JSON: \(error)")
         }
@@ -393,6 +393,21 @@ public final class HookServer: Sendable {
         )
         let decision = await broker.request(approval)
         return .json(200, Self.questionResponse(for: decision, toolInput: toolInput))
+    }
+
+    /// Codex fails closed on `updatedPermissions`, so its Allow in repo stays a plain allow.
+    private func repoRule(for event: HookEvent) -> RepoAllowRule? {
+        guard event.agent == .claude else { return nil }
+        return RepoAllowRule.from(suggestions: event.permissionSuggestions)
+    }
+
+    /// Header names arrive lowercased. A missing or unknown agent is Claude Code, whose hooks
+    /// predate the header.
+    static func decodeEvent(_ request: HTTPRequest) throws -> HookEvent {
+        var event = try HookEvent.decode(request.body)
+        let header = request.headers["x-shiba-agent"]
+        event.agent = header.flatMap(ChatAgent.init(rawValue:)) ?? .claude
+        return event
     }
 
     private func windowSeconds(for sessionId: String) async -> TimeInterval {

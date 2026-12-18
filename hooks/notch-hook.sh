@@ -1,21 +1,28 @@
 #!/usr/bin/env bash
-# Usage: notch-hook.sh event|approval|question   (Claude Code hook JSON on stdin)
+# Usage: notch-hook.sh event|approval|question [codex]   (hook JSON on stdin)
+# Claude Code hooks pass one word; Codex hooks add "codex" so the app marks the session.
 set -euo pipefail
 
 socket="$HOME/Library/Application Support/ShibaNotch/notch.sock"
 
 usage() {
-  echo "usage: notch-hook.sh event|approval|question" >&2
+  echo "usage: notch-hook.sh event|approval|question [codex]" >&2
   # Not 2: Claude Code treats exit 2 from PreToolUse/PermissionRequest as "block the tool".
   exit 1
 }
 
-[[ $# -eq 1 ]] || usage
+[[ $# -eq 1 || ($# -eq 2 && "$2" == "codex") ]] || usage
+agent="${2:-claude}"
+# A Codex started from inside a Claude Code session inherits that session's variables; they
+# would point the notch's Open and Reply at the Claude session instead.
+if [[ "$agent" == "codex" ]]; then
+  unset CLAUDE_CODE_HOST_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_MESSAGING_SOCKET
+fi
 
 # Expect: is emptied because curl would otherwise wait for a "100 Continue" on large bodies.
 post() {
   curl --silent --unix-socket "$socket" -H 'Content-Type: application/json' -H 'Expect:' \
-    --data-binary @- "$@"
+    -H "X-Shiba-Agent: $agent" --data-binary @- "$@"
 }
 
 # Hook stdin only carries the CLI session id; these env vars tell the app where the session runs.

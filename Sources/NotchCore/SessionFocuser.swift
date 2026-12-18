@@ -12,6 +12,8 @@ public struct FocusApp: Sendable, Equatable {
     }
 
     public static let claude = FocusApp(name: "Claude", bundleID: "com.anthropic.claudefordesktop")
+    /// The desktop app that runs Codex sessions ships as ChatGPT under Codex's bundle id.
+    public static let codex = FocusApp(name: "ChatGPT", bundleID: "com.openai.codex")
 }
 
 public enum FocusAction: Sendable, Equatable {
@@ -36,7 +38,7 @@ public enum SessionFocuser {
 
     static let desktopEntrypoint = "claude-desktop"
 
-    public static func action(for target: FocusTarget) -> FocusAction {
+    public static func action(for target: FocusTarget, agent: ChatAgent = .claude) -> FocusAction {
         // A CLI started from inside a desktop session can inherit the host id; only a session
         // the desktop app runs itself should open the desktop app.
         if target.entrypoint == desktopEntrypoint, let id = target.hostSessionId,
@@ -48,12 +50,12 @@ public enum SessionFocuser {
         if let pane = target.tmuxPane, isValidPane(pane) {
             return .tmux(pane: pane, thenActivate: terminal)
         }
-        return .activate(terminal ?? .claude)
+        return .activate(terminal ?? (agent == .codex ? .codex : .claude))
     }
 
     /// The app "Open session" brings forward, for an "Open in Ghostty" label.
-    public static func appName(for target: FocusTarget) -> String {
-        switch action(for: target) {
+    public static func appName(for target: FocusTarget, agent: ChatAgent = .claude) -> String {
+        switch action(for: target, agent: agent) {
         case .openURL: FocusApp.claude.name
         case let .tmux(_, app): app?.name ?? "tmux"
         case let .activate(app): app.name

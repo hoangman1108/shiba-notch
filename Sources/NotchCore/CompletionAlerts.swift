@@ -13,6 +13,7 @@ public struct Completion: Identifiable, Equatable, Sendable {
     public let finishedAt: Date
     /// Copied at Stop: a SessionEnd right after it removes the session, and Open must still work.
     public let focus: FocusTarget
+    public let agent: ChatAgent
     /// False for a notice from a script outside any agent session: there is nothing to open.
     public let canOpen: Bool
     /// Arrives after the completion: git diffs the turn once Stop has been handled.
@@ -26,6 +27,7 @@ public struct Completion: Identifiable, Equatable, Sendable {
         duration: TimeInterval?,
         finishedAt: Date,
         focus: FocusTarget,
+        agent: ChatAgent = .claude,
         canOpen: Bool = true,
         turnDiff: TurnDiffSummary? = nil
     ) {
@@ -36,6 +38,7 @@ public struct Completion: Identifiable, Equatable, Sendable {
         self.duration = duration
         self.finishedAt = finishedAt
         self.focus = focus
+        self.agent = agent
         self.canOpen = canOpen
         self.turnDiff = turnDiff
     }
@@ -66,7 +69,8 @@ public enum CompletionDetector {
             summary: CompletionSummary.make(from: event.lastAssistantMessage),
             duration: duration,
             finishedAt: now,
-            focus: focus
+            focus: focus,
+            agent: session.agent
         )
     }
 }
@@ -86,6 +90,7 @@ public enum AgentNotice {
             duration: nil,
             finishedAt: now,
             focus: session?.focus ?? FocusTarget(),
+            agent: session?.agent ?? .claude,
             canOpen: session != nil
         )
     }

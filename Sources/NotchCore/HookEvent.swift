@@ -1,7 +1,8 @@
 import Foundation
 
-/// The stdin payload Claude Code sends to a command hook.
-/// Field list: https://code.claude.com/docs/en/hooks.md (only the ones the notch uses).
+/// The stdin payload Claude Code or Codex sends to a command hook. Both use these field names.
+/// Field lists: https://code.claude.com/docs/en/hooks.md and
+/// https://learn.chatgpt.com/docs/hooks (only the ones the notch uses).
 public struct HookEvent: Codable, Sendable, Equatable {
     public let hookEventName: String
     public let sessionId: String
@@ -17,6 +18,8 @@ public struct HookEvent: Codable, Sendable, Equatable {
     public let focus: FocusTarget?
     /// PermissionRequest only: the rules Claude Code would save for "don't ask again".
     public let permissionSuggestions: JSONValue?
+    /// Not in the payload: the hook script names the agent in the `X-Shiba-Agent` header.
+    public var agent: ChatAgent = .claude
 
     enum CodingKeys: String, CodingKey {
         case hookEventName = "hook_event_name"
@@ -47,7 +50,8 @@ public struct HookEvent: Codable, Sendable, Equatable {
         lastAssistantMessage: String? = nil,
         reason: String? = nil,
         focus: FocusTarget? = nil,
-        permissionSuggestions: JSONValue? = nil
+        permissionSuggestions: JSONValue? = nil,
+        agent: ChatAgent = .claude
     ) {
         self.hookEventName = hookEventName
         self.sessionId = sessionId
@@ -62,6 +66,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         self.reason = reason
         self.focus = focus
         self.permissionSuggestions = permissionSuggestions
+        self.agent = agent
     }
 
     public static func decode(_ data: Data) throws -> HookEvent {

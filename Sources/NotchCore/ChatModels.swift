@@ -12,6 +12,13 @@ public enum ChatAgent: String, Codable, CaseIterable, Sendable {
     }
 
     public var executableName: String { rawValue }
+
+    public var productName: String {
+        switch self {
+        case .claude: "Claude Code"
+        case .codex: "Codex"
+        }
+    }
 }
 
 /// What a chat may do. Chat answers from what the model knows, in an empty folder with no

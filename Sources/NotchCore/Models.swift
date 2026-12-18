@@ -10,6 +10,7 @@ public enum AgentPhase: String, Codable, Sendable, Equatable {
 
 public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     public let id: String
+    public let agent: ChatAgent
     public var cwd: String
     public var phase: AgentPhase
     /// When ShibaNotch first saw the session; rows sort by it so a phase change never moves them.
@@ -46,6 +47,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
 
     public init(
         id: String,
+        agent: ChatAgent = .claude,
         cwd: String,
         phase: AgentPhase,
         startedAt: Date? = nil,
@@ -61,6 +63,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         title: SessionTitle? = nil
     ) {
         self.id = id
+        self.agent = agent
         self.cwd = cwd
         self.phase = phase
         self.startedAt = startedAt ?? lastEventAt

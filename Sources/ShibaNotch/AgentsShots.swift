@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Renders Settings → Agents in each hook status, Settings → What's new, and the Inbox's
 /// first-run link, from settings files it writes under the output folder. Never reads or writes
-/// `~/.claude/settings.json`.
+/// `~/.claude/settings.json` or `~/.codex/hooks.json`.
 @MainActor
 enum AgentsShots {
     static let flag = "--agents-shots"
@@ -36,7 +36,7 @@ enum AgentsShots {
     }
 
     private static func scenes(in fixtures: URL) throws -> [Scene] {
-        func settings(_ name: String, blocker: String? = nil,
+        func settings(_ name: String, blocker: String? = nil, connectCodex: Bool = false,
                       prepare: (HookInstaller) throws -> Void) throws -> Scene {
             let url = fixtures.appendingPathComponent("\(name)/settings.json")
             try FileManager.default.createDirectory(
@@ -45,16 +45,21 @@ enum AgentsShots {
             try prepare(installer)
             let model = AppModel()
             model.agentHooks = AgentHooksModel(installer: installer, connectBlocker: blocker)
+            let codex = HookInstaller.codex(
+                hooksURL: url.deletingLastPathComponent().appendingPathComponent("hooks.json"),
+                scriptPath: script)
+            if connectCodex { try codex.connect() }
+            model.codexHooks = AgentHooksModel(installer: codex, connectBlocker: blocker)
             let selection = SettingsSelection()
             selection.tab = .agents
             let view = SettingsView(model: model, selection: selection)
                 .background(Color(nsColor: .windowBackgroundColor))
-            return Scene(name: "agents-\(name)", size: CGSize(width: 480, height: 470),
+            return Scene(name: "agents-\(name)", size: CGSize(width: 480, height: 720),
                          view: AnyView(view))
         }
         return [
             try settings("not-connected") { _ in },
-            try settings("connected") { try $0.connect() },
+            try settings("connected", connectCodex: true) { try $0.connect() },
             try settings("partial") { installer in
                 try installer.connect()
                 try removeEvents(["Stop", "SessionEnd"], from: installer.settingsURL)
