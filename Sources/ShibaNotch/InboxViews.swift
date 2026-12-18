@@ -7,11 +7,11 @@ struct InboxSection: View {
     let model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let rowTransition = AnyTransition.asymmetric(
+    static let rowTransition = AnyTransition.asymmetric(
         insertion: .opacity
             .combined(with: .offset(y: -8))
             .combined(with: .scale(scale: 0.96, anchor: .top)),
-        removal: .opacity.combined(with: .offset(y: -4))
+        removal: .opacity.combined(with: .offset(y: -4)).animation(.strongEaseOut(0.14))
     )
 
     var body: some View {
@@ -32,7 +32,7 @@ struct InboxSection: View {
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: items.map(\.id))
+        .animation(.strongEaseOut(0.2), value: items.map(\.id))
     }
 
     @ViewBuilder private func row(_ item: InboxItem, firstPermissionID: UUID?) -> some View {

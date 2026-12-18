@@ -120,7 +120,7 @@ struct ApprovalBanner: View {
     }
 
     private var swapAnimation: Animation {
-        reduceMotion ? .easeOut(duration: 0.15) : .timingCurve(0.23, 1, 0.32, 1, duration: 0.2)
+        reduceMotion ? .easeOut(duration: 0.15) : .strongEaseOut(0.2)
     }
 
     private var titleLine: some View {

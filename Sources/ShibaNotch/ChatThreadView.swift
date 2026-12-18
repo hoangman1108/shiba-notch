@@ -7,6 +7,7 @@ import SwiftUI
 struct ChatThreadView: View {
     let model: AppModel
     let chat: Chat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var activity: ChatActivity? { model.chatActivity(chat.id) }
 
@@ -42,8 +43,11 @@ struct ChatThreadView: View {
                     ApprovalRow(approval: approval, isFirst: false) {
                         model.decide(id: $0, decision: $1)
                     }
+                    .transition(reduceMotion ? .opacity : InboxSection.rowTransition)
                 }
             }
+            .animation(
+                .strongEaseOut(0.2), value: model.pendingApproval(forChat: chat.id)?.id)
             composer
         }
         .onAppear { model.restoreReturnedChatDraft(chat.id) }

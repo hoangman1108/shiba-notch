@@ -122,7 +122,7 @@ struct ExpandedNotchView: View {
     private var pageAnimation: Animation {
         let duration = isPushed ? 0.2 : 0.15
         if reduceMotion { return .easeOut(duration: duration) }
-        return .timingCurve(0.23, 1, 0.32, 1, duration: duration)
+        return .strongEaseOut(duration)
     }
 
     /// The leaving page only fades: SwiftUI keeps the transition it had when it was on screen,
@@ -244,3 +244,9 @@ struct ActionButtonStyle: ButtonStyle {
 
 /// Leading column shared by session and PR rows, so titles in both sections start on one edge.
 let glyphColumnWidth: CGFloat = 28
+
+extension Animation {
+    static func strongEaseOut(_ duration: Double) -> Animation {
+        .timingCurve(0.23, 1, 0.32, 1, duration: duration)
+    }
+}

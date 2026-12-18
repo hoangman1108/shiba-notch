@@ -11,7 +11,7 @@ struct SessionsSection: View {
 
     private static let rowTransition = AnyTransition.asymmetric(
         insertion: .opacity,
-        removal: .opacity.combined(with: .offset(y: -4))
+        removal: .opacity.combined(with: .offset(y: -4)).animation(.strongEaseOut(0.14))
     )
 
     var body: some View {
@@ -29,7 +29,7 @@ struct SessionsSection: View {
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: sessions.map(\.id))
+        .animation(.strongEaseOut(0.2), value: sessions.map(\.id))
     }
 }
 
@@ -131,6 +131,8 @@ struct SessionRow: View {
                 .font(.system(size: 11))
                 .foregroundStyle(session.phase.textColor)
                 .lineLimit(1)
+                .contentTransition(.opacity)
+                .animation(.easeOut(duration: 0.2), value: session.phase)
             AgeText(since: session.lastEventAt)
         }
         .fixedSize()
