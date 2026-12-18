@@ -41,6 +41,9 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
+            Entry("Pull requests you approved leave Need my review, a dismissed approval brings "
+                + "the PR back, and a refresh button next to the tabs reloads the list.",
+                  pullRequest: 41, media: .screenshot("panel-prs.png")),
             Entry("Failing CI cards in Inbox have a close button; a closed card comes back "
                 + "only when you push a new commit.", pullRequest: 39,
                   media: .screenshot("panel-inbox.png")),

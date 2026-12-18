@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import NotchCore
 
@@ -14,6 +15,7 @@ private struct FakeGH: CommandRunner {
 private struct Routes: Sendable {
     var authored: Result<String, ProcessRunnerError> = .success("[]")
     var reviewRequested: Result<String, ProcessRunnerError> = .success("[]")
+    var reviewed: Result<String, ProcessRunnerError> = .success("[]")
     var repos: [String: Result<String, ProcessRunnerError>] = [:]
     var graphql: Result<String, ProcessRunnerError> = .success(#"{"data":{"nodes":[]}}"#)
 
@@ -24,6 +26,7 @@ private struct Routes: Sendable {
     func respond(_ arguments: [String]) throws -> String {
         if arguments.contains("--author=@me") { return try authored.get() }
         if arguments.contains("--review-requested=@me") { return try reviewRequested.get() }
+        if arguments.contains("--reviewed-by=@me") { return try reviewed.get() }
         if arguments.starts(with: ["api", "graphql"]) { return try graphql.get() }
         if let flag = arguments.firstIndex(of: "-R"), let route = repos[arguments[flag + 1]] {
             return try route.get()
@@ -209,6 +212,126 @@ private func checkSummary(_ json: [String]) throws -> CheckSummary {
         #expect(watched.ciState == .pending)
         #expect(watched.reviewDecision == nil)
         #expect(prs.first { $0.id == "me/app#1" }?.ciState == .failing)
+    }
+
+    private func reviewNode(_ id: String, myReview: String?) -> String {
+        let review = myReview.map { #"{"state":"\#($0)"}"# } ?? "null"
+        return """
+            {"id":"\(id)","reviewDecision":"","viewerLatestReview":\(review),
+             "commits":{"nodes":[{"commit":{"statusCheckRollup":null}}]}}
+            """
+    }
+
+    private func graphQL(_ nodes: [String]) -> String {
+        #"{"data":{"nodes":["# + nodes.joined(separator: ",") + "]}}"
+    }
+
+    @Test func onlyADismissedApprovalBringsAReviewedPRBack() async throws {
+        var routes = Routes()
+        routes.reviewed = .success(searchJSON([
+            ("NA", "t/lib", 1, "2026-12-03T00:00:00Z"),
+            ("ND", "t/lib", 2, "2026-12-02T00:00:00Z"),
+            ("NC", "t/lib", 3, "2026-12-01T00:00:00Z"),
+        ]))
+        routes.graphql = .success(graphQL([
+            reviewNode("NA", myReview: "APPROVED"),
+            reviewNode("ND", myReview: "DISMISSED"),
+            reviewNode("NC", myReview: "COMMENTED"),
+        ]))
+
+        let prs = try await routes.service().fetch(watchedRepos: [])
+
+        #expect(prs.map(\.id) == ["t/lib#2"])
+        #expect(prs.map(\.role) == [.reviewRequested])
+    }
+
+    @Test func reRequestedReviewStaysInReviewAfterAnApproval() async throws {
+        var routes = Routes()
+        let shared = ("N1", "t/lib", 1, "2026-12-01T00:00:00Z")
+        routes.reviewRequested = .success(searchJSON([shared]))
+        routes.reviewed = .success(searchJSON([shared]))
+        routes.graphql = .success(graphQL([reviewNode("N1", myReview: "APPROVED")]))
+
+        let prs = try await routes.service().fetch(watchedRepos: [])
+
+        #expect(prs.map(\.role) == [.reviewRequested])
+    }
+
+    @Test func approvedWatchedRepoPRLeavesTheReviewList() async throws {
+        var routes = Routes()
+        routes.reviewed = .success(searchJSON([("N3", "o/w", 3, "2026-11-01T00:00:00Z")]))
+        routes.repos["o/w"] = .success(repoJSON(
+            number: 3, updated: "2026-11-01T00:00:00Z", rollup: "[\(statusContext("PENDING"))]"))
+        routes.graphql = .success(graphQL([reviewNode("N3", myReview: "APPROVED")]))
+
+        let prs = try await routes.service().fetch(watchedRepos: ["o/w"])
+
+        #expect(prs.isEmpty)
+    }
+
+    @Test func dismissedApprovalOnAWatchedRepoPRAsksForReviewAndKeepsItsCI() async throws {
+        var routes = Routes()
+        routes.reviewed = .success(searchJSON([("N3", "o/w", 3, "2026-11-01T00:00:00Z")]))
+        routes.repos["o/w"] = .success(repoJSON(
+            number: 3, updated: "2026-11-01T00:00:00Z", rollup: "[\(statusContext("PENDING"))]"))
+        routes.graphql = .success(graphQL([reviewNode("N3", myReview: "DISMISSED")]))
+
+        let prs = try await routes.service().fetch(watchedRepos: ["o/w"])
+
+        #expect(prs.map(\.role) == [.reviewRequested])
+        #expect(prs.first?.ciState == .pending)
+    }
+
+    @Test func reviewedPRsStayOutWhenMyReviewCannotBeRead() async throws {
+        var routes = Routes()
+        routes.reviewed = .success(searchJSON([("NA", "t/lib", 1, "2026-12-03T00:00:00Z")]))
+        routes.graphql = .success(#"{"errors":[{"message":"Bad credentials"}]}"#)
+
+        let error = try await #require(throws: PRServiceError.self) {
+            try await routes.service().fetch(watchedRepos: [])
+        }
+
+        guard case let .partial(prs, _) = error else {
+            Issue.record("expected .partial, got \(error)")
+            return
+        }
+        #expect(prs.isEmpty)
+    }
+
+    @Test func reviewedSearchFailureIsPartial() async throws {
+        var routes = Routes()
+        routes.authored = .success(searchJSON([("A1", "me/a", 1, "2026-12-01T00:00:00Z")]))
+        routes.reviewed = .failure(.nonZeroExit(command: "gh", code: 1, stderr: "rate limited"))
+
+        let error = try await #require(throws: PRServiceError.self) {
+            try await routes.service().fetch(watchedRepos: [])
+        }
+
+        guard case let .partial(prs, failures) = error else {
+            Issue.record("expected .partial, got \(error)")
+            return
+        }
+        #expect(prs.map(\.id) == ["me/a#1"])
+        #expect(failures.map(\.source) == ["reviewed-by search"])
+    }
+
+    @Test func enrichmentSplitsNodeIDsIntoQueriesOfAHundred() async throws {
+        let hits = (1...130).map { ("N\($0)", "me/app", $0, "2026-12-01T00:00:00Z") }
+        let queries = Mutex<[String]>([])
+        let service = PRService(
+            runner: FakeGH { arguments in
+                if arguments.contains("--author=@me") { return searchJSON(hits) }
+                if arguments.starts(with: ["api", "graphql"]) {
+                    queries.withLock { $0.append(arguments.last ?? "") }
+                    return #"{"data":{"nodes":[]}}"#
+                }
+                return "[]"
+            }, ghPath: "/fake/gh")
+
+        _ = try await service.fetch(watchedRepos: [])
+
+        let sizes = queries.withLock { $0 }.map { $0.components(separatedBy: #""N"#).count - 1 }
+        #expect(sizes == [100, 30])
     }
 
     @Test func countsMixedCheckRunsAndStatusContexts() throws {
