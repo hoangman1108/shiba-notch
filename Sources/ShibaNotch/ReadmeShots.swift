@@ -72,6 +72,7 @@ enum ShotScene: String, CaseIterable {
     case simulator = "panel-simulator"
     case approval = "banner-approval"
     case finished = "banner-finished"
+    case simulatorShutdown = "banner-simulator-shutdown"
     case wings = "notch-wings"
 
     /// Each height leaves a 32pt strip of wallpaper under the notch's measured bottom edge.
@@ -81,7 +82,7 @@ enum ShotScene: String, CaseIterable {
         case .inbox: CGSize(width: 960, height: 404)
         case .prs: CGSize(width: 960, height: 285)
         case .simulator: CGSize(width: 960, height: 640)
-        case .approval, .finished: CGSize(width: 760, height: 120)
+        case .approval, .finished, .simulatorShutdown: CGSize(width: 760, height: 120)
         case .wings: CGSize(width: 760, height: 72)
         }
     }
@@ -103,6 +104,11 @@ enum ShotScene: String, CaseIterable {
         case .simulator:
             model.panelTab = .device
             model.simulator = SimulatorShot.model()
+        case .simulatorShutdown:
+            model.simulatorOffer = SimulatorShutdownOffer(
+                booted: [SimDevice(
+                    udid: "SHOT", name: "iPhone 17 Pro", runtime: "iOS 26.5", isBooted: true)],
+                now: now)
         case .approval, .finished, .wings: break
         }
         layout.mode = mode
@@ -118,7 +124,7 @@ enum ShotScene: String, CaseIterable {
     private var mode: NotchMode {
         switch self {
         case .agents, .inbox, .prs, .simulator: .expanded
-        case .approval, .finished: .banner
+        case .approval, .finished, .simulatorShutdown: .banner
         case .wings: .collapsed
         }
     }

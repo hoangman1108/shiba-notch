@@ -178,6 +178,11 @@ struct NotchRootView: View {
             ) {
                 model.openCompletion(completion)
             }
+        case let .simulatorShutdown(offer):
+            SimulatorShutdownBanner(
+                offer: offer,
+                shutDown: model.shutDownOfferedSimulators,
+                dismiss: model.dismissSimulatorOffer)
         }
     }
 

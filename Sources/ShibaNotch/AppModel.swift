@@ -101,6 +101,9 @@ final class AppModel {
     @ObservationIgnored var onBannerCleared: (() -> Void)?
     @ObservationIgnored var isPanelExpanded: () -> Bool = { false }
     @ObservationIgnored var completionExpiryTask: Task<Void, Never>?
+    var simulatorOffer: SimulatorShutdownOffer?
+    @ObservationIgnored var simulatorOfferTask: Task<Void, Never>?
+    @ObservationIgnored var simulatorAppObservers: [NSObjectProtocol] = []
     @ObservationIgnored var onFocused: (() -> Void)?
     @ObservationIgnored var onOpenSettings: ((SettingsTab) -> Void)?
     @ObservationIgnored let messenger = SessionMessenger()
@@ -166,7 +169,8 @@ final class AppModel {
 
     var banner: NotchBanner? {
         NotchBanner.current(
-            approvals: approvals, completions: completions, alertsEnabled: alertsEnabled)
+            approvals: approvals, completions: completions, alertsEnabled: alertsEnabled,
+            simulatorOffer: simulatorOffer)
     }
 
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
@@ -197,6 +201,7 @@ final class AppModel {
         connectCleaner()
         startPRPolling()
         startPruning()
+        watchSimulatorApp()
     }
 
     func shutdown() async {
