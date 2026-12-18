@@ -12,7 +12,6 @@ extension AppModel {
         return links
     }
 
-    /// Sessions whose cwd the git resolver has not answered for yet.
     var gitPendingSessionIDs: Set<String> {
         Set(sessions.filter { !gitResolvedCwds.contains($0.cwd) }.map(\.id))
     }
