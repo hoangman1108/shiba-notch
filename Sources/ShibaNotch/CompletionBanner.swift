@@ -13,7 +13,22 @@ struct CompletionBanner: View {
 
     private var duration: String? { completion.duration.map(CompletionSummary.duration) }
 
+    /// The text column's ideal width: below it the row drops the thumbnails, then the duration.
+    /// At 72 a typical row (two thumbnails, "6 files +184 −22", duration, Open) still fits 472.
+    private static let textIdealWidth: CGFloat = 72
+
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(showsThumbnails: true, showsDuration: true)
+            row(showsThumbnails: false, showsDuration: true)
+            row(showsThumbnails: false, showsDuration: false)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: NotchGeometry.bannerContentHeight)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func row(showsThumbnails: Bool, showsDuration: Bool) -> some View {
         HStack(spacing: 10) {
             FinishedAvatar()
             VStack(alignment: .leading, spacing: 2) {
@@ -26,8 +41,10 @@ struct CompletionBanner: View {
                         .truncationMode(.tail)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let captures { thumbnails(captures) }
+            .frame(
+                minWidth: 0, idealWidth: Self.textIdealWidth, maxWidth: .infinity,
+                alignment: .leading)
+            if showsThumbnails, let captures { thumbnails(captures) }
             if let diff = completion.turnDiff, diff.hasChanges {
                 if let onShowChanges {
                     ShowChangesButton(summary: diff, action: onShowChanges)
@@ -35,7 +52,7 @@ struct CompletionBanner: View {
                     TurnDiffLabel(summary: diff)
                 }
             }
-            if let duration {
+            if showsDuration, let duration {
                 Text(duration)
                     .font(.system(size: 11).monospacedDigit())
                     .foregroundStyle(Theme.textTertiary)
@@ -48,9 +65,6 @@ struct CompletionBanner: View {
                     .accessibilityLabel("Open \(completion.project)")
             }
         }
-        .padding(.horizontal, 14)
-        .frame(height: NotchGeometry.bannerContentHeight)
-        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private func thumbnails(_ turn: TurnCapture) -> some View {
@@ -93,8 +107,10 @@ struct TurnDiffLabel: View {
         let files = summary.filesChanged == 1 ? "1 file" : "\(summary.filesChanged) files"
         HStack(spacing: 4) {
             Text(verbatim: files).foregroundStyle(Theme.textTertiary)
-            Text(verbatim: "+\(summary.insertions)").foregroundStyle(Theme.statusSuccess)
-            Text(verbatim: "\u{2212}\(summary.deletions)").foregroundStyle(Theme.statusDangerText)
+            Text(verbatim: "+" + TurnDiffSummary.compactCount(summary.insertions))
+                .foregroundStyle(Theme.statusSuccess)
+            Text(verbatim: "\u{2212}" + TurnDiffSummary.compactCount(summary.deletions))
+                .foregroundStyle(Theme.statusDangerText)
         }
         .font(.system(size: 11).monospacedDigit())
         .fixedSize()

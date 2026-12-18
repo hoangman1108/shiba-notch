@@ -52,6 +52,17 @@ public struct TurnDiffSummary: Codable, Sendable, Equatable {
         return "\(files) +\(insertions) \u{2212}\(deletions)"
     }
 
+    /// Up to 9999 as is, then "12.5k" or "1.2M", so a huge diff keeps the banner's width.
+    public static func compactCount(_ count: Int) -> String {
+        guard count > 9999 else { return "\(count)" }
+        let (value, suffix) = count < 999_950
+            ? (Double(count) / 1000, "k") : (Double(count) / 1_000_000, "M")
+        let rounded = (value * 10).rounded() / 10
+        let text = rounded == rounded.rounded()
+            ? String(Int(rounded)) : String(format: "%.1f", rounded)
+        return text + suffix
+    }
+
     /// "2 large files skipped", or nil when none were.
     public var skippedLabel: String? {
         switch largeFilesSkipped {

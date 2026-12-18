@@ -128,12 +128,17 @@ struct ApprovalBanner: View {
             Text(ApprovalFormatter.prompt(toolName: approval.toolName))
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
-                .fixedSize()
-            Text(project)
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .truncationMode(.middle)
+                .layoutPriority(1)
+            // Level with the prompt but capped, so neither squeezes the other to a sliver.
+            CappedWidth(maxWidth: 120) {
+                Text(project)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .layoutPriority(1)
             if othersCount > 0 {
                 Text("+\(othersCount)")
                     .font(.system(size: 10, weight: .semibold).monospacedDigit())

@@ -6,6 +6,7 @@ struct SessionsSection: View {
     var links: [String: SessionLink] = [:]
     /// The running tool per session id, for the row's tag chip.
     var toolTags: [String: String] = [:]
+    var gitPending: Set<String> = []
     let onOpen: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -24,7 +25,12 @@ struct SessionsSection: View {
                 )
             }
             ForEach(sessions) { session in
-                SessionRow(session: session, link: links[session.id], tool: toolTags[session.id])
+                SessionRow(
+                    session: session,
+                    link: links[session.id],
+                    tool: toolTags[session.id],
+                    isGitPending: gitPending.contains(session.id)
+                )
                     .opensSession { onOpen(session.id) }
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
@@ -78,6 +84,7 @@ struct SessionRow: View {
     let session: AgentSession
     var link: SessionLink?
     var tool: String?
+    var isGitPending = false
     // True until told otherwise, so a missed first callback never freezes a visible sprite.
     @State private var isOnScreen = true
 
@@ -89,7 +96,11 @@ struct SessionRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     titleLine
-                    if let link { SessionBranchLine(git: link.git) }
+                    if let link {
+                        SessionBranchLine(git: link.git)
+                    } else if isGitPending {
+                        SessionBranchLine.placeholder
+                    }
                     if let detail = session.activity ?? session.lastMessage, !detail.isEmpty {
                         Text(detail)
                             .font(.system(size: 11))
@@ -144,17 +155,22 @@ struct ToolTagChip: View {
     let tool: String
 
     var body: some View {
-        Text(verbatim: Self.displayName(tool))
-            .font(.system(size: 10, weight: .medium).monospaced())
-            .foregroundStyle(Theme.textSecondary)
-            .lineLimit(1)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.surfaceControl)
-            )
-            .fixedSize()
-            .accessibilityLabel("using \(Self.displayName(tool))")
+        CappedWidth(maxWidth: 110) {
+            Text(verbatim: Self.displayName(tool))
+                .font(.system(size: 10, weight: .medium).monospaced())
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Theme.surfaceControl)
+                )
+        }
+        // Above the row title's priority: the chip takes its width, at most 110, first.
+        .layoutPriority(2)
+        .accessibilityLabel("using \(Self.displayName(tool))")
     }
 
     /// `mcp__github__create_issue` reads as `create_issue`.

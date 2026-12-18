@@ -12,12 +12,17 @@ extension AppModel {
         return links
     }
 
+    var gitPendingSessionIDs: Set<String> {
+        Set(sessions.filter { !gitResolvedCwds.contains($0.cwd) }.map(\.id))
+    }
+
     func refreshGitContext(for event: HookEvent) async {
         // The reducer already dropped the row; resolving now would re-add its cwd and run gh.
         guard event.hookEventName != "SessionEnd" else { return }
         let trigger = GitRefreshTrigger(hookEventName: event.hookEventName)
         let context = await gitResolver.context(for: event.cwd, trigger: trigger)
         if gitContexts[event.cwd] != context { gitContexts[event.cwd] = context }
+        if !gitResolvedCwds.contains(event.cwd) { gitResolvedCwds.insert(event.cwd) }
         if let context { await lookUpPR(for: context) }
     }
 
@@ -46,6 +51,7 @@ extension AppModel {
     func pruneGitContexts() {
         let live = Set(sessions.map(\.cwd))
         gitContexts = gitContexts.filter { live.contains($0.key) }
+        gitResolvedCwds = gitResolvedCwds.intersection(live)
     }
 
     private func lookUpPR(for context: GitContext) async {

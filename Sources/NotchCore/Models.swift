@@ -12,6 +12,8 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     public let id: String
     public var cwd: String
     public var phase: AgentPhase
+    /// When ShibaNotch first saw the session; rows sort by it so a phase change never moves them.
+    public let startedAt: Date
     public var lastEventAt: Date
     public var lastMessage: String?
     /// True when `lastMessage` is shiba's own prompt rather than Claude's reply or a notification.
@@ -37,10 +39,16 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         title?.text ?? projectName
     }
 
+    /// Oldest first, id as the tiebreak: a total order that ignores everything an event changes.
+    public static func displayOrder(_ lhs: AgentSession, _ rhs: AgentSession) -> Bool {
+        (lhs.startedAt, lhs.id) < (rhs.startedAt, rhs.id)
+    }
+
     public init(
         id: String,
         cwd: String,
         phase: AgentPhase,
+        startedAt: Date? = nil,
         lastEventAt: Date,
         lastMessage: String? = nil,
         lastMessageIsPrompt: Bool = false,
@@ -55,6 +63,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         self.id = id
         self.cwd = cwd
         self.phase = phase
+        self.startedAt = startedAt ?? lastEventAt
         self.lastEventAt = lastEventAt
         self.lastMessage = lastMessage
         self.lastMessageIsPrompt = lastMessageIsPrompt

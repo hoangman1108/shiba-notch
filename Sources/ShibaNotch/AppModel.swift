@@ -10,6 +10,8 @@ final class AppModel {
         didSet { refreshCollapsedNotch() }
     }
     private(set) var prs: [PullRequest] = []
+    /// False until the first gh fetch answers, so the PRs tab does not claim there are none.
+    private(set) var prsLoaded = false
     private(set) var prError: String?
     private(set) var configError: String?
     private(set) var hotKeyError: String?
@@ -36,6 +38,9 @@ final class AppModel {
         didSet { UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsDisabledKey) }
     }
     var gitContexts: [String: GitContext] = [:]
+    /// Cwds the git resolver has answered for, a work tree or not, so rows know a branch line
+    /// may still arrive.
+    var gitResolvedCwds: Set<String> = []
     var outbox = Outbox()
     var prLookups: [String: PRLinkState] = [:]
     var turnChanges: [String: TurnChanges] = [:]
@@ -131,8 +136,7 @@ final class AppModel {
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
-    /// Sessions that need the user come first; the id tiebreak keeps rows from reshuffling
-    /// on every hook event.
+    /// In the order they started, so a row never moves under the pointer; the row shows the phase.
     var sessions: [AgentSession] {
         // A question's only hook event is a PreToolUse, which reads as working.
         let asking = Set(approvals.filter { $0.question != nil }.map(\.sessionId))
@@ -144,7 +148,7 @@ final class AppModel {
                 waiting.phase = .needsInput
                 return waiting
             }
-            .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
+            .sorted(by: AgentSession.displayOrder)
     }
 
     /// Assigns only on a real change, so views reading these are not invalidated per event.
@@ -160,16 +164,6 @@ final class AppModel {
     var banner: NotchBanner? {
         NotchBanner.current(
             approvals: approvals, completions: completions, alertsEnabled: alertsEnabled)
-    }
-
-    private static func rank(_ phase: AgentPhase) -> Int {
-        switch phase {
-        case .waitingForApproval: 0
-        case .needsInput: 1
-        case .working: 2
-        case .idle: 3
-        case .ended: 4
-        }
     }
 
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
@@ -448,6 +442,7 @@ final class AppModel {
         guard let ghPath = PRService.locateGH() else {
             prError = "gh not found, install with brew install gh"
             prs = []
+            prsLoaded = true
             prLookup = nil
             return
         }
@@ -475,12 +470,14 @@ final class AppModel {
             let fetched = try await service.fetch(watchedRepos: repos)
             guard !Task.isCancelled else { return }
             prs = fetched
+            prsLoaded = true
             prError = nil
         } catch {
             guard !Task.isCancelled else { return }
             if case let .partial(pullRequests, _)? = error as? PRServiceError {
                 prs = pullRequests
             }
+            prsLoaded = true
             prError = "Could not load pull requests: \(error.localizedDescription)\n"
                 + "Check that gh auth status passes in Terminal. "
                 + "ShibaNotch tries again in \(config.prRefreshSeconds) s."
@@ -537,12 +534,14 @@ extension AppModel {
         }
         approvals = state.approvals
         prs = state.prs
+        prsLoaded = true
         for completion in state.completions {
             _ = completions.add(
                 completion, now: now, approvalPending: false, panelExpanded: false)
         }
         for completion in state.inboxCompletions { inboxCompletions.add(completion) }
         gitContexts = state.gitContexts
+        gitResolvedCwds = Set(state.events.map(\.event.cwd))
         prLookups = state.prLookups
     }
 }

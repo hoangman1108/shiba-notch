@@ -153,12 +153,13 @@ private struct PanelTabContent: View {
                 SessionsSection(
                     sessions: model.sessions,
                     links: model.sessionLinks,
-                    toolTags: model.toolTags
+                    toolTags: model.toolTags,
+                    gitPending: model.gitPendingSessionIDs
                 ) { model.selectedAgentID = $0 }
                 ReadyToCleanSection(model: model)
             case .prs:
                 if let error = model.prError { ErrorBanner(text: error) }
-                PullRequestsSection(prs: model.prs)
+                PullRequestsSection(prs: model.prs, isLoading: !model.prsLoaded)
             case .cleaner:
                 CleanerSection(model: model.cleaner)
             case .chat:
