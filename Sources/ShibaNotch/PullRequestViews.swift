@@ -86,6 +86,9 @@ struct PullRequestsSection: View {
                     }
                 }
             }
+            if !groups.isEmpty {
+                ReadinessLegend(shown: Set(shown.map(\.readiness)))
+            }
         }
     }
 }
@@ -253,9 +256,9 @@ struct PullRequestRow: View {
         Button {
             NSWorkspace.shared.open(pr.url)
         } label: {
-            // The CI dot takes the 28pt avatar column, so PR and session titles share one edge.
+            // The status icon takes the 28pt avatar column, so PR and session titles share one edge.
             HStack(alignment: .center, spacing: 10) {
-                CIStatusIcon(pr: pr).frame(width: glyphColumnWidth)
+                ReadinessIcon(readiness: pr.readiness).frame(width: glyphColumnWidth)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     title
                     Spacer(minLength: 8)
@@ -307,23 +310,110 @@ struct PullRequestRow: View {
             let passed = min(pr.checksPassed, pr.checksTotal)
             ci += ", \(passed) of \(pr.checksTotal) checks passed"
         }
-        var parts = ["\(repoName) pull request \(pr.number)\(state): \(pr.title).", ci + "."]
+        var parts = [
+            "\(repoName) pull request \(pr.number)\(state): \(pr.title).",
+            pr.readiness.label + ".", ci + ".",
+        ]
         if pr.role == .reviewRequested { parts.append("Review requested.") }
         return parts.joined(separator: " ")
     }
 }
 
-/// A shape per state, not only a color, so failing reads without telling red from green.
-/// Exact check counts live in the VoiceOver label, not on screen.
-private struct CIStatusIcon: View {
-    let pr: PullRequest
+/// Keys only the icons in the list, in a fixed order: one line when it fits, else three
+/// columns. VoiceOver skips it: each row already speaks its own state.
+private struct ReadinessLegend: View {
+    private let present: [PRReadiness]
+
+    init(shown: Set<PRReadiness>) {
+        present = PRReadiness.allCases.filter(shown.contains)
+    }
 
     var body: some View {
-        Image(systemName: pr.ciState.symbol)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(pr.ciState.color)
-            .animation(.easeOut(duration: 0.2), value: pr.ciState)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                ForEach(present, id: \.self, content: LegendItem.init)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                ForEach(rows.indices, id: \.self) { index in
+                    GridRow {
+                        ForEach(rows[index], id: \.self, content: LegendItem.init)
+                    }
+                }
+            }
+        }
+        .padding(.top, 10)
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Theme.separator).frame(height: 0.5).padding(.horizontal, 8)
+        }
+        .padding(.top, 8)
+        .accessibilityHidden(true)
+    }
+
+    private var rows: [[PRReadiness]] {
+        stride(from: 0, to: present.count, by: 3).map {
+            Array(present[$0..<min($0 + 3, present.count)])
+        }
+    }
+}
+
+private struct LegendItem: View {
+    let readiness: PRReadiness
+
+    var body: some View {
+        HStack(spacing: 6) {
+            TablerIcon(glyph: readiness.glyph, size: 12)
+                .foregroundStyle(readiness.color)
+            Text(readiness.label)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.textTertiary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+    }
+}
+
+/// Exact check counts and the merge reason live in the VoiceOver label, not on screen.
+private struct ReadinessIcon: View {
+    let readiness: PRReadiness
+
+    var body: some View {
+        TablerIcon(glyph: readiness.glyph)
+            .foregroundStyle(readiness.color)
+            .animation(.easeOut(duration: 0.2), value: readiness)
             .accessibilityHidden(true)
+    }
+}
+
+extension PRReadiness {
+    var glyph: TablerGlyph {
+        switch self {
+        case .ready: .circleCheck
+        case .waiting, .needsFix, .draft: .gitMerge
+        case .running: .clock
+        case .noCI: .circle
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .ready, .waiting: Theme.statusSuccess
+        case .needsFix: Theme.statusDanger
+        case .running: Theme.statusWorking
+        case .noCI, .draft: Theme.textTertiary
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .ready: "Ready to merge"
+        case .waiting: "Waiting to merge"
+        case .needsFix: "CI failing or conflict"
+        case .running: "CI running"
+        case .noCI: "No CI"
+        case .draft: "Draft"
+        }
     }
 }
 

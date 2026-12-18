@@ -80,7 +80,7 @@ enum ShotScene: String, CaseIterable {
         switch self {
         case .agents: CGSize(width: 960, height: 422)
         case .inbox: CGSize(width: 960, height: 404)
-        case .prs: CGSize(width: 960, height: 285)
+        case .prs: CGSize(width: 960, height: 345)
         case .simulator: CGSize(width: 960, height: 640)
         case .approval, .finished, .simulatorShutdown: CGSize(width: 760, height: 120)
         case .wings: CGSize(width: 760, height: 72)

@@ -56,7 +56,8 @@ private func repoJSON(
     """
     [{"number":\(number),"title":"Watched \(number)",
       "url":"https://github.com/\(repo)/pull/\(number)","isDraft":true,
-      "updatedAt":"\(updated)","reviewDecision":"","statusCheckRollup":\(rollup)}]
+      "updatedAt":"\(updated)","reviewDecision":"","mergeStateStatus":"DRAFT",
+      "statusCheckRollup":\(rollup)}]
     """
 }
 
@@ -100,6 +101,7 @@ private func checkSummary(_ json: [String]) throws -> CheckSummary {
         #expect(watched.isDraft)
         #expect(watched.ciState == .passing)
         #expect(watched.reviewDecision == nil)
+        #expect(watched.mergeStateStatus == "DRAFT")
     }
 
     @Test func checkRunRollups() throws {
@@ -162,8 +164,8 @@ private func checkSummary(_ json: [String]) throws -> CheckSummary {
         let contexts = "[\(checkRun("COMPLETED", "FAILURE"))]"
         routes.graphql = .success("""
             {"data":{"nodes":[
-              {"id":"NA","reviewDecision":"APPROVED","commits":{"nodes":[{"commit":
-                {"oid":"abc123","statusCheckRollup":{"contexts":{"nodes":\(contexts)}}}}]}},
+              {"id":"NA","reviewDecision":"APPROVED","mergeStateStatus":"DIRTY",
+                "commits":{"nodes":[{"commit":{"oid":"abc123","statusCheckRollup":{"contexts":{"nodes":\(contexts)}}}}]}},
               {"id":"NR","reviewDecision":"","commits":{"nodes":[{"commit":
                 {"statusCheckRollup":null}}]}},
               null
@@ -176,9 +178,26 @@ private func checkSummary(_ json: [String]) throws -> CheckSummary {
         #expect(authored.ciState == .failing)
         #expect(authored.reviewDecision == "APPROVED")
         #expect(authored.headSha == "abc123")
+        #expect(authored.mergeStateStatus == "DIRTY")
         let review = try #require(prs.first { $0.id == "t/lib#2" })
         #expect(review.ciState == CIState.none)
         #expect(review.reviewDecision == nil)
+        #expect(review.mergeStateStatus == nil)
+    }
+
+    @Test func graphQLCallSendsTheMergeInfoPreview() async throws {
+        let runner = ScriptedRunner { arguments in
+            arguments.contains("--author=@me")
+                ? searchJSON([("NA", "me/app", 1, "2026-12-01T00:00:00Z")])
+                : arguments.starts(with: ["api", "graphql"]) ? #"{"data":{"nodes":[]}}"# : "[]"
+        }
+
+        _ = try await PRService(runner: runner, ghPath: "/gh").fetch(watchedRepos: [])
+
+        let call = try #require(runner.calls.withLock { $0.first { $0.contains("graphql") } })
+        let header = try #require(call.firstIndex(of: "-H"))
+        #expect(call[header + 1] == "Accept: application/vnd.github.merge-info-preview+json")
+        #expect(PRService.repoFields.split(separator: ",").contains("mergeStateStatus"))
     }
 
     @Test func enrichmentUsesAggregateWhenChecksExceedFirstPage() async throws {
@@ -416,6 +435,7 @@ private func checkSummary(_ json: [String]) throws -> CheckSummary {
         let query = PRService.enrichmentQuery(nodeIDs: ["PR_a", #"we"ird"#])
         #expect(query.contains(#"nodes(ids: ["PR_a","we\"ird"])"#))
         #expect(query.contains("statusCheckRollup { state"))
+        #expect(query.contains("mergeStateStatus"))
         #expect(query.contains("contexts(first: 100) { totalCount nodes"))
     }
 
