@@ -41,6 +41,9 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
+            Entry("The PR icon key stays pinned at the bottom of the panel, so you see it "
+                + "without scrolling to the end of a long list.", pullRequest: 44,
+                  media: .screenshot("panel-prs.png")),
             Entry("Each PR shows one icon for what's next: a green check when it can merge now, "
                 + "a green branch when CI passed but it still waits on review, a red branch for "
                 + "failing CI or a conflict, a clock while CI runs, and a gray branch for drafts. "

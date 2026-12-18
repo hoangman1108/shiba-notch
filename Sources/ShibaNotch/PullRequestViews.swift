@@ -86,9 +86,20 @@ struct PullRequestsSection: View {
                     }
                 }
             }
-            if !groups.isEmpty {
-                ReadinessLegend(shown: Set(shown.map(\.readiness)))
-            }
+        }
+    }
+}
+
+/// The icon key, pinned under the panel's scroll area so it shows without scrolling to the end.
+/// Reads the same tab setting as `PullRequestsSection`, so it keys the rows on screen.
+struct PRLegendFooter: View {
+    let prs: [PullRequest]
+    @AppStorage("pullRequestTab") private var tab: PRTab = .mine
+
+    var body: some View {
+        let shown = Set(tab.filter(prs).map(\.readiness))
+        if !shown.isEmpty {
+            ReadinessLegend(shown: shown)
         }
     }
 }
@@ -341,13 +352,12 @@ private struct ReadinessLegend: View {
                 }
             }
         }
-        .padding(.top, 10)
+        .padding(.vertical, 10)
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) {
             Rectangle().fill(Theme.separator).frame(height: 0.5).padding(.horizontal, 8)
         }
-        .padding(.top, 8)
         .accessibilityHidden(true)
     }
 
