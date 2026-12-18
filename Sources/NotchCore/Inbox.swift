@@ -34,7 +34,7 @@ public enum InboxItem: Identifiable, Equatable, Sendable {
 }
 
 public enum InboxFeed {
-    /// Approvals first, oldest first like the banner, so a new one lands below the card being
+    /// Approvals first, by arrival like the banner, so a new one lands below the card being
     /// read instead of sliding its Allow under the pointer. The rest follow newest first; the
     /// id tiebreak keeps equal dates from swapping between refreshes.
     /// CI counts only for the user's own ready PRs: a reviewer cannot fix someone else's red CI.
@@ -45,7 +45,7 @@ public enum InboxFeed {
         files: [AgentFilesCard] = []
     ) -> [InboxItem] {
         let waiting = approvals
-            .sorted { ($0.deadline, $0.id.uuidString) < ($1.deadline, $1.id.uuidString) }
+            .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
             .map(InboxItem.approval)
         let failing = prs.filter { $0.role == .authored && !$0.isDraft && $0.ciState == .failing }
         let rest = completions.map(InboxItem.completion)

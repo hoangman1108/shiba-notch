@@ -87,6 +87,17 @@ import Testing
         #expect(items.map(\.id) == ["approval-\(old.id)", "completion-s2", "ci-o/r#1"])
     }
 
+    @Test func approvalsOrderByArrivalNotDeadline() {
+        let early = PendingApproval(
+            id: UUID(), sessionId: "chat", cwd: "/tmp/app", toolName: "Bash", summary: "ls",
+            createdAt: base, deadline: base.addingTimeInterval(110))
+        let late = PendingApproval(
+            id: UUID(), sessionId: "term", cwd: "/tmp/app", toolName: "Bash", summary: "ls",
+            createdAt: base.addingTimeInterval(10), deadline: base.addingTimeInterval(40))
+        let items = InboxFeed.items(approvals: [late, early], completions: [], prs: [])
+        #expect(items.map(\.id) == ["approval-\(early.id)", "approval-\(late.id)"])
+    }
+
     @Test func newerApprovalLandsBelowTheOneBeingRead() {
         let first = approval(at: 0)
         let second = approval(at: 30)

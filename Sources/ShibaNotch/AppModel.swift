@@ -414,7 +414,11 @@ final class AppModel {
         let known = Set(approvals.map(\.id))
         let hasNew = list.contains { !known.contains($0.id) }
         let wasEmpty = approvals.isEmpty
-        approvals = list.sorted { $0.deadline < $1.deadline }
+        // By arrival, not deadline: a Code chat's longer window must not put a newer approval
+        // ahead of the one the user is reading.
+        approvals = list.sorted {
+            ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString)
+        }
         if hasNew {
             completions.approvalArrived()
             onNewBanner?()
