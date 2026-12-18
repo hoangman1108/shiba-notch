@@ -41,6 +41,9 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
+            Entry("A chat moved to Claude Desktop locks in the notch, with buttons to open it "
+                + "there or in Terminal; chats Desktop already resumed lock too.",
+                  pullRequest: 33),
             Entry("Settings has a What's new tab listing these changes, with pictures.",
                   pullRequest: 34),
             Entry("Inbox cards for failing CI show a pixel chili, and tab counts fit their "
