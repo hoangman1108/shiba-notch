@@ -48,6 +48,8 @@ private func roleRank(_ role: PRRole) -> Int {
 struct PullRequestsSection: View {
     let prs: [PullRequest]
     var isLoading = false
+    var isRefreshing = false
+    var onRefresh: () -> Void = {}
     @AppStorage("pullRequestTab") private var tab: PRTab = .mine
 
     var body: some View {
@@ -57,6 +59,7 @@ struct PullRequestsSection: View {
             HStack(alignment: .firstTextBaseline) {
                 SectionHeader(title: "Pull requests", count: prs.count)
                 Spacer(minLength: 8)
+                PRRefreshButton(isRefreshing: isRefreshing || isLoading, action: onRefresh)
                 PRTabBar(selection: $tab, prs: prs)
             }
             if groups.isEmpty {
@@ -106,6 +109,33 @@ private struct PRLoadingRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Asks gh again now, without waiting out the poll interval.
+private struct PRRefreshButton: View {
+    let isRefreshing: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                if isRefreshing {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            .frame(width: 22, height: 22)
+            .background(Circle().fill(Theme.surfaceCard))
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .disabled(isRefreshing)
+        .panelHint("Refresh pull requests")
+        .accessibilityLabel(isRefreshing ? "Refreshing pull requests" : "Refresh pull requests")
     }
 }
 

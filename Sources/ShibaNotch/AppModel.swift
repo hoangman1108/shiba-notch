@@ -12,6 +12,8 @@ final class AppModel {
     private(set) var prs: [PullRequest] = []
     /// False until the first gh fetch answers, so the PRs tab does not claim there are none.
     private(set) var prsLoaded = false
+    /// True from a manual refresh until gh answers.
+    private(set) var prsRefreshing = false
     private(set) var prError: String?
     private(set) var configError: String?
     private(set) var hotKeyError: String?
@@ -455,12 +457,19 @@ final class AppModel {
         }
     }
 
+    /// Restarts the poll loop, whose first pass fetches at once.
+    func refreshPullRequests() {
+        prsRefreshing = true
+        startPRPolling()
+    }
+
     private func startPRPolling() {
         prTask?.cancel()
         guard let ghPath = PRService.locateGH() else {
             prError = "gh not found, install with brew install gh"
             prs = []
             prsLoaded = true
+            prsRefreshing = false
             prLookup = nil
             return
         }
@@ -490,6 +499,7 @@ final class AppModel {
             prs = fetched
             ciDismissals.prune(keeping: fetched)
             prsLoaded = true
+            prsRefreshing = false
             prError = nil
         } catch {
             guard !Task.isCancelled else { return }
@@ -497,6 +507,7 @@ final class AppModel {
                 prs = pullRequests
             }
             prsLoaded = true
+            prsRefreshing = false
             prError = "Could not load pull requests: \(error.localizedDescription)\n"
                 + "Check that gh auth status passes in Terminal. "
                 + "ShibaNotch tries again in \(config.prRefreshSeconds) s."
