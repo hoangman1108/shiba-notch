@@ -6,14 +6,24 @@ import os
 @MainActor
 @Observable
 final class AppModel {
-    private(set) var approvals: [PendingApproval] = []
+    private(set) var approvals: [PendingApproval] = [] {
+        didSet { refreshCollapsedNotch() }
+    }
     private(set) var prs: [PullRequest] = []
     private(set) var prError: String?
     private(set) var configError: String?
     private(set) var hotKeyError: String?
     private(set) var config: NotchConfig = .default
-    private var sessionsByID: [String: AgentSession] = [:]
-    var completions = CompletionQueue()
+    private var sessionsByID: [String: AgentSession] = [:] {
+        didSet { refreshCollapsedNotch() }
+    }
+    var completions = CompletionQueue() {
+        didSet { refreshCollapsedNotch() }
+    }
+    // Stored rather than derived from `sessions`: every hook event rewrites `sessionsByID`
+    // (`lastEventAt` at least), and the collapsed notch must not re-render for that.
+    private(set) var wingActivity: WingActivity?
+    private(set) var collapsedSummary = CollapsedNotchView.spokenSummary([], activity: nil)
     var inboxCompletions = InboxCompletions()
     private(set) var activityLog = ToolActivityLog()
     var panelTab: PanelTab = .sessions
@@ -137,8 +147,14 @@ final class AppModel {
             .sorted { (Self.rank($0.phase), $0.id) < (Self.rank($1.phase), $1.id) }
     }
 
-    var wingActivity: WingActivity? {
-        WingActivity.current(for: sessions, finishedCount: completions.entries.count)
+    /// Assigns only on a real change, so views reading these are not invalidated per event.
+    private func refreshCollapsedNotch() {
+        let current = sessions
+        let activity = WingActivity.current(
+            for: current, finishedCount: completions.entries.count)
+        let summary = CollapsedNotchView.spokenSummary(current, activity: activity)
+        if activity != wingActivity { wingActivity = activity }
+        if summary != collapsedSummary { collapsedSummary = summary }
     }
 
     var banner: NotchBanner? {

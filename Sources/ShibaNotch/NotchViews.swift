@@ -146,11 +146,11 @@ struct NotchRootView: View {
 
     @ViewBuilder private var collapsedContent: some View {
         if geometry.isPill {
-            CollapsedPillView(activity: model.wingActivity, sessions: model.sessions)
+            CollapsedPillView(activity: model.wingActivity, summary: model.collapsedSummary)
         } else {
             CollapsedNotchView(
                 activity: model.wingActivity,
-                sessions: model.sessions,
+                summary: model.collapsedSummary,
                 notchWidth: geometry.cutoutWidth
             )
         }
@@ -273,7 +273,7 @@ struct NotchRootView: View {
 /// item of the current `WingActivity`: the leading wing its glyph, the trailing wing a count.
 struct CollapsedNotchView: View {
     let activity: WingActivity?
-    let sessions: [AgentSession]
+    let summary: String
     let notchWidth: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -293,7 +293,7 @@ struct CollapsedNotchView: View {
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.spokenSummary(sessions, activity: activity))
+        .accessibilityLabel(summary)
     }
 
     @ViewBuilder private var leading: some View {
@@ -345,7 +345,7 @@ struct CollapsedNotchView: View {
 /// With nothing running it shows a dim paw, so there is always something to hover.
 struct CollapsedPillView: View {
     let activity: WingActivity?
-    let sessions: [AgentSession]
+    let summary: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -359,8 +359,7 @@ struct CollapsedPillView: View {
         .frame(width: PillMetrics.width(for: activity))
         .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            CollapsedNotchView.spokenSummary(sessions, activity: activity))
+        .accessibilityLabel(summary)
     }
 
     @ViewBuilder private var glyph: some View {
