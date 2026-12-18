@@ -240,15 +240,16 @@ import Testing
     }
 
     @Test func desktopScriptCallsShowTheirTitle() {
+        let tool = "mcp__cua_repl__js"
         let input = JSONValue.object([
             "code": .string("await cua.getState()"),
             "title": .string("  Check available\n desktop apps "),
         ])
 
-        #expect(ActivityFormatter.label(toolName: "js", toolInput: input)
+        #expect(ActivityFormatter.label(toolName: tool, toolInput: input)
             == "Check available desktop apps")
-        #expect(ActivityFormatter.label(toolName: "js", toolInput: .object([:])) == "Running code")
-        #expect(ActivityFormatter.label(toolName: "js", toolInput: nil) == "Running code")
+        #expect(ActivityFormatter.label(toolName: tool, toolInput: .object([:])) == "Running code")
+        #expect(ActivityFormatter.label(toolName: tool, toolInput: nil) == "Running code")
     }
 
     @Test func aCodexRowWithNoTerminalOpensTheDesktopApp() {

@@ -6,7 +6,7 @@ public enum ActivityFormatter {
     static let detailLimit = 40
     static let labelLimit = 60
     /// The ChatGPT desktop app's Computer Use runner: `code` is a script, `title` its summary.
-    static let codexDesktopScriptTool = "js"
+    static let codexDesktopScriptTool = "mcp__cua_repl__js"
 
     public static func label(toolName: String, toolInput: JSONValue?) -> String {
         let text: String
