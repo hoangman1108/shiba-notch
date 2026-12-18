@@ -14,7 +14,8 @@ struct CompletionBanner: View {
     private var duration: String? { completion.duration.map(CompletionSummary.duration) }
 
     /// The text column's ideal width: below it the row drops the thumbnails, then the duration.
-    private static let textIdealWidth: CGFloat = 140
+    /// At 72 a typical row (two thumbnails, "6 files +184 −22", duration, Open) still fits 472.
+    private static let textIdealWidth: CGFloat = 72
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
