@@ -2,7 +2,7 @@ import Foundation
 import NotchCore
 
 /// What the `shiba` CLI sends: proofs for the Before/After viewer, notices for the Finished
-/// banner, and files for the Inbox.
+/// banner, files for the Inbox, and requests for a Simulator screenshot.
 extension AppModel {
     func makeAgentRoutes() -> AgentRoutes {
         let store = agentFiles
@@ -13,6 +13,14 @@ extension AppModel {
             }
             return await self.deliver(delivery)
         }
+    }
+
+    func makeSimulatorRoute() -> SimulatorRoute {
+        SimulatorRoute(
+            shownDevice: { [weak self] in await self?.simulator.device?.udid },
+            taken: { [weak self] device, file in
+                await self?.simulator.agentSaved(file, of: device)
+            })
     }
 
     func deliver(_ delivery: AgentDelivery) -> AgentReceipt {

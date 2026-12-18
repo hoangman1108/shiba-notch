@@ -71,6 +71,8 @@ final class AppModel {
     @ObservationIgnored let turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?
     let cleaner = CleanerModel()
+    /// Replaced by the shot run with one answered by made-up simctl output.
+    var simulator = SimulatorModel()
     /// Replaced by the shot run with a runner on a scratch folder.
     var chat = ChatRunner(configuration: AppModel.chatConfiguration())
     /// The chat whose thread is pushed inside the Chat tab.
@@ -180,7 +182,8 @@ final class AppModel {
             },
             onEvent: { [weak self] event in await self?.handle(event) },
             snapshot: { [weak self] in await self?.snapshot() ?? Data() },
-            agentRoutes: makeAgentRoutes()
+            agentRoutes: makeAgentRoutes(),
+            simulatorRoute: makeSimulatorRoute()
         )
         try server.start()
         let store = attachmentStore
@@ -204,6 +207,7 @@ final class AppModel {
         await broker?.cancelAll()
         server?.stop()
         await chat.stopAll()
+        await simulator.finishRecording()
     }
 
     func decide(id: UUID, decision: ApprovalDecision) {

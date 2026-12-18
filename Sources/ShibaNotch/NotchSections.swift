@@ -38,7 +38,7 @@ struct ExpandedNotchView: View {
     }
 
     private var visibleHeight: CGFloat {
-        let cap = isPushed ? detailMaxHeight : tabMaxHeight
+        let cap = isPushed || model.panelTab == .device ? detailMaxHeight : tabMaxHeight
         return max(0, min(contentHeight, cap - notchHeight))
     }
 
@@ -90,6 +90,7 @@ struct ExpandedNotchView: View {
                             selection: Binding(
                                 get: { model.panelTab }, set: { model.panelTab = $0 }),
                             counts: model.tabCounts,
+                            dots: model.tabDots,
                             showsHotKeyHint: model.showsHotKeyHint
                         )
                         PanelTabContent(model: model)
@@ -169,7 +170,9 @@ private struct PanelTabContent: View {
                 CleanerSection(model: model.cleaner)
             case .chat:
                 ChatSection(model: model)
-            case .servers, .usage, .device:
+            case .device:
+                SimulatorSection(model: model.simulator)
+            case .servers, .usage:
                 EmptyView()
             }
         }

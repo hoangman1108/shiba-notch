@@ -31,7 +31,10 @@ private final class CLIHarness {
     private var server: HookServer?
 
     /// `shownAs` is what the fake app answers for every request.
-    init(running: Bool = true, shownAs: AgentReceipt.Shown = .proof) throws {
+    init(
+        running: Bool = true, shownAs: AgentReceipt.Shown = .proof,
+        simulatorRoute: SimulatorRoute? = nil
+    ) throws {
         directory = try AgentFixtures.scratch("cli")
         project = directory.appendingPathComponent("proj")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -46,7 +49,8 @@ private final class CLIHarness {
             agentRoutes: AgentRoutes(store: store) { delivery in
                 await log.record(delivery)
                 return AgentReceipt(sessionId: "s1", shownAs: shownAs)
-            })
+            },
+            simulatorRoute: simulatorRoute)
         try server.start()
         self.server = server
     }
@@ -244,5 +248,45 @@ private final class CLIHarness {
             method: "POST", path: "/proof", headers: [:], body: Data(#"{"cwd":"/p"}"#.utf8))
         let response = await server.route(request)
         #expect(response.status == 503)
+    }
+}
+
+@Suite(.timeLimit(.minutes(1))) struct SimShotCLITests {
+    private static func harness(_ fake: FakeSimctl) throws -> CLIHarness {
+        try CLIHarness(simulatorRoute: SimulatorRoute(
+            simctl: Simctl(runner: fake), isInstalled: { true }, shownDevice: { nil },
+            taken: { _, _ in }))
+    }
+
+    @Test func simShotPrintsTheAbsolutePathItWrote() async throws {
+        let fake = FakeSimctl { args in args.first == "list" ? SimctlFixtures.devices : "" }
+        let harness = try Self.harness(fake)
+        let run = try await harness.run(["sim-shot", "home.png"])
+        #expect(run.status == 0, "\(run.stderr)")
+        #expect(run.stdout == "\(harness.projectPath)/home.png\n")
+        #expect(fake.recorded.last?.last == "\(harness.projectPath)/home.png")
+    }
+
+    @Test func simShotWithoutAFileWritesOneInTMPDIR() async throws {
+        let fake = FakeSimctl { args in args.first == "list" ? SimctlFixtures.devices : "" }
+        let harness = try Self.harness(fake)
+        let run = try await harness.run(["sim-shot"], env: ["TMPDIR": harness.projectPath])
+        #expect(run.status == 0, "\(run.stderr)")
+        #expect(run.stdout.hasPrefix("\(harness.projectPath)/shiba-sim-"))
+        #expect(run.stdout.hasSuffix(".png\n"))
+    }
+
+    @Test func simShotReportsNoSimulator() async throws {
+        let harness = try Self.harness(FakeSimctl { _ in SimctlFixtures.noneBooted })
+        let run = try await harness.run(["sim-shot", "home.png"])
+        #expect(run.status == 1)
+        #expect(run.stderr.contains("(409): No simulator is running."))
+    }
+
+    @Test func simShotRefusesOtherFormats() async throws {
+        let harness = try Self.harness(FakeSimctl { _ in "" })
+        let run = try await harness.run(["sim-shot", "home.jpg"])
+        #expect(run.status == 2)
+        #expect(run.stderr.contains("sim-shot writes PNG files"))
     }
 }
