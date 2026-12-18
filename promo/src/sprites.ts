@@ -1,6 +1,8 @@
+import beerMug from './data/beer-mug.json';
 import catPlead from './data/cat-plead.json';
 import dachshundRun from './data/dachshund-run.json';
 import matchaCup from './data/matcha-cup.json';
+import lilyBloom from './data/lily-bloom.json';
 import martiniOlive from './data/martini-olive.json';
 import otterSleep from './data/otter-sleep.json';
 import rabbitRun from './data/rabbit-run.json';
@@ -9,8 +11,10 @@ import shibaMark from './data/shiba-mark.json';
 import type {SpriteData} from './PixelSprite';
 
 export const SPRITES = {
+  beerMug: beerMug as SpriteData,
   catPlead: catPlead as SpriteData,
   dachshundRun: dachshundRun as SpriteData,
+  lilyBloom: lilyBloom as SpriteData,
   martiniOlive: martiniOlive as SpriteData,
   matchaCup: matchaCup as SpriteData,
   otterSleep: otterSleep as SpriteData,

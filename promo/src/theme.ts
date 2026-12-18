@@ -27,7 +27,8 @@ export const SCENES = {
   panels: {from: 585, duration: 180},
   chat: {from: 765, duration: 180},
   cast: {from: 945, duration: 105},
-  outro: {from: 1050, duration: 135},
+  settings: {from: 1050, duration: 150},
+  outro: {from: 1200, duration: 135},
 };
 
 export type SceneKey = keyof typeof SCENES;

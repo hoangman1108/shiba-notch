@@ -7,6 +7,7 @@ import {Hook} from './scenes/Hook';
 import {Notch} from './scenes/Notch';
 import {Outro} from './scenes/Outro';
 import {Panels} from './scenes/Panels';
+import {Settings} from './scenes/Settings';
 import {Soundtrack} from './sound';
 import {COLORS, OVERLAP, SCENES, type SceneKey} from './theme';
 import {SceneShell} from './ui';
@@ -19,6 +20,7 @@ const ORDER: [SceneKey, React.FC, [number, number]][] = [
   ['panels', Panels, [50, 60]],
   ['chat', Chat, [75, 50]],
   ['cast', Cast, [50, 50]],
+  ['settings', Settings, [30, 45]],
   ['outro', Outro, [25, 50]],
 ];
 

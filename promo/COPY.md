@@ -20,4 +20,5 @@ ShibaNotch shows every Claude Code session in the MacBook notch, with approvals,
 4. Done: a finished turn shows its last line, files changed and time taken. Open jumps to the session.
 5. One panel: Sessions, Inbox and PRs, one hover or ⌃⌥Space away.
 6. Chat: ask Claude or Codex from the notch. Chat answers with tools off, Ask reads a project, Code runs a full session where each edit waits for your OK.
-7. Payoff: ShibaNotch, open source under MIT, github.com/thuhoangle/shiba-notch.
+7. Make it yours: at 4 pm the header's iced matcha turns into a beer, and ⌘, sets the hours, the avatar style and the Finished drink.
+8. Payoff: ShibaNotch, open source under MIT, github.com/thuhoangle/shiba-notch.

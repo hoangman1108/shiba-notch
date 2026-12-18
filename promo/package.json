@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "audio": "python3 -I scripts/make_audio.py 39.5",
+    "audio": "python3 -I scripts/make_audio.py 44.5",
     "studio": "remotion studio src/index.ts",
     "render": "remotion render src/index.ts Promo out/shiba-notch-promo.mp4",
     "typecheck": "tsc --noEmit",
