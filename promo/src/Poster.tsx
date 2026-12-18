@@ -29,7 +29,7 @@ export const Poster: React.FC = () => (
         <circle cx={32} cy={32} r={32} fill="#f2a44e" />
         <path d="M26 20 L46 32 L26 44 Z" fill="#0b0b0f" />
       </svg>
-      Watch the 50-second tour
+      Watch the 55-second tour
     </div>
   </AbsoluteFill>
 );
