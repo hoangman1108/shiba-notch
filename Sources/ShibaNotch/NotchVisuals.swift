@@ -276,3 +276,23 @@ struct EmptyStateRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// As wide as its content up to `maxWidth`, and narrower when offered less. A flexible
+/// `frame(maxWidth:)` would always take the full cap; `fixedSize` would never give way.
+struct CappedWidth: Layout {
+    let maxWidth: CGFloat
+
+    func sizeThatFits(
+        proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let width = min(proposal.width ?? maxWidth, maxWidth)
+        return content.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}

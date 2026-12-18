@@ -231,13 +231,14 @@ struct PullRequestRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     title
                     Spacer(minLength: 8)
-                    Text(pr.repoName)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.textTertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: 140, alignment: .trailing)
-                        .layoutPriority(1)
+                    CappedWidth(maxWidth: 140) {
+                        Text(pr.repoName)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.textTertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .layoutPriority(1)
                 }
             }
             .padding(.horizontal, 8)

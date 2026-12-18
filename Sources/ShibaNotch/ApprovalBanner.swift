@@ -130,11 +130,15 @@ struct ApprovalBanner: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .layoutPriority(1)
-            Text(project)
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            // Level with the prompt but capped, so neither squeezes the other to a sliver.
+            CappedWidth(maxWidth: 120) {
+                Text(project)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .layoutPriority(1)
             if othersCount > 0 {
                 Text("+\(othersCount)")
                     .font(.system(size: 10, weight: .semibold).monospacedDigit())

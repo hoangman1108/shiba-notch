@@ -153,20 +153,22 @@ struct ToolTagChip: View {
     let tool: String
 
     var body: some View {
-        Text(verbatim: Self.displayName(tool))
-            .font(.system(size: 10, weight: .medium).monospaced())
-            .foregroundStyle(Theme.textSecondary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.surfaceControl)
-            )
-            .frame(maxWidth: 110)
-            // Above the row title's priority: capped at 110, the chip leaves the title the rest.
-            .layoutPriority(2)
-            .accessibilityLabel("using \(Self.displayName(tool))")
+        CappedWidth(maxWidth: 110) {
+            Text(verbatim: Self.displayName(tool))
+                .font(.system(size: 10, weight: .medium).monospaced())
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Theme.surfaceControl)
+                )
+        }
+        // Above the row title's priority: the chip takes its width, at most 110, first.
+        .layoutPriority(2)
+        .accessibilityLabel("using \(Self.displayName(tool))")
     }
 
     /// `mcp__github__create_issue` reads as `create_issue`.
