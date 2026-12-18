@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum SimulatorShot {
     static func model() -> SimulatorModel {
-        let model = SimulatorModel(simctl: Simctl(runner: StagedSimctl()))
+        let model = SimulatorModel(simctl: Simctl(runner: StagedSimctl()), isInstalled: true)
         let screen = ImageRenderer(content: AcmeNotesScreen())
         screen.scale = 2
         if let frame = screen.cgImage {

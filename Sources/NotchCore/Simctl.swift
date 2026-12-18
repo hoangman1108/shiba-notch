@@ -139,10 +139,27 @@ public struct Simctl: Sendable {
     /// `LSApplicationWorkspaceErrorDomain` 115: no app claims the URL's scheme.
     static let noHandlerCode: Int32 = 115
 
+    /// Where `xcode-select -s` points; unset, xcrun uses Xcode in /Applications.
+    public static let selectedDeveloperDirectory = "/var/db/xcode_select_link"
+    static let defaultDeveloperDirectory = "/Applications/Xcode.app/Contents/Developer"
+
     private let runner: any CommandRunner
 
     public init(runner: any CommandRunner = ProcessRunner()) {
         self.runner = runner
+    }
+
+    /// Whether Xcode's simctl is there, checked without running xcrun: on a Mac without
+    /// developer tools, /usr/bin/xcrun offers to install them in a system dialog.
+    public static func isInstalled(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        selectedLink: String = selectedDeveloperDirectory
+    ) -> Bool {
+        let developer =
+            environment["DEVELOPER_DIR"]
+            ?? (try? FileManager.default.destinationOfSymbolicLink(atPath: selectedLink))
+            ?? defaultDeveloperDirectory
+        return FileManager.default.isExecutableFile(atPath: developer + "/usr/bin/simctl")
     }
 
     public func devices() async throws -> [SimDevice] {

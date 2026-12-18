@@ -256,4 +256,25 @@ struct SimctlCommandTests {
             ["io", "U", "screenshot", "--type=jpeg", "/tmp/s.jpeg"],
         ])
     }
+
+    @Test func installedMeansSimctlInTheSelectedDeveloperFolder() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("dev-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bin = folder.appendingPathComponent("usr/bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let missingLink = folder.appendingPathComponent("no-link").path
+        #expect(!Simctl.isInstalled(
+            environment: ["DEVELOPER_DIR": folder.path], selectedLink: missingLink))
+        let simctl = bin.appendingPathComponent("simctl")
+        try Data().write(to: simctl)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: simctl.path)
+        #expect(Simctl.isInstalled(
+            environment: ["DEVELOPER_DIR": folder.path], selectedLink: missingLink))
+        let link = folder.appendingPathComponent("xcode_select_link").path
+        try FileManager.default.createSymbolicLink(
+            atPath: link, withDestinationPath: folder.path)
+        #expect(Simctl.isInstalled(environment: [:], selectedLink: link))
+    }
 }

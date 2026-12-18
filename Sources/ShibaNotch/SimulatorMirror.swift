@@ -164,7 +164,10 @@ final class SimulatorMirror {
             try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: sink.queue)
             try await stream.startCapture()
         } catch {
+            // A grant revoked since the preflight lands here; stills keep the mirror moving.
             Self.log.error("stream failed: \(error.localizedDescription, privacy: .public)")
+            await slowTick(device, simctl, reason: .noPermission)
+            return
         }
         mode = .live
         lastStreamFrame = .now

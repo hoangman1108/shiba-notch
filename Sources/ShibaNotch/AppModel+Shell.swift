@@ -62,7 +62,9 @@ extension AppModel {
         clearFreedWorktrees()
         if !approvals.isEmpty { panelTab = .inbox }
         if !panelTab.isShipped { panelTab = .sessions }
-        if panelTab != .device { Task { await simulator.refreshDevices() } }
+        if panelTab != .device, simulator.wasOpened {
+            Task { await simulator.refreshDevices() }
+        }
     }
 
     func dismissInboxCompletion(sessionId: String) {

@@ -46,15 +46,21 @@ final class SimulatorModel {
     @ObservationIgnored private var recording: SimRecording?
     @ObservationIgnored private let simctl: Simctl
     @ObservationIgnored private let saveFolder: URL
+    @ObservationIgnored private let isInstalled: Bool
+    /// The tab's live dot is kept fresh only once the tab has been opened: users who never use
+    /// a simulator pay for no simctl runs.
+    @ObservationIgnored private(set) var wasOpened = false
 
     private static let refreshInterval: Duration = .seconds(3)
 
     init(
         simctl: Simctl = Simctl(),
+        isInstalled: Bool = Simctl.isInstalled(),
         saveFolder: URL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Desktop", isDirectory: true)
     ) {
         self.simctl = simctl
+        self.isInstalled = isInstalled
         self.saveFolder = saveFolder
     }
 
@@ -77,6 +83,7 @@ final class SimulatorModel {
     /// Keeps the device list current while the tab is open: a simulator booted or shut down
     /// elsewhere shows up within a few seconds.
     func watchDevices() async {
+        wasOpened = true
         while !Task.isCancelled {
             await refresh()
             try? await Task.sleep(for: Self.refreshInterval)
@@ -86,6 +93,10 @@ final class SimulatorModel {
     /// Lists devices only, for the tab's live dot; opening the tab loads the rest.
     @discardableResult
     func refreshDevices() async -> [SimDevice]? {
+        guard isInstalled else {
+            status = .failed(SimctlError.xcodeMissing.localizedDescription)
+            return nil
+        }
         do {
             devices = try await simctl.devices()
             return devices
