@@ -92,11 +92,17 @@ struct PanelTabBar: View {
     }
 }
 
+private func tabFill(isSelected: Bool, isHovered: Bool) -> Color {
+    if isSelected { return Theme.surfaceControl }
+    return isHovered ? Theme.surfaceTabHover : Theme.surfaceNone
+}
+
 private struct TextTabButton: View {
     let tab: PanelTab
     let count: TabCount
     let isSelected: Bool
     let action: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -108,10 +114,11 @@ private struct TextTabButton: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(Capsule().fill(isSelected ? Theme.surfaceControl : Theme.surfaceNone))
+            .background(Capsule().fill(tabFill(isSelected: isSelected, isHovered: isHovered)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
+        .onHover { isHovered = $0 }
         .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -142,6 +149,7 @@ private struct IconTabButton: View {
     let tab: PanelTab
     let isSelected: Bool
     let action: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
@@ -149,10 +157,11 @@ private struct IconTabButton: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(isSelected ? Theme.textPrimary : Theme.textSecondary)
                 .frame(width: 26, height: 22)
-                .background(Capsule().fill(isSelected ? Theme.surfaceControl : Theme.surfaceNone))
+                .background(Capsule().fill(tabFill(isSelected: isSelected, isHovered: isHovered)))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
+        .onHover { isHovered = $0 }
         .help(tab.title)
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
