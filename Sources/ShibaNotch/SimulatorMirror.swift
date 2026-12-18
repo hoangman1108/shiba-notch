@@ -41,6 +41,8 @@ final class SimulatorMirror {
     nonisolated static let simulatorBundleID = "com.apple.iphonesimulator"
     private static let slowInterval: Duration = .seconds(2)
     private static let stallAfter: Duration = .seconds(1)
+    /// A window off screen suspends the stream; one still a second keeps the mirror current.
+    private static let stillInterval: Duration = .seconds(1)
     private static let captureInterval: Duration = .milliseconds(100)
     private static let windowCheckInterval: Duration = .seconds(2)
     private static let cropAttempts = 5
@@ -228,13 +230,16 @@ final class SimulatorMirror {
         configuration: SCStreamConfiguration
     ) async {
         var lastCheck = ContinuousClock.now
+        var lastStill = ContinuousClock.now
         while !Task.isCancelled {
             try? await Task.sleep(for: Self.captureInterval)
             guard !Task.isCancelled else { return }
-            if ContinuousClock.now - sink.lastFrame > Self.stallAfter,
+            let now = ContinuousClock.now
+            if now - sink.lastFrame > Self.stallAfter, now - lastStill >= Self.stillInterval,
                 let image = try? await SCScreenshotManager.captureImage(
                     contentFilter: filter, configuration: configuration)
             {
+                lastStill = .now
                 show(image)
             }
             guard ContinuousClock.now - lastCheck > Self.windowCheckInterval else { continue }
