@@ -58,6 +58,18 @@ struct FinishedAvatar: View {
     }
 }
 
+/// A failing CI run's avatar: a glinting chili in the user's avatar style. The card's
+/// "CI failing" title carries the meaning, so the art stays decorative.
+struct CIFailingAvatar: View {
+    @AppStorage(AvatarStyle.defaultsKey) private var style: AvatarStyle = .pixel
+
+    var body: some View {
+        PixelSpriteView(sprite: .chiliPepper, isAnimating: true, style: style)
+            .frame(width: 24, height: 24)
+            .accessibilityHidden(true)
+    }
+}
+
 extension AgentPhase {
     var textColor: Color {
         switch self {

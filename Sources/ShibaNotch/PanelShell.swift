@@ -124,16 +124,12 @@ private struct TextTabButton: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// Always laid out at the width of "99+", so a count appearing or growing never moves the
-    /// tabs after it.
+    /// Hugs the count so the pill stays tight; a zero count takes no room at all.
     @ViewBuilder private var countSlot: some View {
-        if let count {
-            ZStack(alignment: .leading) {
-                urgentBadge("99+").hidden()
-                countLabel(count)
-            }
-            .animation(.smooth(duration: 0.2), value: count)
-            .accessibilityHidden(true)
+        if let count, count.value > 0 {
+            countLabel(count)
+                .animation(.smooth(duration: 0.2), value: count)
+                .accessibilityHidden(true)
         }
     }
 
@@ -149,7 +145,6 @@ private struct TextTabButton: View {
             }
         }
         .contentTransition(.numericText(value: Double(count.value)))
-        .opacity(count.value > 0 ? 1 : 0)
     }
 
     private func urgentBadge(_ text: String) -> some View {
