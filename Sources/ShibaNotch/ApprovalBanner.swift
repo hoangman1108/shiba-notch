@@ -53,10 +53,15 @@ struct ApprovalBanner: View {
         .frame(height: NotchGeometry.bannerContentHeight(isQuestion: approval.question != nil))
         .animation(swapAnimation, value: approval.id)
         .task(id: approval.id) {
-            try? await Task.sleep(for: Self.armDelay)
+            do {
+                try await Task.sleep(for: Self.armDelay)
+            } catch {
+                return
+            }
             armedID = approval.id
         }
         .onChange(of: approval.id) {
+            armedID = nil
             // Also when the old banner was a question whose typed-answer field went with it.
             writingNote = false
             onTyping(false)
