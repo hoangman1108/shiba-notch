@@ -122,11 +122,11 @@ import Testing
         let listeners = [listener(3115, cwd: worktree + "/apps/www")]
         let fromCheckout = DevServerURL.choose(
             prompt: nil, remembered: nil, listeners: listeners, projectRoot: root,
-            hasGitEntry: repos.contains)
+            isSeparateRepo: repos.contains)
         #expect(fromCheckout == nil)
         let fromWorktree = DevServerURL.choose(
             prompt: nil, remembered: nil, listeners: listeners, projectRoot: worktree,
-            hasGitEntry: repos.contains)
+            isSeparateRepo: repos.contains)
         #expect(fromWorktree?.port == 3115)
     }
 
@@ -134,15 +134,36 @@ import Testing
         let url = DevServerURL.choose(
             prompt: "fill the form", remembered: nil,
             listeners: [listener(3115, cwd: root + "/apps/www")],
-            projectRoot: "/Users/dev", hasGitEntry: { $0 == root })
+            projectRoot: "/Users/dev", isSeparateRepo: { $0 == root })
         #expect(url == nil)
     }
 
     @Test func aServerInAPlainSubfolderStillCounts() {
         let url = DevServerURL.choose(
             prompt: nil, remembered: nil, listeners: [listener(5173, cwd: root + "/apps/www")],
-            projectRoot: root, hasGitEntry: { $0 == root })
+            projectRoot: root, isSeparateRepo: { $0 == root })
         #expect(url?.port == 5173)
+    }
+
+    @Test func aSubmoduleCountsButAWorktreeOrCloneDoesNot() throws {
+        let files = FileManager.default
+        let top = files.temporaryDirectory.appending(path: UUID().uuidString).path
+        try files.createDirectory(atPath: top + "/repo/.git", withIntermediateDirectories: true)
+        defer { try? files.removeItem(atPath: top) }
+        let gitFiles = [
+            "submodule": "gitdir: ../.git/modules/web\n",
+            "worktree": "gitdir: /src/repo/.git/worktrees/qa-1234\n",
+        ]
+        for (name, pointer) in gitFiles {
+            try files.createDirectory(atPath: "\(top)/\(name)", withIntermediateDirectories: true)
+            try pointer.write(toFile: "\(top)/\(name)/.git", atomically: true, encoding: .utf8)
+        }
+        try files.createDirectory(atPath: top + "/plain", withIntermediateDirectories: true)
+
+        #expect(DevServerURL.isSeparateRepo(top + "/repo"))
+        #expect(DevServerURL.isSeparateRepo(top + "/worktree"))
+        #expect(!DevServerURL.isSeparateRepo(top + "/submodule"))
+        #expect(!DevServerURL.isSeparateRepo(top + "/plain"))
     }
 
     @Test func aSharedPortStillCountsForTheProject() {
