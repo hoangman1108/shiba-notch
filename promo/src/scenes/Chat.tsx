@@ -173,7 +173,7 @@ const CodePanel: React.FC = () => {
           Edit retry.ts
         </div>
         <div style={{position: 'absolute', top: 162, right: 24, display: 'flex', gap: 14, alignItems: 'center'}}>
-          <span style={{fontSize: 24, color: UI.dim, marginRight: 8}}>Deny…</span>
+          <span style={{fontSize: 24, color: UI.dim, marginRight: 8}}>Deny with note…</span>
           <Btn label="Deny" kind="deny" width={140} />
           <Btn label="Allow" kind="allow" width={140} flash={flash} />
         </div>

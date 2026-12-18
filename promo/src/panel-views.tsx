@@ -10,14 +10,14 @@ export const SessionsView: React.FC<{at: number}> = ({at}) => {
     <div style={{paddingTop: 12}}>
       <SlideIn at={at}>
         <AgentRow
-          sprite={SPRITES.catPlead}
-          name="api"
-          branch="backfill-invoices"
-          line="Backfill the invoices table from the ledger"
-          lineColor={UI.blue}
-          status="Waiting for approval"
-          statusColor={UI.orange}
-          time="now"
+          sprite={SPRITES.otterSleep}
+          name="docs"
+          branch="install-guide"
+          line="Rewrote the install guide and fixed 3 broken links."
+          pr={{number: 57, ok: true}}
+          status="Idle"
+          statusColor={UI.dim}
+          time="3m"
         />
       </SlideIn>
       <SlideIn at={at + 4}>
@@ -34,27 +34,27 @@ export const SessionsView: React.FC<{at: number}> = ({at}) => {
       </SlideIn>
       <SlideIn at={at + 8}>
         <AgentRow
-          sprite={SPRITES.rabbitRun}
-          name="mobile"
-          tool="Bash"
-          branch="fix/flaky-checkout"
-          line={typed('Running pnpm test --filter checkout', frame, at + 14) || ' '}
-          pr={{number: 1207, ok: false}}
-          status="Working"
-          statusColor={UI.blue}
+          sprite={SPRITES.catPlead}
+          name="api"
+          branch="backfill-invoices"
+          line="Backfill the invoices table from the ledger"
+          lineColor={UI.blue}
+          status="Waiting for approval"
+          statusColor={UI.orange}
           time="now"
         />
       </SlideIn>
       <SlideIn at={at + 12}>
         <AgentRow
-          sprite={SPRITES.otterSleep}
-          name="docs"
-          branch="install-guide"
-          line="Rewrote the install guide and fixed 3 broken links."
-          pr={{number: 57, ok: true}}
-          status="Idle"
-          statusColor={UI.dim}
-          time="3m"
+          sprite={SPRITES.rabbitRun}
+          name="mobile"
+          tool="Bash"
+          branch="fix/flaky-checkout"
+          line={typed('Running pnpm test --filter checkout', frame, at + 14) || ' '}
+          pr={{number: 1207, ok: false, threads: 2}}
+          status="Working"
+          statusColor={UI.blue}
+          time="now"
         />
       </SlideIn>
     </div>
@@ -112,7 +112,7 @@ const ApprovalCard: React.FC<{at: number}> = ({at}) => {
         <span style={{color: UI.dim}}>$</span> pnpm db:migrate --env staging
       </div>
       <div style={{display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 14, marginTop: 14}}>
-        <span style={{fontSize: 24, color: UI.dim, marginRight: 8}}>Deny…</span>
+        <span style={{fontSize: 24, color: UI.dim, marginRight: 8}}>Deny with note…</span>
         <Btn label="Deny" kind="deny" />
         <Btn label="Allow" kind="allow" />
       </div>

@@ -205,7 +205,7 @@ export const NotchHeader: React.FC<{text: string; color?: string}> = ({text, col
 );
 
 export type Tab = {label: string; count?: number; badge?: number};
-const TAB_WIDTHS = [170, 200, 140, 120];
+const TAB_WIDTHS = [175, 213, 157, 120];
 
 export const PANEL_TABS: Tab[] = [
   {label: 'Inbox', badge: 1},
