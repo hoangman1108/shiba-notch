@@ -206,11 +206,14 @@ public enum PRServiceError: LocalizedError, Equatable, CustomStringConvertible {
 public struct PRService: Sendable {
     static let searchFields = "id,number,title,url,repository,isDraft,updatedAt"
     static let repoFields =
-        "number,title,url,isDraft,updatedAt,reviewDecision,statusCheckRollup,headRefName"
+        "number,title,url,isDraft,updatedAt,reviewDecision,mergeStateStatus,statusCheckRollup,"
+        + "headRefName"
     // Filtered by GitHub, not here, so drafts and shiba's own PRs never use up the 30 slots.
     static let watchedRepoSearch = "draft:false -author:@me"
     static let ghCandidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
     static let nodesPerQuery = 100
+    // `gh api` sends no preview headers of its own; `mergeStateStatus` sits behind this one.
+    static let mergeInfoPreview = "Accept: application/vnd.github.merge-info-preview+json"
 
     private let runner: any CommandRunner
     private let ghPath: String
@@ -348,7 +351,8 @@ public struct PRService: Sendable {
         for start in stride(from: 0, to: ids.count, by: Self.nodesPerQuery) {
             let chunk = Array(ids[start..<min(start + Self.nodesPerQuery, ids.count)])
             let data = try await runner.run(ghPath, [
-                "api", "graphql", "-f", "query=\(Self.enrichmentQuery(nodeIDs: chunk))",
+                "api", "graphql", "-H", Self.mergeInfoPreview,
+                "-f", "query=\(Self.enrichmentQuery(nodeIDs: chunk))",
             ])
             for status in try Self.parseEnrichment(data) { statuses[status.id] = status }
             reviews.merge(try Self.parseReviewInfo(data)) { _, new in new }
@@ -433,6 +437,7 @@ extension PRService {
         enriched.checksPassed = status.checks.passed
         enriched.checksTotal = status.checks.total
         enriched.reviewDecision = status.reviewDecision
+        enriched.mergeStateStatus = status.mergeStateStatus
         enriched.headSha = status.headSha
         if let review {
             enriched.headRefName = review.headRefName
@@ -474,7 +479,7 @@ extension PRService {
             query { nodes(ids: [\(literals.joined(separator: ","))]) { ... on PullRequest { id \
             headRefName viewerLatestReview { state } \
             reviewThreads(first: 100) { nodes { isResolved } } \
-            reviewDecision commits(last: 1) { nodes { commit { oid statusCheckRollup { state \
+            reviewDecision mergeStateStatus commits(last: 1) { nodes { commit { oid statusCheckRollup { state \
             contexts(first: 100) { totalCount nodes { __typename \
             ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } } } } }
             """
@@ -495,6 +500,7 @@ extension PRService {
                 totalCount: rollup?.contexts.totalCount)
             return NodeStatus(
                 id: node.id, checks: checks, reviewDecision: node.reviewDecision.nonEmpty,
+                mergeStateStatus: node.mergeStateStatus.nonEmpty,
                 headSha: node.commits?.nodes.last?.commit.oid)
         }
     }
@@ -584,6 +590,7 @@ struct NodeStatus: Equatable {
     let id: String
     let checks: CheckSummary
     let reviewDecision: String?
+    var mergeStateStatus: String?
     var headSha: String?
 }
 
@@ -628,6 +635,7 @@ struct RepoListItem: Decodable {
     let isDraft: Bool
     let updatedAt: Date?
     let reviewDecision: String?
+    let mergeStateStatus: String?
     let statusCheckRollup: [CheckContext]?
     let headRefName: String?
 
@@ -637,7 +645,8 @@ struct RepoListItem: Decodable {
             repo: canonicalRepo(fallback: configured), number: number, title: title, url: url,
             isDraft: isDraft, role: .watchedRepo, ciState: checks.ciState,
             checksPassed: checks.passed, checksTotal: checks.total,
-            reviewDecision: reviewDecision.nonEmpty, updatedAt: updatedAt)
+            reviewDecision: reviewDecision.nonEmpty, mergeStateStatus: mergeStateStatus.nonEmpty,
+            updatedAt: updatedAt)
     }
 
     /// Config repos may differ in case from GitHub's `nameWithOwner`; the URL holds the canonical
@@ -657,6 +666,7 @@ struct GraphQLResponse: Decodable {
     struct Node: Decodable {
         let id: String
         let reviewDecision: String?
+        let mergeStateStatus: String?
         let commits: Commits?
     }
 

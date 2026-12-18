@@ -101,8 +101,13 @@ enum StagedFixtures {
             PullRequest(
                 repo: "acme/webapp", number: 482, title: "Add dark mode to the settings page",
                 url: prURL("webapp", 482), isDraft: false, role: .authored, ciState: .passing,
-                checksPassed: 18, checksTotal: 18, reviewDecision: "APPROVED", updatedAt: ago(9),
-                headRefName: "feat/dark-mode", unresolvedThreads: 0),
+                checksPassed: 18, checksTotal: 18, reviewDecision: "APPROVED", mergeStateStatus: "CLEAN",
+                updatedAt: ago(9), headRefName: "feat/dark-mode", unresolvedThreads: 0),
+            PullRequest(
+                repo: "acme/webapp", number: 479, title: "Cache the avatar images",
+                url: prURL("webapp", 479), isDraft: false, role: .authored, ciState: .passing,
+                checksPassed: 18, checksTotal: 18, reviewDecision: "REVIEW_REQUIRED",
+                mergeStateStatus: "BLOCKED", updatedAt: ago(15), headRefName: "cache-avatars"),
             PullRequest(
                 repo: "acme/mobile", number: 1207, title: "Stop the checkout tests from flaking",
                 url: prURL("mobile", 1207), isDraft: false, role: .authored, ciState: .failing,

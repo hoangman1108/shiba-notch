@@ -41,6 +41,10 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
+            Entry("Each PR shows one icon for what's next: a green check when it can merge now, "
+                + "a green branch when CI passed but it still waits on review, a red branch for "
+                + "failing CI or a conflict, a clock while CI runs, and a gray branch for drafts.",
+                  pullRequest: 43, media: .screenshot("panel-prs.png")),
             Entry("Pull requests you approved leave Need my review, a dismissed approval brings "
                 + "the PR back, and a refresh button next to the tabs reloads the list.",
                   pullRequest: 41, media: .screenshot("panel-prs.png")),

@@ -206,6 +206,8 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
     public var checksPassed: Int
     public var checksTotal: Int
     public var reviewDecision: String?
+    /// GitHub's `mergeStateStatus` (CLEAN, DIRTY, BLOCKED, BEHIND, UNSTABLE, DRAFT, UNKNOWN…).
+    public var mergeStateStatus: String?
     public var updatedAt: Date?
     /// Empty until known: search hits get it from the GraphQL enrichment.
     public var headRefName: String
@@ -225,6 +227,7 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
         checksPassed: Int = 0,
         checksTotal: Int = 0,
         reviewDecision: String? = nil,
+        mergeStateStatus: String? = nil,
         updatedAt: Date? = nil,
         headRefName: String = "",
         unresolvedThreads: Int? = nil,
@@ -240,6 +243,7 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
         self.checksPassed = checksPassed
         self.checksTotal = checksTotal
         self.reviewDecision = reviewDecision
+        self.mergeStateStatus = mergeStateStatus
         self.updatedAt = updatedAt
         self.headRefName = headRefName
         self.unresolvedThreads = unresolvedThreads

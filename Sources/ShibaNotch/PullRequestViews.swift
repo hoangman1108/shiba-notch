@@ -253,9 +253,9 @@ struct PullRequestRow: View {
         Button {
             NSWorkspace.shared.open(pr.url)
         } label: {
-            // The CI dot takes the 28pt avatar column, so PR and session titles share one edge.
+            // The status icon takes the 28pt avatar column, so PR and session titles share one edge.
             HStack(alignment: .center, spacing: 10) {
-                CIStatusIcon(pr: pr).frame(width: glyphColumnWidth)
+                ReadinessIcon(readiness: pr.readiness).frame(width: glyphColumnWidth)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     title
                     Spacer(minLength: 8)
@@ -307,23 +307,55 @@ struct PullRequestRow: View {
             let passed = min(pr.checksPassed, pr.checksTotal)
             ci += ", \(passed) of \(pr.checksTotal) checks passed"
         }
-        var parts = ["\(repoName) pull request \(pr.number)\(state): \(pr.title).", ci + "."]
+        var parts = [
+            "\(repoName) pull request \(pr.number)\(state): \(pr.title).",
+            pr.readiness.label + ".", ci + ".",
+        ]
         if pr.role == .reviewRequested { parts.append("Review requested.") }
         return parts.joined(separator: " ")
     }
 }
 
-/// A shape per state, not only a color, so failing reads without telling red from green.
-/// Exact check counts live in the VoiceOver label, not on screen.
-private struct CIStatusIcon: View {
-    let pr: PullRequest
+/// Exact check counts and the merge reason live in the VoiceOver label, not on screen.
+private struct ReadinessIcon: View {
+    let readiness: PRReadiness
 
     var body: some View {
-        Image(systemName: pr.ciState.symbol)
-            .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(pr.ciState.color)
-            .animation(.easeOut(duration: 0.2), value: pr.ciState)
+        TablerIcon(glyph: readiness.glyph)
+            .foregroundStyle(readiness.color)
+            .animation(.easeOut(duration: 0.2), value: readiness)
             .accessibilityHidden(true)
+    }
+}
+
+extension PRReadiness {
+    var glyph: TablerGlyph {
+        switch self {
+        case .ready: .circleCheck
+        case .waiting, .needsFix, .draft: .gitMerge
+        case .running: .clock
+        case .noCI: .circle
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .ready, .waiting: Theme.statusSuccess
+        case .needsFix: Theme.statusDanger
+        case .running: Theme.statusWorking
+        case .noCI, .draft: Theme.textTertiary
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .ready: "Ready to merge"
+        case .waiting: "Not mergeable yet"
+        case .needsFix: "CI failing or conflicting"
+        case .running: "CI running"
+        case .noCI: "No CI"
+        case .draft: "Draft"
+        }
     }
 }
 

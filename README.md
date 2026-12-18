@@ -71,9 +71,11 @@ chips you can click.
       until you push a new commit.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/panel-prs.png" alt="The PRs tab: open and draft pull requests with green check and red cross CI symbols, split into Mine and Need my review.">
-      <p><b>PRs</b> lists your open pull requests and the ones waiting for your review, with CI
-      state and unresolved threads, refreshed through <code>gh</code>.</p>
+      <img src="docs/images/panel-prs.png" alt="The PRs tab: open and draft pull requests split into Mine and Need my review. A green check marks a PR ready to merge, a green branch one with green CI still waiting on something, a red branch one with failing CI or a conflict, and a gray branch a draft.">
+      <p><b>PRs</b> lists your open pull requests and the ones waiting for your review, refreshed
+      through <code>gh</code>. One icon per PR says what's next: a green check when it can merge
+      now, a green branch when CI passed but review or a rule still holds it, a red branch for
+      failing CI or a conflict, a clock while CI runs, and a gray branch for drafts.</p>
     </td>
   </tr>
 </table>
