@@ -24,6 +24,7 @@ enum Theme {
     // Decorative track (1.44-1.64:1); state always rides on the colored arc drawn over it.
     static let progressTrack = Color.white.opacity(0.16)
     static let separator = Color.white.opacity(0.08)
+    static let imageOutline = Color.white.opacity(0.1)
 
     static let textPrimary = Color.white
     // Composites to #B2B2B2 9.96:1 on black, #B9B9B9 9.32:1 on the card, 9.03:1 on hover.

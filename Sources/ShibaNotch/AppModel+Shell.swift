@@ -1,5 +1,6 @@
 import AppKit
 import NotchCore
+import SwiftUI
 
 extension AppModel {
     private static let hotKeyHintUses = 3
@@ -33,6 +34,12 @@ extension AppModel {
         ]
     }
 
+    /// Red while the Simulator tab records, green while any simulator runs.
+    var tabDots: [PanelTab: Color] {
+        if simulator.isRecording { return [.device: Theme.statusDanger] }
+        return simulator.hasBootedDevice ? [.device: Theme.statusSuccess] : [:]
+    }
+
     /// Only sessions mid tool call get a tag; the log's last entry names the tool.
     var toolTags: [String: String] {
         var tags: [String: String] = [:]
@@ -55,6 +62,7 @@ extension AppModel {
         clearFreedWorktrees()
         if !approvals.isEmpty { panelTab = .inbox }
         if !panelTab.isShipped { panelTab = .sessions }
+        if panelTab != .device { Task { await simulator.refreshDevices() } }
     }
 
     func dismissInboxCompletion(sessionId: String) {

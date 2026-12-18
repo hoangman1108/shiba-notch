@@ -1,7 +1,7 @@
 # Round 3 spec: Mote parity and beyond
 
-Status: in progress, updated 2026-12-18. Phases 0, 2 and 4 shipped, 1 partly;
-3 and 5 are deferred; 6, 7 and 8 are not started. See [Status by phase](#status-by-phase).
+Status: in progress, updated 2026-12-18. Phases 0, 2, 4 and 8 shipped, 1 partly;
+3 and 5 are deferred; 6 and 7 are not started. See [Status by phase](#status-by-phase).
 
 ## Status by phase
 
@@ -20,7 +20,7 @@ numbers overlap, so it is listed by merge commit only. This repository's PRs mer
 | 5 Usage + resume | Deferred | Drafts #1 and #2, not merged |
 | 6 Chat | Not started | |
 | 7 Codex agents | Not started | |
-| 8 Simulator | Not started | Spike done |
+| 8 Simulator | Shipped | Simulator tab: live mirror (ScreenCaptureKit, cropped to the screen by matching a `simctl` screenshot), device picker, deep link, Your apps, controls bar. Not proven: the Screen Recording prompt for the installed bundle |
 
 Also shipped outside the phases: session titles from the transcript (#9) and every git call
 run under config overrides and an exec sandbox (#7).
