@@ -12,7 +12,8 @@ struct AgentsSettingsView: View {
                 title: "Claude Code", fileLabel: "Settings file", hooks: claude, isPrimary: true)
             AgentHooksSection(title: "Codex", fileLabel: "Hooks file", hooks: codex) {
                 Text("Codex runs a new or changed hook only after you trust it. After Connect "
-                    + "or Update, type /hooks in Codex and trust the ShibaNotch hooks.")
+                    + "or Update, the next Codex session asks you to review the ShibaNotch hooks. "
+                    + "In a session that is already open, type /hooks.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

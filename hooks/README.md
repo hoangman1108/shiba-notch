@@ -135,7 +135,8 @@ rows:
   Disconnect can move hooks added after ShibaNotch's up a slot, and Codex then asks to trust
   them again.
 - Codex runs a hook only after you trust its exact definition. After Connect, Update or a
-  timeout change, type `/hooks` in Codex and trust the ShibaNotch entries. ShibaNotch does not
+  timeout change, the next Codex session shows "Hooks need review"; trust the ShibaNotch entries
+  there, or type `/hooks` in a session that is already open. ShibaNotch does not
   write trust into `config.toml`.
 - codex-cli 0.141 has no `Notification`, `SessionEnd` or `AskUserQuestion`. A Codex row goes
   idle at Stop and leaves after 30 minutes without an event; it gets no question

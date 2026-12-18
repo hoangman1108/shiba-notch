@@ -163,7 +163,8 @@ what it writes and explains what each hook sends.
 
 For Codex, click **Connect** next to Codex. It adds the same kind of entries to
 `~/.codex/hooks.json`, after any hooks already there. Codex runs a new hook only after you trust
-it, so type `/hooks` in Codex once and trust the ShibaNotch entries.
+it: the next Codex session asks you to review the ShibaNotch entries (in a session that is already
+open, type `/hooks`).
 
 To let agents and scripts send screenshots, notices and files, link `hooks/shiba` onto your
 PATH; see [the `shiba` command](hooks/README.md#the-shiba-command), which also has a
