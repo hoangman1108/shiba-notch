@@ -20,7 +20,7 @@ numbers overlap, so it is listed by merge commit only. This repository's PRs mer
 | 5 Usage + resume | Deferred | Drafts #1 and #2, not merged |
 | 6 Chat | Not started | |
 | 7 Codex agents | Not started | |
-| 8 Simulator | Shipped | Simulator tab: live mirror (ScreenCaptureKit, cropped to the screen by matching a `simctl` screenshot), device picker, deep link, Your apps, controls bar. Not proven: the Screen Recording prompt for the installed bundle |
+| 8 Simulator | Shipped | #37: Simulator tab: live mirror (ScreenCaptureKit, cropped to the screen by matching a `simctl` screenshot), device picker, deep link, Your apps, controls bar. Not proven: the Screen Recording prompt for the installed bundle |
 
 Also shipped outside the phases: session titles from the transcript (#9) and every git call
 run under config overrides and an exec sandbox (#7).

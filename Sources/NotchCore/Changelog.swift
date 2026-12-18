@@ -41,6 +41,9 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-18", entries: [
+            Entry("The Simulator tab mirrors the running iOS Simulator, with a device picker, "
+                + "deep links, your apps, and pause, screenshot, record, dark mode and 9:41.",
+                  pullRequest: 37, media: .screenshot("panel-simulator.png")),
             Entry("A chat moved to Claude Desktop locks in the notch, with buttons to open it "
                 + "there or in Terminal; chats Desktop already resumed lock too.",
                   pullRequest: 33),
