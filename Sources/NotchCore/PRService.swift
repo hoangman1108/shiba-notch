@@ -210,6 +210,8 @@ public struct PRService: Sendable {
     // Filtered by GitHub, not here, so drafts and shiba's own PRs never use up the 30 slots.
     static let watchedRepoSearch = "draft:false -author:@me"
     static let ghCandidates = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
+    /// GitHub rejects a `nodes(ids:)` lookup of more than 100 ids.
+    static let nodesPerQuery = 100
 
     private let runner: any CommandRunner
     private let ghPath: String
@@ -229,13 +231,15 @@ public struct PRService: Sendable {
     }
 
     /// Open PRs I authored, PRs waiting on my review, and other people's ready PRs in
-    /// `watchedRepos`, deduplicated.
+    /// `watchedRepos`, deduplicated. A PR I approved is left out; one whose approval was
+    /// dismissed counts as waiting on my review again.
     ///
     /// Throws `.authoredSearchFailed` when gh itself is unusable, and `.partial` (carrying every PR
     /// that did load) when any other source fails, so a broken repo is never silently dropped.
     public func fetch(watchedRepos: [String]) async throws -> [PullRequest] {
         async let authoredResult = capture { try await search(qualifier: "--author=@me") }
         async let reviewResult = capture { try await search(qualifier: "--review-requested=@me") }
+        async let reviewedResult = capture { try await search(qualifier: "--reviewed-by=@me") }
         async let watchedResults = fetchWatched(watchedRepos)
 
         let authored: [SearchHit]
@@ -255,6 +259,17 @@ public struct PRService: Sendable {
             failures.append(PRFetchFailure(
                 source: "review-requested search", message: Self.describe(error)))
         }
+        // Not candidates yet: only shiba's own review state, read by the enrichment, says
+        // whether a reviewed PR is listed at all.
+        var reviewed: [SearchHit] = []
+        switch await reviewedResult {
+        case let .success(hits):
+            reviewed = hits
+            nodeIDs.merge(hits.map { ($0.key, $0.nodeID) }) { first, _ in first }
+        case let .failure(error):
+            failures.append(PRFetchFailure(
+                source: "reviewed-by search", message: Self.describe(error)))
+        }
         for (repo, result) in await watchedResults {
             switch result {
             case let .success(prs): candidates += prs
@@ -265,7 +280,7 @@ public struct PRService: Sendable {
 
         var merged = Self.deduplicate(candidates)
         do {
-            merged = try await enrich(merged, nodeIDs: nodeIDs)
+            merged = try await enrich(merged, reviewed: reviewed, nodeIDs: nodeIDs)
         } catch {
             failures.append(PRFetchFailure(source: "CI status", message: Self.describe(error)))
         }
@@ -327,34 +342,32 @@ public struct PRService: Sendable {
 
     // One GraphQL round trip covers up to 100 PRs, versus one gh process per PR.
     private func enrich(
-        _ prs: [PullRequest], nodeIDs: [String: String]
+        _ listed: [PullRequest], reviewed: [SearchHit], nodeIDs: [String: String]
     ) async throws -> [PullRequest] {
-        let ids = prs.filter { $0.role != .watchedRepo }.compactMap { nodeIDs[$0.id] }
-        guard !ids.isEmpty else { return prs }
-        let data = try await runner.run(ghPath, [
-            "api", "graphql", "-f", "query=\(Self.enrichmentQuery(nodeIDs: ids))",
-        ])
-        let statuses = try Self.parseEnrichment(data)
-        let reviews = try Self.parseReviewInfo(data)
-        let idToKey = Dictionary(nodeIDs.map { ($1, $0) }) { first, _ in first }
-        var byKey: [String: NodeStatus] = [:]
-        for status in statuses {
-            if let key = idToKey[status.id] { byKey[key] = status }
+        let listedIDs = Set(listed.map(\.id))
+        let unlisted = reviewed.filter { !listedIDs.contains($0.key) }
+        let ids = (listed.map(\.id) + unlisted.map(\.key)).compactMap { nodeIDs[$0] }
+        var statuses: [String: NodeStatus] = [:]
+        var reviews: [String: ReviewInfo] = [:]
+        for start in stride(from: 0, to: ids.count, by: Self.nodesPerQuery) {
+            let chunk = Array(ids[start..<min(start + Self.nodesPerQuery, ids.count)])
+            let data = try await runner.run(ghPath, [
+                "api", "graphql", "-f", "query=\(Self.enrichmentQuery(nodeIDs: chunk))",
+            ])
+            for status in try Self.parseEnrichment(data) { statuses[status.id] = status }
+            reviews.merge(try Self.parseReviewInfo(data)) { _, new in new }
         }
-        return prs.map { pr in
-            guard pr.role != .watchedRepo, let status = byKey[pr.id] else { return pr }
-            var enriched = pr
-            enriched.ciState = status.checks.ciState
-            enriched.checksPassed = status.checks.passed
-            enriched.checksTotal = status.checks.total
-            enriched.reviewDecision = status.reviewDecision
-            enriched.headSha = status.headSha
-            if let review = reviews[status.id] {
-                enriched.headRefName = review.headRefName
-                enriched.unresolvedThreads = review.unresolvedThreads
-            }
-            return enriched
+        let enrichedListed: [PullRequest] = listed.compactMap { pr in
+            guard let nodeID = nodeIDs[pr.id] else { return pr }
+            return Self.enriched(pr, status: statuses[nodeID], review: reviews[nodeID])
         }
+        let dismissed: [PullRequest] = unlisted.compactMap { hit in
+            guard reviews[hit.nodeID]?.myReviewState == "DISMISSED" else { return nil }
+            return Self.enriched(
+                hit.pullRequest(role: .reviewRequested),
+                status: statuses[hit.nodeID], review: reviews[hit.nodeID])
+        }
+        return enrichedListed + dismissed
     }
 }
 
@@ -404,6 +417,38 @@ extension PRService {
         }
     }
 
+    /// Where a PR belongs once shiba's own latest review is known. An approved watched-repo PR
+    /// leaves the list (nil); a dismissed approval asks for the review again, since GitHub does
+    /// not re-request it on its own.
+    static func resolvedRole(_ role: PRRole, myReview: String?) -> PRRole? {
+        switch (role, myReview) {
+        case (.authored, _), (.reviewRequested, _): role
+        case (.watchedRepo, "APPROVED"): nil
+        case (.watchedRepo, "DISMISSED"): .reviewRequested
+        case (.watchedRepo, _): .watchedRepo
+        }
+    }
+
+    static func enriched(
+        _ pr: PullRequest, status: NodeStatus?, review: ReviewInfo?
+    ) -> PullRequest? {
+        guard let role = resolvedRole(pr.role, myReview: review?.myReviewState) else { return nil }
+        var enriched = pr
+        enriched.role = role
+        // Watched-repo listings already carry their own CI and review decision.
+        guard pr.role != .watchedRepo, let status else { return enriched }
+        enriched.ciState = status.checks.ciState
+        enriched.checksPassed = status.checks.passed
+        enriched.checksTotal = status.checks.total
+        enriched.reviewDecision = status.reviewDecision
+        enriched.headSha = status.headSha
+        if let review {
+            enriched.headRefName = review.headRefName
+            enriched.unresolvedThreads = review.unresolvedThreads
+        }
+        return enriched
+    }
+
     static func deduplicate(_ prs: [PullRequest]) -> [PullRequest] {
         var byID: [String: PullRequest] = [:]
         for pr in prs {
@@ -435,7 +480,8 @@ extension PRService {
         }
         return """
             query { nodes(ids: [\(literals.joined(separator: ","))]) { ... on PullRequest { id \
-            headRefName reviewThreads(first: 100) { nodes { isResolved } } \
+            headRefName viewerLatestReview { state } \
+            reviewThreads(first: 100) { nodes { isResolved } } \
             reviewDecision commits(last: 1) { nodes { commit { oid statusCheckRollup { state \
             contexts(first: 100) { totalCount nodes { __typename \
             ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } } } } }
@@ -662,7 +708,8 @@ extension Optional where Wrapped == String {
 }
 
 extension PRService {
-    /// Head branch and open review threads, decoded in a pass separate from the CI parsing.
+    /// Head branch, open review threads and shiba's own latest review, decoded in a pass
+    /// separate from the CI parsing.
     static func parseReviewInfo(_ data: Data) throws -> [String: ReviewInfo] {
         let response = try decoder.decode(ReviewInfoResponse.self, from: data)
         var byID: [String: ReviewInfo] = [:]
@@ -670,7 +717,8 @@ extension PRService {
             guard let node else { continue }
             let threads = node.reviewThreads?.nodes.filter { !$0.isResolved }.count
             byID[node.id] = ReviewInfo(
-                headRefName: node.headRefName ?? "", unresolvedThreads: threads)
+                headRefName: node.headRefName ?? "", unresolvedThreads: threads,
+                myReviewState: node.viewerLatestReview?.state)
         }
         return byID
     }
@@ -679,6 +727,8 @@ extension PRService {
 struct ReviewInfo: Equatable {
     let headRefName: String
     let unresolvedThreads: Int?
+    /// `APPROVED`, `DISMISSED`, `COMMENTED`..., or nil when shiba never reviewed the PR.
+    var myReviewState: String?
 }
 
 struct ReviewInfoResponse: Decodable {
@@ -690,6 +740,11 @@ struct ReviewInfoResponse: Decodable {
         let id: String
         let headRefName: String?
         let reviewThreads: Threads?
+        let viewerLatestReview: Review?
+    }
+
+    struct Review: Decodable {
+        let state: String
     }
 
     struct Threads: Decodable {

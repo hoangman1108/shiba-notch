@@ -200,7 +200,7 @@ public struct PullRequest: Identifiable, Codable, Sendable, Equatable {
     public let title: String
     public let url: URL
     public let isDraft: Bool
-    public let role: PRRole
+    public var role: PRRole
     public var ciState: CIState
     /// Checks that finished green (success, skipped or neutral) out of all reported checks.
     public var checksPassed: Int

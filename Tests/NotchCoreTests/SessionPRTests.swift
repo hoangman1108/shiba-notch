@@ -160,7 +160,9 @@ private func context(
 @Suite struct PRServiceSessionFieldsTests {
     @Test func enrichmentQueryAsksForHeadAndThreads() {
         let query = PRService.enrichmentQuery(nodeIDs: ["N1"])
-        #expect(query.contains("headRefName reviewThreads(first: 100) { nodes { isResolved } }"))
+        #expect(query.contains("headRefName"))
+        #expect(query.contains("viewerLatestReview { state }"))
+        #expect(query.contains("reviewThreads(first: 100) { nodes { isResolved } }"))
         #expect(PRService.repoFields.split(separator: ",").contains("headRefName"))
     }
 
@@ -193,6 +195,7 @@ private func context(
         let runner = ScriptedRunner { args in
             if args.contains("--author=@me") { return search }
             if args.contains("--review-requested=@me") { return "[]" }
+            if args.contains("--reviewed-by=@me") { return "[]" }
             if args.starts(with: ["api", "graphql"]) { return graphql }
             return list
         }
