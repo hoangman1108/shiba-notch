@@ -32,13 +32,7 @@ struct ReplySection: View {
                 AttachmentStrip(attachments: attachments, remove: removeAttachment)
             }
             field
-            if let notice = model.replyNotices[session.id] {
-                Label(notice, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.statusDangerText)
-                    .lineLimit(3)
-                    .padding(.horizontal, 8)
-            }
+            if let notice = model.replyNotices[session.id] { ErrorBanner(text: notice) }
             if canSend {
                 Text("Claude receives this as a message from another session.")
                     .font(.system(size: 10))
