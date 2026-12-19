@@ -11,7 +11,7 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	exit 1
 fi
 # The public half of the key scripts/release.sh signs updates with (README.md > Release).
-update_key="PENDING_PUBLIC_KEY"
+update_key="xx7aYwKhkcUjJKxETT9vXZquDUizNGZe2dcA9hBagV4="
 
 cd "$root"
 swift build -c release --scratch-path "$scratch"
