@@ -54,6 +54,13 @@ struct PixelSpriteTests {
         }
     }
 
+    @Test func mirroredFlipsEveryFrameLeftToRight() {
+        let sprite = PixelSprite(
+            name: "t", width: 3, height: 1, fps: 1, frames: [["KB."], [".BK"]])
+        #expect(sprite.mirrored.frames == [[".BK"], ["KB."]])
+        #expect(sprite.mirrored.name != sprite.name)
+    }
+
     @Test func rowsCutsPiecesBackIntoRowsOfTheGivenWidth() {
         #expect(PixelSprite.rows(width: 3, ["abcd", "ef"]) == ["abc", "def"])
         #expect(PixelSprite.rows(width: 2, ["ab"]) == ["ab"])
