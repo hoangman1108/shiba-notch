@@ -353,8 +353,8 @@ Once, on the Mac that releases:
 For each release:
 
 1. Raise the number in `VERSION` and merge that to `master`.
-2. Run `scripts/release.sh`. It builds `build/release/ShibaNotch.dmg` and the signed feed
-   `appcast.xml`, and publishes nothing.
+2. Run `scripts/release.sh`. It builds `build/release/ShibaNotch.dmg`, signed with the update key,
+   and the feed `appcast.xml` that lists it, and publishes nothing.
 3. Run `scripts/release.sh --publish` from an up-to-date `master`. It builds them again, asks you
    to type the version, then creates the GitHub Release. Installed copies offer it at their next
    daily check.

@@ -3,7 +3,7 @@ import Foundation
 /// Where an update of ShibaNotch itself stands, with the words the banner and Settings show.
 public enum AppUpdate: Equatable, Sendable {
     /// How long the offer stays under the notch; Settings keeps it after that.
-    public static let offerSeconds: TimeInterval = 20
+    public static let offerSeconds = 20
 
     case idle
     case checking

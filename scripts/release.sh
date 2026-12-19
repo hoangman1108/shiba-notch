@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: scripts/release.sh             build the disk image and its signed update feed
+# Usage: scripts/release.sh             build the signed disk image and its update feed
 #        scripts/release.sh --publish   then ask, and publish them as a GitHub Release
 # The version comes from the VERSION file. Installed copies offer a release once it is published.
 set -euo pipefail
@@ -10,6 +10,7 @@ out="$root/build/release"
 identity="${SIGN_IDENTITY:-ShibaNotch Local}"
 version="$(<"$root/VERSION")"
 tag="v$version"
+commit="$(git -C "$root" rev-parse HEAD)"
 
 fail() {
 	echo "error: $1" >&2
@@ -26,7 +27,7 @@ check_publishable() {
 	command -v gh >/dev/null || fail "gh is needed to publish (brew install gh)"
 	[[ -z "$(git -C "$root" status --porcelain)" ]] || fail "commit or drop local changes first"
 	git -C "$root" fetch --quiet --tags origin master
-	[[ "$(git -C "$root" rev-parse HEAD)" == "$(git -C "$root" rev-parse FETCH_HEAD)" ]] ||
+	[[ "$commit" == "$(git -C "$root" rev-parse FETCH_HEAD)" ]] ||
 		fail "publish from the latest master, so the release matches what is merged"
 	local newest
 	newest="$({
@@ -72,4 +73,4 @@ echo "Publishing $tag offers it to everyone who has ShibaNotch installed."
 read -r -p "Type $version to publish: " answer </dev/tty
 [[ "$answer" == "$version" ]] || fail "not published"
 gh release create "$tag" "$out/ShibaNotch.dmg" "$out/appcast.xml" --repo "$repo" \
-	--target "$(git -C "$root" rev-parse HEAD)" --title "ShibaNotch $version" --generate-notes
+	--target "$commit" --title "ShibaNotch $version" --generate-notes

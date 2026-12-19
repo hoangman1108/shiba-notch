@@ -31,10 +31,15 @@ extension AppModel {
         updateOfferTask?.cancel()
         guard isOfferingUpdate else { return }
         updateOfferTask = Task { [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(AppUpdate.offerSeconds))
-            } catch {
-                return
+            var shown = 0
+            // Counts only what the user could see: another banner may be covering the offer.
+            while shown < AppUpdate.offerSeconds {
+                do {
+                    try await Task.sleep(for: .seconds(1))
+                } catch {
+                    return
+                }
+                if case .update? = self?.banner { shown += 1 }
             }
             self?.dismissUpdateOffer()
         }

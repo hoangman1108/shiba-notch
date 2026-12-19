@@ -11,15 +11,19 @@ import os
 final class AppUpdater: NSObject {
     private static let log = Logger(subsystem: "dev.shiba.notch", category: "update")
     private static let blockerPoll: Duration = .seconds(1)
+    private static let sessionPoll: Duration = .milliseconds(100)
 
     private let currentBlocker: () -> RestartBlocker?
     private let onChange: (AppUpdate, _ byUser: Bool) -> Void
     private var sparkle: SPUUpdater?
 
     private var state = AppUpdate.idle
-    private var isInstallRequested = false
-    /// The user clicked Update while Sparkle was still closing its previous check.
-    private var installsOnceIdle = false
+    /// The running session was started by Update, so it installs what it finds.
+    private var isInstalling = false
+    /// Cancel was clicked; Sparkle takes a moment, or has not handed over a way to cancel yet.
+    private var isCanceled = false
+    /// A check the user asked for, waiting for Sparkle to finish a session of its own.
+    private var startTask: Task<Void, Never>?
     private var received: UInt64 = 0
     private var expected: UInt64 = 0
     private var cancelRequest: (() -> Void)?
@@ -54,27 +58,26 @@ final class AppUpdater: NSObject {
 
     func check() {
         guard !state.isBusy else { return }
-        sparkle?.checkForUpdates()
+        move(to: .checking)
+        startOnceIdle(installing: false)
     }
 
     func install() {
-        guard let sparkle, !state.isBusy, let version = state.version else { return }
-        isInstallRequested = true
+        guard !state.isBusy, let version = state.version else { return }
         move(to: .downloading(version, percent: nil))
-        if sparkle.sessionInProgress {
-            installsOnceIdle = true
-        } else {
-            sparkle.checkForUpdates()
-        }
+        startOnceIdle(installing: true)
     }
 
     func cancel() {
-        installsOnceIdle = false
-        guard let cancelRequest else {
-            if sparkle?.sessionInProgress != true { endCycle() }
-            return
+        guard case .downloading(let version, _) = state else { return }
+        if let startTask {
+            startTask.cancel()
+            self.startTask = nil
+        } else {
+            isCanceled = true
+            cancelRequest?()
         }
-        cancelRequest()
+        move(to: .available(version))
     }
 
     func restartNow() {
@@ -83,6 +86,28 @@ final class AppUpdater: NSObject {
         self.restart = nil
         move(to: .installing(version))
         restart(.install)
+    }
+
+    /// The outcome of a session the user canceled, or that they did not start and no longer want.
+    private var ignoresSession: Bool { isCanceled || startTask != nil }
+
+    /// Waits by polling: Sparkle refuses a check while it works out when to check next, and
+    /// tells no delegate when that is over.
+    private func startOnceIdle(installing: Bool) {
+        startTask = Task { [weak self] in
+            while self?.sparkle?.sessionInProgress == true {
+                do {
+                    try await Task.sleep(for: Self.sessionPoll)
+                } catch {
+                    return
+                }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.startTask = nil
+            self.isInstalling = installing
+            self.isCanceled = false
+            self.sparkle?.checkForUpdates()
+        }
     }
 
     private func move(to state: AppUpdate, byUser: Bool = true) {
@@ -106,14 +131,19 @@ final class AppUpdater: NSObject {
         }
     }
 
-    /// A check or download that ended without an outcome, such as a canceled one.
     private func endCycle() {
-        isInstallRequested = false
+        isInstalling = false
+        isCanceled = false
         cancelRequest = nil
         restart = nil
         waitTask?.cancel()
-        guard state.isBusy else { return }
+        guard startTask == nil, state.isBusy else { return }
         move(to: state.version.map(AppUpdate.available) ?? .idle)
+    }
+
+    private func receive(_ cancellation: @escaping () -> Void) {
+        cancelRequest = cancellation
+        if isCanceled { cancellation() }
     }
 
     private static func reason(for error: any Error) -> String {
@@ -146,8 +176,7 @@ extension AppUpdater: SPUUserDriver {
     }
 
     func showUserInitiatedUpdateCheck(cancellation: @escaping () -> Void) {
-        cancelRequest = cancellation
-        if !isInstallRequested { move(to: .checking) }
+        receive(cancellation)
     }
 
     func showUpdateFound(
@@ -155,8 +184,12 @@ extension AppUpdater: SPUUserDriver {
         reply: @escaping (SPUUserUpdateChoice) -> Void
     ) {
         cancelRequest = nil
+        guard !ignoresSession else {
+            reply(.dismiss)
+            return
+        }
         let version = appcastItem.displayVersionString
-        guard isInstallRequested else {
+        guard isInstalling else {
             // Not through move(to:), which drops a repeat: the next daily check finds the same
             // version again, and has to bring back an offer the user put off.
             self.state = .available(version)
@@ -175,18 +208,20 @@ extension AppUpdater: SPUUserDriver {
     func showUpdateNotFoundWithError(
         _ error: any Error, acknowledgement: @escaping () -> Void
     ) {
-        move(to: .upToDate)
+        if !ignoresSession { move(to: .upToDate) }
         acknowledgement()
     }
 
     func showUpdaterError(_ error: any Error, acknowledgement: @escaping () -> Void) {
         Self.log.error("Update failed: \(error, privacy: .public)")
-        move(to: .failed(version: state.version, reason: Self.reason(for: error)))
+        if !ignoresSession {
+            move(to: .failed(version: state.version, reason: Self.reason(for: error)))
+        }
         acknowledgement()
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        cancelRequest = cancellation
+        receive(cancellation)
         received = 0
         expected = 0
     }
@@ -197,19 +232,24 @@ extension AppUpdater: SPUUserDriver {
 
     func showDownloadDidReceiveData(ofLength length: UInt64) {
         received += length
-        guard let version = state.version else { return }
+        guard !ignoresSession, let version = state.version else { return }
         move(to: .downloading(version, received: received, expected: expected))
     }
 
     func showDownloadDidStartExtractingUpdate() {
         cancelRequest = nil
-        guard let version = state.version else { return }
+        guard !ignoresSession, let version = state.version else { return }
         move(to: .installing(version))
     }
 
     func showExtractionReceivedProgress(_ progress: Double) {}
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        guard !ignoresSession else {
+            // Not .dismiss, which would install it when ShibaNotch next quits.
+            reply(.skip)
+            return
+        }
         restart = reply
         restartOnceFree()
     }
@@ -233,12 +273,6 @@ extension AppUpdater: SPUUpdaterDelegate {
         _ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck,
         error: (any Error)?
     ) {
-        guard installsOnceIdle else {
-            endCycle()
-            return
-        }
-        installsOnceIdle = false
-        // Sparkle closes the session only after this returns.
-        Task { updater.checkForUpdates() }
+        endCycle()
     }
 }

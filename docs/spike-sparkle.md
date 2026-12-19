@@ -36,6 +36,10 @@ probe was a throwaway app (`dev.shiba.sparkspike`) in the session scratchpad.
   `ShibaNotch Local` certificate exists. Losing both means everyone reinstalls by hand.
 - That holds only with `SUVerifyUpdateBeforeExtraction` off. With it on, the fallback needs a
   Developer ID team, which this app does not have.
+- The disk image is signed, the feed that lists it is not: `SURequireSignedFeed` needs
+  `SUVerifyUpdateBeforeExtraction` too. Someone who can replace the files of a GitHub Release could
+  show a made-up version or hide a real one, and after a click on Update their image would be
+  mounted before its signature is refused. They could not get it installed.
 - It also makes the certificate as sensitive as the key: either one can sign an update.
 - With `SUEnableAutomaticChecks` in Info.plist, Sparkle never asks for permission to check, and
   the first check runs right after the first launch.
