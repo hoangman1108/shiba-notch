@@ -52,10 +52,10 @@ release takes all of `master`. Show the list and the number, and wait for shiba'
 shiba gave the version with the command.
 
 ```bash
-git switch -c chore/version-<version> --no-track origin/master
+git switch -c thuhoangle/chore-version-<version> --no-track origin/master
 echo <version> > VERSION
 git commit -am "Bump version to <version>"
-git push -u origin chore/version-<version>
+git push -u origin thuhoangle/chore-version-<version>
 gh pr create --base master --title "Bump version to <version>" --body "Prepares the <version> release."
 ```
 
