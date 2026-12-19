@@ -77,7 +77,8 @@ final class AppModel {
     var cleanableWorktrees: [String: CleanableWorktree] = [:]
     var freedWorktrees: [String: DiskUsage?] = [:]
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
-    @ObservationIgnored let turnDiffs = TurnDiffTracker()
+    /// Replaced by the perf replay with one in a scratch folder, which no other copy clears.
+    @ObservationIgnored var turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?
     let cleaner = CleanerModel()
     /// Replaced by the shot run with one answered by made-up simctl output.

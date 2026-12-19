@@ -94,7 +94,9 @@ enum PerfProbe {
     ) -> NotchPanel {
         let panel = NotchPanel()
         panel.alphaValue = 0.02
-        let host = FirstMouseHostingView(rootView: view)
+        // Without pointer events, or whoever uses the Mac meanwhile is measured too.
+        panel.acceptsMouseMovedEvents = false
+        let host = PointerlessHostingView(rootView: view)
         host.sizingOptions = []
         panel.contentView = host
         if let geometry = NotchGeometry.current() {
@@ -130,5 +132,14 @@ enum PerfProbe {
         FileHandle.standardError.write(Data("perf-probe: \(message)\n".utf8))
         exit(1)
     }
+}
+
+private final class PointerlessHostingView<Content: View>: NSHostingView<Content> {
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 #endif

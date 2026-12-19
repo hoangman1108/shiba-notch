@@ -18,6 +18,9 @@ enum PerfReplay {
             PerfProbe.fail("unknown mode \(mode); expected closed or open")
         }
         let model = AppModel()
+        let scratch = socketURL.deletingLastPathComponent()
+        model.turnDiffs = TurnDiffTracker(temporaryDirectory: scratch)
+        model.turnCaptures = TurnCaptures(temporaryDirectory: scratch)
         let layout = NotchLayout()
         layout.mode = mode == "open" ? .expanded : .collapsed
         let root = NotchRootView(

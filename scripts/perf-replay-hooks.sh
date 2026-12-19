@@ -19,10 +19,12 @@ cd "$root"
 binary="$("${build[@]}" --show-bin-path)/ShibaNotch"
 work="$(mktemp -d "${TMPDIR:-/tmp}/notch-replay.XXXXXX")"
 app=""
+results=""
 
 cleanup() {
 	if [[ -n "$app" ]]; then kill -KILL "$app" 2>/dev/null || true; fi
 	find "$work" -delete
+	if [[ -n "$results" ]]; then find "$results" -delete; fi
 }
 trap cleanup EXIT
 
@@ -46,7 +48,11 @@ write_transcript() {
 post() {
 	curl --silent --fail --max-time 10 --unix-socket "$work/hook.sock" \
 		-H 'Content-Type: application/json' -H 'Expect:' --data-binary @- \
-		--output /dev/null --write-out '%{time_total}\n' http://localhost/event
+		--output /dev/null --write-out '%{time_total}\n' http://localhost/event ||
+		{
+			echo "perf-replay-hooks: $1 got no answer (curl exit $?)" >&2
+			return 1
+		}
 }
 
 event() {
@@ -54,7 +60,7 @@ event() {
 	jq -nc --arg name "$name" --arg session "$session" --arg cwd "$work/$session" \
 		--arg transcript "$work/$session.jsonl" --argjson extra "$extra" \
 		'{hook_event_name: $name, session_id: $session, cwd: $cwd,
-			transcript_path: $transcript} + $extra' | post
+			transcript_path: $transcript} + $extra' | post "$name of $session"
 }
 
 turn() {
@@ -112,7 +118,8 @@ replay() {
 	find "$work" -mindepth 1 -delete
 }
 
-{
-	replay closed
-	replay open
-} | jq -s 'add'
+# Not in a pipeline, whose subshell would leave the app running after a failure.
+results="$(mktemp "${TMPDIR:-/tmp}/notch-replay-results.XXXXXX")"
+replay closed >"$results"
+replay open >>"$results"
+jq -s 'add' "$results"
