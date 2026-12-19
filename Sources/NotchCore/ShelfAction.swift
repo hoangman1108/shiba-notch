@@ -68,9 +68,14 @@ public enum ShelfFileName {
     }
 
     /// Cuts `name` where its number goes: "a.png" into "a" and ".png". Put back together, the
-    /// two parts are always `name`.
+    /// two parts are always `name`. An extension has a letter in it, so "v1.2" has none, and
+    /// "a.tar.gz" keeps both of its own.
     static func split(_ name: String) -> (stem: String, suffix: String) {
-        // TODO(human)
-        (name, "")
+        let last = (name as NSString).pathExtension
+        guard last.contains(where: \.isLetter) else { return (name, "") }
+        let stem = String(name.dropLast(last.count + 1))
+        let isTar = stem.lowercased().hasSuffix(".tar") && stem.count > ".tar".count
+        let cut = isTar ? stem.count - ".tar".count : stem.count
+        return (String(name.prefix(cut)), String(name.dropFirst(cut)))
     }
 }

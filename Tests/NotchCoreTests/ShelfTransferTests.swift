@@ -14,6 +14,12 @@ struct ShelfFileNameTests {
         ("README", "README 2"),
         (".zshrc", ".zshrc 2"),
         ("folder 2", "folder 3"),
+        ("v1.2", "v1.2 2"),
+        ("a.tar.gz", "a 2.tar.gz"),
+        ("a 2.tar.gz", "a 3.tar.gz"),
+        (".tar.gz", ".tar 2.gz"),
+        ("Dr. Who", "Dr. Who 2"),
+        ("ảnh.PNG", "ảnh 2.PNG"),
         ("Copied text.txt", "Copied text 2.txt"),
     ])
     func raisesTheNumberBeforeTheExtension(name: String, next: String) {
