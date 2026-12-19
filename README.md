@@ -121,8 +121,16 @@ chips you can click.
   themselves 24 hours after files were last added, unless you pin them; Settings → General →
   Shelf changes that to 1 hour, 7 days or never, and can keep empty shelves until you delete them.
 
+  The buttons beside the stack work on the selected files, or on the whole shelf when none is
+  selected; right-click a row for the same actions. **Share…** opens the system share sheet,
+  **AirDrop** sends straight to a device nearby, and **Zip** adds a zip to the shelf. The "…" menu
+  has **Move to Folder…**, which offers Undo, and **Copy to Folder…**. Neither overwrites
+  anything: when a name is taken you choose Keep Both or Skip. Zips are saved in
+  `~/Library/Application Support/ShibaNotch/Made`, never next to your files, and deleted once they
+  leave your shelves, so drag or move out the ones you want to keep.
+
 <p align="center">
-  <img src="docs/images/panel-shelf.png" width="960" alt="The Shelf tab: chips for a pinned Send to design shelf with 5 files, Invoices Dec with 3 and Clipboard with 2. Below, five files from different folders, two of them selected, and a stack that says Drag 2 selected.">
+  <img src="docs/images/panel-shelf.png" width="960" alt="The Shelf tab: chips for a pinned Send to design shelf with 5 files, Invoices Dec with 3 and Clipboard with 2. Below, five files from different folders, two of them selected, and a stack that says Drag 2 selected with buttons for Remove, Quick Look, Show in Finder, Share, AirDrop, Zip and More beside it.">
 </p>
 
 - **Simulator** (the phone icon, with a green dot while a simulator runs and a red one while it

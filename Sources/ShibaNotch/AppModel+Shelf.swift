@@ -14,6 +14,17 @@ enum ShelfUndo: Equatable {
     case rename(ShelfRenameUndo)
     /// The shelf as it was before files were taken off.
     case removal(Shelf)
+    case move([ShelfMove])
+
+    var movesFiles: Bool {
+        if case .move = self { true } else { false }
+    }
+}
+
+/// Files whose names are taken in the folder they were sent to: keep both, or skip them?
+struct ShelfTakenQuestion: Equatable {
+    let transfer: ShelfTransfer
+    let note: String?
 }
 
 /// One line pinned under the shelf: what just happened, or why it didn't.
@@ -21,6 +32,7 @@ struct ShelfNotice: Equatable, Identifiable {
     let id = UUID()
     let text: String
     var undo: ShelfUndo?
+    var question: ShelfTakenQuestion?
 }
 
 extension AppModel {
@@ -51,7 +63,7 @@ extension AppModel {
             size: bytes.map(Int64.init))
     }
 
-    /// Saves the board, lets go of the clipboard files no shelf lists any more, and drops a
+    /// Saves the board, lets go of the app's own files no shelf lists any more, and drops a
     /// selection or an open name field whose row left the screen.
     func shelvesChanged(from old: ShelfBoard) {
         do {
@@ -59,8 +71,8 @@ extension AppModel {
         } catch {
             Self.shelfLog.error("could not save the shelves: \(error.localizedDescription)")
         }
-        unlistedClipboardFiles += shelfStore.clipboard.dropped(from: old, to: shelves)
-        deleteUnlistedClipboardFiles()
+        unlistedOwnFiles += shelfStore.dropped(from: old, to: shelves)
+        deleteUnlistedOwnFiles()
         let shown = Set(shelf.items.map(\.id))
         if !shelfSelection.isSubset(of: shown) { shelfSelection.formIntersection(shown) }
         if let renaming = shelfRenamingID, !shown.contains(renaming) { shelfRenamingID = nil }
@@ -126,7 +138,7 @@ extension AppModel {
     func removeFromShelf(_ ids: Set<UUID>) {
         let count = shelf.items.count { ids.contains($0.id) }
         guard count > 0 else { return }
-        // Before the removal, so a clipboard file is not deleted while Undo can bring it back.
+        // Before the removal, so the app's own files are not deleted while Undo can restore them.
         shelfNotice = ShelfNotice(
             text: count == 1
                 ? "Took 1 file off the shelf." : "Took \(count) files off the shelf.",
@@ -183,23 +195,27 @@ extension AppModel {
         case .removal(let previous):
             shelves.restore(previous)
             shelfNotice = nil
+        case .move(let moves):
+            undoShelfMove(moves)
         }
     }
 
-    /// Deletes the saved clipboard files that left every shelf, except those the notice's Undo
-    /// can still put back.
-    func deleteUnlistedClipboardFiles() {
-        unlistedClipboardFiles = ShelfClipboard.files(
-            unlistedClipboardFiles, notIn: shelves.items)
-        guard !unlistedClipboardFiles.isEmpty else { return }
+    /// Deletes the app's own files that left every shelf, except those the notice's Undo
+    /// can still put back and those an action is working on.
+    func deleteUnlistedOwnFiles() {
+        unlistedOwnFiles = ShelfOwnFiles.files(
+            unlistedOwnFiles, notIn: shelves.items)
+        guard !unlistedOwnFiles.isEmpty else { return }
         var restorable: [ShelfItem] = []
         if case .removal(let shelf) = shelfNotice?.undo { restorable = shelf.items }
-        for file in ShelfClipboard.files(unlistedClipboardFiles, notIn: restorable) {
-            unlistedClipboardFiles.removeAll { $0 == file }
+        let inUse = Set(shelfFilesInUse.map(\.standardizedFileURL.path))
+        for file in ShelfOwnFiles.files(unlistedOwnFiles, notIn: restorable)
+        where !inUse.contains(file.standardizedFileURL.path) {
+            unlistedOwnFiles.removeAll { $0 == file }
             do {
-                try shelfStore.clipboard.delete(file)
+                try shelfStore.delete(file)
             } catch {
-                Self.shelfLog.error("could not delete a saved clipboard file: \(error)")
+                Self.shelfLog.error("could not delete a file made for the shelf: \(error)")
             }
         }
     }
@@ -235,9 +251,9 @@ extension AppModel {
             return urls
         case .text(let text):
             return [try clipboard.save(
-                Data(text.utf8), name: "Copied text", fileExtension: "txt")]
+                Data(text.utf8), name: "Copied text.txt")]
         case .image(let png):
-            return [try clipboard.save(png, name: "Copied image", fileExtension: "png")]
+            return [try clipboard.save(png, name: "Copied image.png")]
         case .concealed:
             shelfNotice = ShelfNotice(
                 text: "What is copied is marked as a password, so it was not saved.")

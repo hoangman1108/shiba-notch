@@ -126,10 +126,24 @@ public struct Shelf: Codable, Sendable, Equatable, Identifiable {
 
     /// After a rename on disk, every item for the old file points at the new one.
     public mutating func relocate(from old: URL, to new: URL) {
-        let key = Self.key(old)
-        for index in items.indices where Self.key(items[index].url) == key {
-            items[index].url = new.standardizedFileURL
+        relocate([ShelfMove(from: old, to: new)])
+    }
+
+    public mutating func relocate(_ moves: [ShelfMove]) {
+        relocate(Self.targets(moves))
+    }
+
+    /// One pass over the items however many files moved: working out a key reads the disk.
+    fileprivate mutating func relocate(_ targets: [String: URL]) {
+        for index in items.indices {
+            if let target = targets[Self.key(items[index].url)] { items[index].url = target }
         }
+    }
+
+    fileprivate static func targets(_ moves: [ShelfMove]) -> [String: URL] {
+        Dictionary(
+            moves.map { (key($0.from), $0.to.standardizedFileURL) },
+            uniquingKeysWith: { first, _ in first })
     }
 
     /// Items in the current sort. Date Added keeps the order they arrived in; Kind and Size put
@@ -172,7 +186,7 @@ public struct Shelf: Codable, Sendable, Equatable, Identifiable {
         return clockStartedAt.addingTimeInterval(interval)
     }
 
-    fileprivate static func key(_ url: URL) -> String {
+    static func key(_ url: URL) -> String {
         url.standardizedFileURL.resolvingSymlinksInPath().path
     }
 }
@@ -334,7 +348,12 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
 
     /// After a rename on disk: the file may sit on more than one shelf.
     public mutating func relocate(from old: URL, to new: URL) {
-        for index in shelves.indices { shelves[index].relocate(from: old, to: new) }
+        relocate([ShelfMove(from: old, to: new)])
+    }
+
+    public mutating func relocate(_ moves: [ShelfMove]) {
+        let targets = Shelf.targets(moves)
+        for index in shelves.indices { shelves[index].relocate(targets) }
     }
 
     /// The shelves auto-clear has something to do for. The only shelf is kept, so once it is
@@ -420,12 +439,19 @@ public struct ShelfStore: Sendable {
     /// The single shelf the first version of the Shelf tab saved. Read only until `fileURL`
     /// exists, and left on disk.
     private let singleShelfURL: URL
-    public let clipboard: ShelfClipboard
+    /// What was copied without being a file: images and text.
+    public let clipboard: ShelfOwnFiles
+    /// Zips.
+    public let made: ShelfOwnFiles
 
     public init(folder: URL = NotchPaths.shelfFolder) {
         fileURL = folder.appendingPathComponent("Shelves.json")
         singleShelfURL = folder.appendingPathComponent("Shelf.json")
-        clipboard = ShelfClipboard(folder: folder.appendingPathComponent("Clipboard"))
+        clipboard = ShelfOwnFiles(
+            folder: folder.appendingPathComponent("Clipboard"),
+            markName: "dev.shiba.notch.clipboard")
+        made = ShelfOwnFiles(
+            folder: folder.appendingPathComponent("Made"), markName: "dev.shiba.notch.made")
     }
 
     private var savedURL: URL? {
@@ -462,6 +488,17 @@ public struct ShelfStore: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         try encoder.encode(board).write(to: fileURL, options: .atomic)
+    }
+
+    /// The app's own files that `old` listed and `new` no longer does.
+    public func dropped(from old: ShelfBoard, to new: ShelfBoard) -> [URL] {
+        clipboard.dropped(from: old, to: new) + made.dropped(from: old, to: new)
+    }
+
+    /// Deletes one of the app's own files and leaves anything else alone.
+    public func delete(_ url: URL) throws {
+        try clipboard.delete(url)
+        try made.delete(url)
     }
 
     private struct SingleShelf: Decodable {

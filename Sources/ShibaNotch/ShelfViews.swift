@@ -202,6 +202,8 @@ private struct ShelfRow: View {
                 }
             }
             Divider()
+            ShelfActionItems(model: model, item: item)
+            Divider()
             Button("Remove from Shelf") { model.removeFromShelf([item.id]) }
         }
     }
@@ -245,7 +247,7 @@ private struct ShelfRow: View {
             }
             .disabled(!facts.exists || isRenaming)
             ShelfIconButton(
-                symbol: "xmark", hint: "Remove from shelf",
+                symbol: "xmark", hint: "Remove from Shelf",
                 label: "Remove \(item.name) from the shelf"
             ) {
                 model.removeFromShelf([item.id])
@@ -412,18 +414,29 @@ private struct ShelfEmptyState: View {
 struct ShelfNoticeView: View {
     let notice: ShelfNotice
     let model: AppModel
+    let onDismiss: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             Text(verbatim: notice.text)
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let undo = notice.undo {
-                Button("Undo") { model.undoShelf(undo) }
-                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            Group {
+                if let undo = notice.undo {
+                    Button("Undo") { model.undoShelf(undo) }
+                        .disabled(undo.movesFiles && model.shelfJob != nil)
+                }
+                if let question = notice.question {
+                    Button("Skip") { model.answerShelfQuestion(question, .skip) }
+                        .disabled(model.shelfJob != nil)
+                    Button("Keep Both") { model.answerShelfQuestion(question, .keepBoth) }
+                        .disabled(model.shelfJob != nil)
+                }
             }
-            DismissButton { model.shelfNotice = nil }
+            .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            DismissButton(action: onDismiss)
                 .accessibilityLabel("Dismiss")
         }
         .padding(.leading, 10)
@@ -445,14 +458,14 @@ struct ShelfFooter: View {
     private var hasSelection: Bool { !model.shelfSelection.isEmpty }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 2) {
             dragStack
                 .disabled(dragItems.isEmpty)
                 .opacity(dragItems.isEmpty ? 0.4 : 1)
             Spacer(minLength: 8)
-            // First, so the two buttons that are always here never move when it appears.
+            // First, so the buttons that are always here never move when it appears.
             if hasSelection {
-                ShelfFooterButton(symbol: "xmark.circle", title: "Remove") {
+                ShelfFooterButton(symbol: "xmark.circle", title: "Remove from Shelf") {
                     model.removeFromShelf(model.shelfSelection)
                 }
             }
@@ -465,6 +478,7 @@ struct ShelfFooter: View {
                 }
             }
             .disabled(dragItems.isEmpty)
+            ShelfFooterActions(model: model)
         }
         .padding(.top, 10)
         .overlay(alignment: .top) { Theme.separator.frame(height: 1) }
@@ -514,35 +528,6 @@ struct ShelfFooter: View {
         .accessibilityAction(named: "Quick Look") {
             model.previewShelf(startingAt: model.shelfDragItems.first)
         }
-    }
-}
-
-private struct ShelfFooterButton: View {
-    let symbol: String
-    let title: String
-    let action: () -> Void
-    @State private var isHovered = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(height: 16)
-                Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(1)
-            }
-            .foregroundStyle(isHovered ? Theme.textPrimary : Theme.textSecondary)
-            .opacity(isEnabled ? 1 : 0.4)
-            .frame(minWidth: 64, minHeight: 44)
-            .padding(.horizontal, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isHovered ? Theme.surfaceHover : Theme.surfaceNone))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressScaleStyle())
-        .onHover { isHovered = $0 }
     }
 }
 
