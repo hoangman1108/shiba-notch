@@ -273,7 +273,8 @@ public final class ChatRunner {
                 executable: executable,
                 arguments: arguments(for: chat, directory: directory, input: input),
                 directory: directory,
-                environment: environment(executable: executable, mode: chat.effectiveMode),
+                environment: ChatCommand.cliEnvironment(
+                    configuration.environment, executable: executable, mode: chat.effectiveMode),
                 input: input.stdin)
         } catch ChatProcessError.spawnFailed(_, let code) where code == ENOENT {
             executables[chat.agent] = nil
@@ -377,15 +378,6 @@ public final class ChatRunner {
             isDirectory.boolValue
         else { throw ChatFailure.projectMissing(project.path) }
         return project
-    }
-
-    /// The CLI may itself call `node` or other tools from the folder it lives in.
-    private func environment(executable: String, mode: ChatMode) -> [String: String] {
-        var environment = ChatCommand.environment(configuration.environment, mode: mode)
-        let folder = (executable as NSString).deletingLastPathComponent
-        let inherited = environment["PATH"].map { ":" + $0 } ?? ""
-        environment["PATH"] = folder + ":" + ChatExecutableLocator.searchPath + inherited
-        return environment
     }
 
     // Mutates through the dictionary in place: copying the activity out and back would copy

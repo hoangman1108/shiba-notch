@@ -15,7 +15,12 @@ struct HeaderBand: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 20)
             Color.clear.frame(width: notchWidth)
-            SettingsButton { model.openSettings() }
+            HStack(spacing: 4) {
+                if let limit = model.fullestLimit {
+                    HeaderLimitButton(limit: limit) { model.showSessionsTab() }
+                }
+                SettingsButton { model.openSettings() }
+            }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.trailing, 14)
         }

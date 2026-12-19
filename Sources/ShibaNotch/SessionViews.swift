@@ -7,6 +7,7 @@ struct SessionsSection: View {
     /// The running tool per session id, for the row's tag chip.
     var toolTags: [String: String] = [:]
     var gitPending: Set<String> = []
+    var tokens: [String: Int] = [:]
     let onOpen: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -29,7 +30,8 @@ struct SessionsSection: View {
                     session: session,
                     link: links[session.id],
                     tool: toolTags[session.id],
-                    isGitPending: gitPending.contains(session.id)
+                    isGitPending: gitPending.contains(session.id),
+                    tokens: tokens[session.id]
                 )
                     .opensSession { onOpen(session.id) }
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
@@ -85,6 +87,7 @@ struct SessionRow: View {
     var link: SessionLink?
     var tool: String?
     var isGitPending = false
+    var tokens: Int?
     // True until told otherwise, so a missed first callback never freezes a visible sprite.
     @State private var isOnScreen = true
 
@@ -151,7 +154,15 @@ struct SessionRow: View {
                 .lineLimit(1)
                 .contentTransition(.opacity)
                 .animation(.easeOut(duration: 0.2), value: session.phase)
-            AgeText(since: session.lastEventAt)
+            HStack(spacing: 5) {
+                if let tokens {
+                    Text("\(TurnDiffSummary.compactCount(tokens)) tokens")
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(Theme.textTertiary)
+                        .panelHint("Tokens used, without cached input")
+                }
+                AgeText(since: session.lastEventAt)
+            }
         }
         .fixedSize()
     }

@@ -182,11 +182,13 @@ public struct CompletionQueue: Equatable, Sendable {
     }
 }
 
-/// What the strip under the notch shows: an approval, then a completion, then the offer to
-/// shut down simulators, then the first-open welcome, then an update of ShibaNotch.
+/// What the strip under the notch shows: an approval, then a completion, then a plan limit
+/// running out, then the offer to shut down simulators, then the first-open welcome, then
+/// an update of ShibaNotch.
 public enum NotchBanner: Equatable, Sendable {
     case approval(PendingApproval, waitingCount: Int)
     case completion(Completion, othersCount: Int)
+    case limit(LimitAlert)
     case simulatorShutdown(SimulatorShutdownOffer)
     case welcome(Welcome)
     case update(AppUpdate)
@@ -195,6 +197,7 @@ public enum NotchBanner: Equatable, Sendable {
         approvals: [PendingApproval],
         completions: CompletionQueue,
         alertsEnabled: Bool,
+        limitAlert: LimitAlert? = nil,
         simulatorOffer: SimulatorShutdownOffer? = nil,
         welcome: Welcome? = nil,
         update: AppUpdate? = nil
@@ -205,6 +208,7 @@ public enum NotchBanner: Equatable, Sendable {
         if alertsEnabled, let latest = completions.latest {
             return .completion(latest, othersCount: completions.othersCount)
         }
+        if let limitAlert { return .limit(limitAlert) }
         if let simulatorOffer { return .simulatorShutdown(simulatorOffer) }
         if let welcome { return .welcome(welcome) }
         return update.map(NotchBanner.update)

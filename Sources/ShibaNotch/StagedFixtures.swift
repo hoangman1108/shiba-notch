@@ -26,10 +26,36 @@ enum StagedFixtures {
             state.inboxCompletions = [docsDone(now: now), webappDone(now: now)]
         case .finished:
             state.completions = [docsDone(now: now), webappDone(now: now)]
-        case .simulatorShutdown, .welcome, .update:
+        case .limit, .limitRing, .simulatorShutdown, .welcome, .update:
             break
         }
         return state
+    }
+
+    static let tokens = [
+        "docs": 84_000, "design-system": 212_000, "api": 620_000, "webapp": 1_400_000,
+        "mobile": 310_000,
+    ]
+
+    static func limits(week: Int, now: Date) -> [AgentLimits] {
+        // Fixed clock times, so the labels are the same on every run.
+        func window(
+            _ kind: LimitWindow.Kind, _ percent: Int, weekday: Int? = nil, hour: Int
+        ) -> LimitWindow {
+            let start = weekday == nil ? now : now.addingTimeInterval(24 * 3600)
+            let reset = Calendar.current.nextDate(
+                after: start, matching: DateComponents(hour: hour, minute: 0, weekday: weekday),
+                matchingPolicy: .nextTime)
+            return LimitWindow(kind: kind, percent: percent, resetsAt: reset ?? start)
+        }
+        return [
+            AgentLimits(
+                agent: .claude, fiveHour: window(.fiveHour, 46, hour: 14),
+                week: window(.week, week, weekday: 4, hour: 17), readAt: now),
+            AgentLimits(
+                agent: .codex, fiveHour: window(.fiveHour, 33, hour: 13),
+                week: window(.week, 15, weekday: 2, hour: 7), readAt: now),
+        ]
     }
 
     private static func cwd(_ project: String) -> String { "\(home)/\(project)" }
