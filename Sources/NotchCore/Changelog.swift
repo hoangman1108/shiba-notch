@@ -41,6 +41,10 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-20", entries: [
+            Entry("Share, AirDrop or zip the files on a shelf from its footer, or move and copy "
+                + "them to a folder from the … menu. Right-click a row for the same actions. A "
+                + "move offers Undo, and nothing is ever overwritten.",
+                  pullRequest: 51, media: .screenshot("panel-shelf.png")),
             Entry("The first time you open ShibaNotch, confetti bursts out of the notch and a "
                 + "banner offers to connect Claude Code or Codex.",
                   pullRequest: 50, media: .screenshot("banner-welcome.png")),
