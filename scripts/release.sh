@@ -38,6 +38,17 @@ check_publishable() {
 		fail "VERSION is $version, but $newest is already out; raise VERSION first"
 }
 
+check_whats_new() {
+	local changelog="$root/Sources/NotchCore/Changelog.swift" newest
+	newest="$(grep -m1 -F 'Release(version: ' "$changelog" || true)"
+	[[ "$newest" == *"Release(version: \"$version\","* ]] ||
+		fail "VERSION is $version, but the top release in Changelog.swift is not; raise VERSION and
+name that release in one PR"
+	! grep -qF 'Release(version: nil' "$changelog" ||
+		fail "Changelog.swift has a release without a version below $version"
+}
+
+check_whats_new
 if $publish; then check_publishable; fi
 
 "$root/scripts/make-dmg.sh"

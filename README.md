@@ -242,8 +242,9 @@ The script builds a release bundle, quits the running ShibaNotch, moves the old
 It prints the install path and the commit it came from (`-dirty` means uncommitted changes went
 in). Run it again from any checkout to update.
 
-After an update, Settings → **What's new** lists what changed, newest day first, each line with
-a link to its PR and, where one helps, a picture.
+After an update, Settings → **What's new** lists what each version brought, newest first, each line
+with a link to its PR and, where one helps, a picture. A build from source can also show changes
+that are **Not released yet**.
 
 `~/Applications` needs no admin password, and Spotlight, Raycast and the Apps view index it.
 
@@ -360,7 +361,9 @@ Once, on the Mac that releases:
 
 For each release:
 
-1. Raise the number in `VERSION` and merge that to `master`.
+1. Raise the number in `VERSION`, give the same number to the `version: nil` release at the top of
+   `Sources/NotchCore/Changelog.swift`, and merge that to `master`. `scripts/release.sh` stops if
+   the two differ.
 2. Run `scripts/release.sh`. It builds `build/release/ShibaNotch.dmg`, signed with the update key,
    and the feed `appcast.xml` that lists it, and publishes nothing.
 3. Run `scripts/release.sh --publish` from an up-to-date `master`. It builds them again, asks you
