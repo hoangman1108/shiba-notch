@@ -79,8 +79,11 @@ extension AppModel {
     /// The field shows why a file was refused; the rejections are returned too.
     @discardableResult
     func attachToReply(_ files: [URL], sessionId: String) -> [AttachmentRejection] {
+        let waiting = replyAttachments[sessionId]?.count ?? 0
         let rejections = addToReply(
-            files.map(AttachmentIntake.attachment(forFile:)), sessionId: sessionId)
+            AttachmentIntake.attachments(
+                forFiles: files, room: AttachmentIntake.maxAttachments - waiting),
+            sessionId: sessionId)
         for rejection in rejections {
             let reason = rejection.localizedDescription
             Self.captureLog.error("Attach to reply refused a file: \(reason, privacy: .public)")

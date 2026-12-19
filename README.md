@@ -132,7 +132,7 @@ chips you can click.
   The paper plane is **Send to**: pick a new chat, an open chat or a running session, and the
   files wait in its message field while you type. Nothing is sent until you send it, and the files
   stay on the shelf. Chat takes images, PDFs and text files; a session takes any file, up to 6 at a
-  time. When some files can't go, a line by the field says which and why.
+  time, and images up to 10 MB. When some files can't go, a line by the field says which and why.
 
 <p align="center">
   <img src="docs/images/panel-shelf.png" width="960" alt="The Shelf tab: chips for a pinned Send to design shelf with 5 files, Invoices Dec with 3 and Clipboard with 2. Below, five files from different folders, two of them selected, and a stack that says Drag 2 selected with buttons for Remove, Quick Look, Show in Finder, Send to, Share, AirDrop, Zip and More beside it.">

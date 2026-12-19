@@ -166,7 +166,25 @@ public enum AttachmentIntake {
         guard let data = try? Data(contentsOf: url) else {
             return .failure(.unreadable(name: name))
         }
-        return attachment(forImageData: data, name: name)
+        let image = attachment(forImageData: data, name: name)
+        // An SVG counts as an image but can't be converted; the session can still open the file.
+        if case .failure(.notAnImage) = image {
+            return .success(ReplyAttachment(content: .file(url.standardizedFileURL), name: name))
+        }
+        return image
+    }
+
+    /// One result per file. Once `room` files are in, the rest are refused without being read.
+    public static func attachments(
+        forFiles urls: [URL], room: Int
+    ) -> [Result<ReplyAttachment, AttachmentRejection>] {
+        var left = room
+        return urls.map { url in
+            guard left > 0 else { return .failure(.tooMany(limit: maxAttachments)) }
+            let result = attachment(forFile: url)
+            if case .success = result { left -= 1 }
+            return result
+        }
     }
 
     /// Adds `incoming` to `existing` up to `maxAttachments`; returns the new list and every

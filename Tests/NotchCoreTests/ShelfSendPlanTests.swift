@@ -65,18 +65,15 @@ extension ShelfSendPlan {
             chatPlan(file(name, limit + 1)).reasons == [.chat(.tooLarge(name, limit: limit))])
     }
 
-    @Test func leavesOutTheFileThatPassesTheTotalAndTriesTheNext() {
-        let plan = chatPlan(
-            file("1.pdf", 12 * megabyte), file("2.pdf", 12 * megabyte), file("3.png", megabyte))
-        #expect(plan.goingNames == ["1.pdf", "3.png"])
-        #expect(
-            plan.reasons
-                == [.chat(.overMessageLimit("2.pdf", limit: ChatAttachmentStore.messageLimit))])
+    /// The import may refuse one of them, so neither may take the other's place here.
+    @Test func filesDoNotCompeteForRoom() {
+        let plan = chatPlan(file("deck.docx", 12 * megabyte), file("spec.pdf", 12 * megabyte))
+        #expect(plan.goingNames == ["deck.docx", "spec.pdf"])
     }
 
-    @Test func exactlyTheTotalStillFits() {
-        let plan = chatPlan(file("1.png", 10 * megabyte), file("2.png", 10 * megabyte))
-        #expect(plan.goingNames == ["1.png", "2.png"])
+    @Test func aFileThatFillsTheMessageStillFits() {
+        let plan = chatPlan(file("1.png", 10 * megabyte), draftBytes: 10 * megabyte)
+        #expect(plan.goingNames == ["1.png"])
     }
 
     @Test func countsTheFilesAlreadyInTheDraft() {
@@ -97,13 +94,6 @@ extension ShelfSendPlan {
         let plan = replyPlan([file("home.dmg", 900 * megabyte), file("icons.zip"), file("a.mov")])
         #expect(plan.goingNames == ["home.dmg", "icons.zip", "a.mov"])
         #expect(plan.refused.isEmpty)
-    }
-
-    @Test func stopsAtTheAttachmentCap() {
-        let plan = replyPlan((1...4).map { file("\($0).txt") }, existing: 4)
-        #expect(plan.goingNames == ["1.txt", "2.txt"])
-        #expect(plan.refusedNames == ["3.txt", "4.txt"])
-        #expect(plan.reasons.allSatisfy { $0 == .reply(.tooMany(limit: 6)) })
     }
 
     @Test func nothingGoesIntoAFullReply() {
@@ -149,10 +139,11 @@ extension ShelfSendPlan {
         }
         let plan = replyPlan(urls.compactMap(ShelfSendFile.init(reading:)), existing: 4)
         let merged = AttachmentIntake.merge(
-            urls.map(AttachmentIntake.attachment(forFile:)), into: waiting)
+            AttachmentIntake.attachments(forFiles: plan.going, room: 2), into: waiting)
 
-        #expect(plan.goingNames == merged.attachments.dropFirst(4).map(\.name))
-        #expect(plan.reasons == merged.rejections.map { .reply($0) })
+        #expect(plan.reasons == [.reply(.notAFile(name: "folder"))])
+        #expect(merged.attachments.dropFirst(4).map(\.name) == ["a.png", "b.dmg"])
+        #expect(merged.rejections == [.tooMany(limit: 6)])
     }
 
     @Test func chatTakesEveryFileThePlanSends() throws {

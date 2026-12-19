@@ -64,18 +64,16 @@ public struct ShelfSendPlan: Equatable, Sendable {
         }
     }
 
-    /// A file that would pass the message limit is left out and the ones after it are still
-    /// tried, as when they are copied in.
+    /// Each file is measured against the draft alone: one that goes here can still be refused
+    /// when it is read, so it must not take another's place. The import keeps the total.
     private mutating func planChat(_ files: [ShelfSendFile], draftBytes: Int) {
-        var total = draftBytes
+        let limit = ChatAttachmentStore.messageLimit
         for file in files {
             if let error = Self.chatProblem(file) {
                 refuse(file, .chat(error))
-            } else if total + file.byteCount > ChatAttachmentStore.messageLimit {
-                let limit = ChatAttachmentStore.messageLimit
+            } else if draftBytes + file.byteCount > limit {
                 refuse(file, .chat(.overMessageLimit(file.name, limit: limit)))
             } else {
-                total += file.byteCount
                 going.append(file.url)
             }
         }
@@ -105,13 +103,14 @@ public struct ShelfSendPlan: Equatable, Sendable {
         return [UTType.archive, .diskImage, .audiovisualContent].contains { type.conforms(to: $0) }
     }
 
+    /// As in `planChat`: `AttachmentIntake` counts the files that got in.
     private mutating func planReply(_ files: [ShelfSendFile], existingCount: Int) {
         for file in files {
             if let rejection = AttachmentIntake.rejection(
                 name: file.name, path: file.url.path, isRegularFile: file.isRegularFile,
                 isImage: file.type?.conforms(to: .image) == true, byteCount: file.byteCount) {
                 refuse(file, .reply(rejection))
-            } else if existingCount + going.count >= AttachmentIntake.maxAttachments {
+            } else if existingCount >= AttachmentIntake.maxAttachments {
                 refuse(file, .reply(.tooMany(limit: AttachmentIntake.maxAttachments)))
             } else {
                 going.append(file.url)
