@@ -108,6 +108,17 @@ if let index = CommandLine.arguments.firstIndex(of: PerfProbe.flag) {
     PerfProbe.run(scene: scene, seconds: seconds)
     exit(0)
 }
+if let index = CommandLine.arguments.firstIndex(of: PerfReplay.flag) {
+    let arguments = Array(CommandLine.arguments.dropFirst(index + 1))
+    guard arguments.count >= 2 else {
+        FileHandle.standardError.write(
+            Data("usage: ShibaNotch \(PerfReplay.flag) closed|open <socket>\n".utf8))
+        exit(2)
+    }
+    app.setActivationPolicy(.accessory)
+    PerfReplay.run(mode: arguments[0], socketURL: URL(fileURLWithPath: arguments[1]))
+    exit(0)
+}
 #endif
 let delegate = AppDelegate()
 app.delegate = delegate

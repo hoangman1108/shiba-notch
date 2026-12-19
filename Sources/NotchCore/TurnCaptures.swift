@@ -139,7 +139,12 @@ public struct TurnCaptures {
 
     public init(temporaryDirectory: URL = FileManager.default.temporaryDirectory) {
         root = temporaryDirectory.appendingPathComponent("shiba-notch-captures")
-        try? FileManager.default.removeItem(at: root)
+    }
+
+    /// Deletes an earlier run's files. Only for the copy that owns the hook socket, since a
+    /// debug run shares the folder with the installed app.
+    public func removeLeftovers() {
+        LeftoverFolder.discard(root)
     }
 
     public func turns(for sessionId: String) -> [TurnCapture] {

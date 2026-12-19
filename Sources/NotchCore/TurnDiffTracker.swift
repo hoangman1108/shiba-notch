@@ -3,11 +3,22 @@ import Foundation
 /// A tree git wrote for a worktree's whole state: tracked changes and untracked, not ignored
 /// files.
 struct TreeSnapshot: Sendable, Equatable {
-    let worktreeRoot: String
+    let location: WorktreeLocation
     let tree: String
     let objects: TurnObjects
     /// Untracked files over `TurnDiffLimits.maxUntrackedFileBytes`, left out of `tree`.
     let skippedLargeFiles: [String: FileStamp]
+}
+
+struct WorktreeLocation: Sendable, Equatable {
+    let root: String
+    let index: String
+    let objects: String
+
+    /// False once the worktree was removed or moved, which git would report as an error.
+    var exists: Bool {
+        FileManager.default.fileExists(atPath: root + "/.git")
+    }
 }
 
 /// Enough to tell whether a skipped file changed between two snapshots without reading it.
@@ -32,6 +43,13 @@ struct TreeSnapshotter: Sendable {
     /// nil when `cwd` is not inside a git worktree. `objectDirectory` must exist.
     func snapshot(_ cwd: String, objectDirectory: String) async throws -> TreeSnapshot? {
         guard let location = try await locate(cwd) else { return nil }
+        return try await snapshot(location, objectDirectory: objectDirectory)
+    }
+
+    /// Takes a known location, so a Stop does not ask git again where its prompt's worktree is.
+    func snapshot(
+        _ location: WorktreeLocation, objectDirectory: String
+    ) async throws -> TreeSnapshot {
         let objects = TurnObjects(directory: objectDirectory, repository: location.objects)
         let untracked = try await run(location.root, [
             "ls-files", "--others", "--exclude-standard", "-z",
@@ -63,7 +81,7 @@ struct TreeSnapshotter: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tree.isEmpty else { throw TurnDiffError.unexpectedOutput(command: "write-tree") }
         return TreeSnapshot(
-            worktreeRoot: location.root, tree: tree, objects: objects, skippedLargeFiles: large)
+            location: location, tree: tree, objects: objects, skippedLargeFiles: large)
     }
 
     /// Regular files only: a symlink is stored as its target path, and a nested repo shows as
@@ -107,15 +125,11 @@ struct TreeSnapshotter: Sendable {
     }
 
     func diff(from base: TreeSnapshot, to head: TreeSnapshot) async throws -> TurnDiff {
-        let root = base.worktreeRoot
-        let range = Self.diffFlags + [base.tree, head.tree]
-        async let numstat = run(root, ["diff-tree", "--numstat"] + range, objects: base.objects)
-        async let names = run(root, ["diff-tree", "--name-status"] + range, objects: base.objects)
+        let changes = try await changes(from: base, to: head)
         // A file over the cap on one side only would show as added or deleted.
         let skipped = Set(base.skippedLargeFiles.keys).union(head.skippedLargeFiles.keys)
-        let counts = TurnDiffParser.counts(try await numstat).filter { !skipped.contains($0.key) }
-        let statuses = TurnDiffParser.statuses(try await names)
-            .filter { !skipped.contains($0.path) }
+        let counts = changes.counts.filter { !skipped.contains($0.key) }
+        let statuses = changes.statuses.filter { !skipped.contains($0.path) }
         var insertions = 0
         var deletions = 0
         for count in counts.values {
@@ -132,12 +146,24 @@ struct TreeSnapshotter: Sendable {
                 insertions: count?.insertions ?? nil, deletions: count?.deletions ?? nil)
         }
         return TurnDiff(
-            worktreeRoot: base.worktreeRoot, baseTree: base.tree, headTree: head.tree,
+            worktreeRoot: base.location.root, baseTree: base.tree, headTree: head.tree,
             objects: base.objects,
             summary: TurnDiffSummary(
                 filesChanged: statuses.count, insertions: insertions, deletions: deletions,
                 largeFilesSkipped: changedSkipped.count),
             files: Array(files))
+    }
+
+    /// Equal trees hold equal files, so a turn that changed nothing starts no git.
+    private func changes(
+        from base: TreeSnapshot, to head: TreeSnapshot
+    ) async throws -> TurnDiffParser.Changes {
+        guard base.tree != head.tree else { return TurnDiffParser.Changes() }
+        let output = try await run(
+            base.location.root,
+            ["diff-tree", "--raw", "--numstat"] + Self.diffFlags + [base.tree, head.tree],
+            objects: base.objects)
+        return TurnDiffParser.changes(output)
     }
 
     func patch(_ diff: TurnDiff, path: String) async throws -> FilePatch {
@@ -154,13 +180,7 @@ struct TreeSnapshotter: Sendable {
         "-r", "-z", "--no-renames", "--no-color", "--no-ext-diff", "--ignore-submodules=all",
     ]
 
-    private struct Location {
-        let root: String
-        let index: String
-        let objects: String
-    }
-
-    private func locate(_ cwd: String) async throws -> Location? {
+    func locate(_ cwd: String) async throws -> WorktreeLocation? {
         let output: Data
         do {
             output = try await git.run(in: cwd, [
@@ -177,7 +197,8 @@ struct TreeSnapshotter: Sendable {
         func absolute(_ path: String) -> String {
             URL(fileURLWithPath: path, relativeTo: base).standardizedFileURL.path
         }
-        return Location(root: lines[0], index: absolute(lines[1]), objects: absolute(lines[2]))
+        return WorktreeLocation(
+            root: lines[0], index: absolute(lines[1]), objects: absolute(lines[2]))
     }
 
     /// The object directory and index are swapped through the environment.
@@ -234,8 +255,13 @@ public actor TurnDiffTracker {
             git: GitCommand(runner: runner, gitPath: gitPath),
             temporaryDirectory: temporaryDirectory)
         objectsRoot = temporaryDirectory.appendingPathComponent("shiba-notch-turn-objects")
-        // Left over when the app quit or crashed mid-session; nothing refers to them now.
-        try? FileManager.default.removeItem(at: objectsRoot)
+    }
+
+    /// Deletes what a quit or crash mid-session left over. Only for the copy that owns the hook
+    /// socket: a debug run or a test shares the folder with the installed app, whose turns
+    /// would lose their objects.
+    public nonisolated func removeLeftovers() {
+        LeftoverFolder.discard(objectsRoot)
     }
 
     /// Returns once the snapshot is written. The hook server answers a hook only after its
@@ -307,10 +333,16 @@ public actor TurnDiffTracker {
     }
 
     private func diffSinceSnapshot(_ turn: PendingTurn) async throws -> TurnDiff? {
-        guard let base = try await turn.task.value.get(),
-            let head = try await snapshotter.snapshot(
-                base.worktreeRoot, objectDirectory: base.objects.directory)
-        else { return nil }
+        guard let base = try await turn.task.value.get(), base.location.exists else { return nil }
+        let head: TreeSnapshot
+        do {
+            head = try await snapshotter.snapshot(
+                base.location, objectDirectory: base.objects.directory)
+        } catch let error as ProcessRunnerError {
+            // A linked worktree keeps its `.git` file when its main checkout goes away.
+            guard try await snapshotter.locate(base.location.root) != nil else { return nil }
+            throw error
+        }
         return try await snapshotter.diff(from: base, to: head)
     }
 

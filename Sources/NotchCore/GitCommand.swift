@@ -77,7 +77,8 @@ struct GitCommand: Sendable {
         let overrides = Self.fixedOverrides + (filters?.overrides ?? [])
         let assignments = Self.assignments(overrides) + Self.noTransport
             + environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
-        let launch = [Self.sandboxExecPath, "-p", try await sandboxProfile(), gitPath]
+        let sandbox = try await sandboxProfile()
+        let launch = [Self.sandboxExecPath, "-p", sandbox.text, sandbox.realGit]
         let gitArguments = ["-C", directory] + arguments
         do {
             return try await runner.run(Self.envPath, assignments + launch + gitArguments)
@@ -148,18 +149,17 @@ struct GitCommand: Sendable {
     }
 
     /// Rebuilt when the toolchain changes or the git it allowed is gone (Xcode deleted, so
-    /// xcrun falls back to the Command Line Tools): a stale profile would deny the git the
-    /// shim now starts.
-    private func sandboxProfile() async throws -> String {
+    /// xcrun falls back to the Command Line Tools): a stale profile would start the old git.
+    private func sandboxProfile() async throws -> Profile {
         let current = toolchain(gitPath)
         if let cached = profile.value.withLock({ $0 }), cached.toolchain == current,
             FileManager.default.fileExists(atPath: cached.realGit)
         {
-            return cached.text
+            return cached
         }
         let built = try await buildProfile(for: current)
         profile.value.withLock { $0 = built }
-        return built.text
+        return built
     }
 
     /// `--exec-path` is answered before git looks for a repository, so this one call runs
@@ -173,9 +173,15 @@ struct GitCommand: Sendable {
                 command: "\(gitPath) --exec-path",
                 reason: "printed \(execPath.debugDescription), not an absolute path")
         }
+        let realGit = Self.realGit(execPath: execPath)
+        guard FileManager.default.isExecutableFile(atPath: realGit) else {
+            throw ProcessRunnerError.launchFailed(
+                command: "\(gitPath) --exec-path",
+                reason: "printed \(execPath), but there is no git at \(realGit)")
+        }
         return Profile(
-            toolchain: toolchain, realGit: Self.realGit(execPath: execPath),
-            text: Self.profile(gitPath: gitPath, execPath: execPath))
+            toolchain: toolchain, realGit: realGit,
+            text: Self.profile(realGit: realGit, execPath: execPath))
     }
 
     private struct Profile: Sendable {
@@ -188,18 +194,13 @@ struct GitCommand: Sendable {
         resolved(resolved(execPath) + "/../../bin/git")
     }
 
-    /// The git binary may be a shim (`/usr/bin/git` runs Xcode's git through `xcrun`) or a
-    /// symlink, so both the given path and the real ones are allowed. Nothing else may be
-    /// started: no shell, so no filter, hook, fsmonitor, pager, editor or credential helper.
-    static func profile(gitPath: String, execPath: String) -> String {
-        let execDirectory = resolved(execPath)
-        var literals = [gitPath, resolved(gitPath), realGit(execPath: execPath)]
-        if gitPath == "/usr/bin/git" { literals.append("/usr/bin/xcrun") }
-        var unique: [String] = []
-        for path in literals where !unique.contains(path) { unique.append(path) }
-        let allowed = unique.map { "(literal \(quoted($0)))" }.joined(separator: " ")
-        return "(version 1)(allow default)(deny process-exec)"
-            + "(allow process-exec \(allowed) (subpath \(quoted(execDirectory))))"
+    /// git is started directly, not through Apple's `/usr/bin/git` shim, whose lookup costs more
+    /// CPU than most of these commands. Nothing else may be started: no shell, so no filter,
+    /// hook, fsmonitor, pager, editor or credential helper.
+    static func profile(realGit: String, execPath: String) -> String {
+        "(version 1)(allow default)(deny process-exec)"
+            + "(allow process-exec (literal \(quoted(realGit)))"
+            + " (subpath \(quoted(resolved(execPath)))))"
     }
 
     /// realpath, not `resolvingSymlinksInPath`: Foundation maps /private/var back to /var, and

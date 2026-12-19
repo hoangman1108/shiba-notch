@@ -104,7 +104,8 @@ final class AppModel {
     var cleanableWorktrees: [String: CleanableWorktree] = [:]
     var freedWorktrees: [String: DiskUsage?] = [:]
     @ObservationIgnored let gitResolver = GitContextResolver(runner: ProcessRunner())
-    @ObservationIgnored let turnDiffs = TurnDiffTracker()
+    /// Replaced by the perf replay with one in a scratch folder, which no other copy clears.
+    @ObservationIgnored var turnDiffs = TurnDiffTracker()
     @ObservationIgnored var prLookup: PRLookup?
     let cleaner = CleanerModel()
     /// Replaced by the shot run with one answered by made-up simctl output.
@@ -316,6 +317,8 @@ final class AppModel {
             simulatorRoute: makeSimulatorRoute()
         )
         try server.start()
+        turnDiffs.removeLeftovers()
+        turnCaptures.removeLeftovers()
         let store = attachmentStore
         let cutoff = Date().addingTimeInterval(-Self.attachmentLifetime)
         Task.detached(priority: .utility) { store.removeStale(olderThan: cutoff) }
@@ -702,6 +705,17 @@ extension AppModel {
         gitContexts = state.gitContexts
         gitResolvedCwds = Set(state.events.map(\.event.cwd))
         prLookups = state.prLookups
+    }
+
+    /// Feeds hook events through `handle(_:)` without the pull request polling, which would
+    /// call gh, or the installed copy's socket.
+    func startReplayServer(at socketURL: URL) throws -> HookServer {
+        let server = HookServer(
+            socketURL: socketURL, broker: ApprovalBroker(), approvalWindow: .seconds(1),
+            onEvent: { [weak self] event in await self?.handle(event) },
+            snapshot: { [weak self] in await self?.snapshot() ?? Data() })
+        try server.start()
+        return server
     }
 }
 #endif

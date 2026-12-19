@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import NotchCore
 
@@ -68,6 +69,70 @@ import Testing
         #expect(diff.baseTree == diff.headTree)
         let headTree = try await git("rev-parse", "HEAD^{tree}")
         #expect(diff.baseTree == headTree.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    @Test func stopAsksGitOnlyForWhatThePromptDidNot() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let counting = CountingRunner()
+        let counted = TurnDiffTracker(runner: counting, temporaryDirectory: root)
+        await counted.promptSubmitted(sessionId: "s", cwd: repo)
+        counting.commands.withLock { $0 = [] }
+        try await counted.stopped(sessionId: "s")
+        #expect(counting.commands.withLock { $0 } == ["ls-files", "config", "add", "write-tree"])
+        try write("b.txt", "b\n")
+        counting.commands.withLock { $0 = [] }
+        let diff = try await counted.stopped(sessionId: "s")
+        #expect(diff?.files.map(\.path) == ["b.txt"])
+        #expect(counting.commands.withLock { $0 }
+            == ["ls-files", "config", "add", "write-tree", "diff-tree"])
+    }
+
+    @Test func worktreeRemovedMidTurnEndsWithoutADiffOrError() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try await turn { try FileManager.default.removeItem(atPath: repo) }
+        #expect(diff == nil)
+    }
+
+    @Test func mainCheckoutMovedMidTurnEndsWithoutADiffOrError() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let linked = root.appendingPathComponent("linked").path
+        try await git("worktree", "add", "-q", "-b", "feat", linked)
+        let diff = try await turn(cwd: linked) {
+            try FileManager.default.moveItem(atPath: repo, toPath: repo + "-moved")
+        }
+        #expect(diff == nil)
+    }
+
+    @Test func anotherCopyStartingMidTurnKeepsTheSnapshot() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try await turn {
+            _ = TurnDiffTracker(temporaryDirectory: root)
+            try write("b.txt", "b\n")
+        }
+        #expect(diff?.files.map(\.path) == ["b.txt"])
+    }
+
+    @Test func removeLeftoversDeletesAnEarlierRunsObjects() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        _ = try await turn { try write("b.txt", "b\n") }
+        let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
+        TurnDiffTracker(temporaryDirectory: root).removeLeftovers()
+        #expect(!FileManager.default.fileExists(atPath: objects))
+    }
+
+    @Test func leftoversOfACutShortDeletionGoAndOtherFoldersStay() throws {
+        defer { cleanUp() }
+        try write("x", "x", in: root.path + "/objects-old-1")
+        try write("x", "x", in: root.path + "/objects-old-2")
+        try write("x", "x", in: root.path + "/objects")
+        LeftoverFolder.deleteAll(in: root, prefix: "objects-old-")
+        let left = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        #expect(left.sorted() == ["objects", "repo"])
     }
 
     @Test func modifiedAddedAndDeletedFilesAreCounted() async throws {
@@ -387,20 +452,28 @@ import Testing
         Data(fields.joined(separator: "\0").utf8 + [0])
     }
 
-    @Test func statusesPairLetterAndPath() {
-        let data = nul(["M", "a.txt", "A", "dir/b c.txt", "D", "gone", "T", "link"])
-        let parsed = TurnDiffParser.statuses(data).map { "\($0.status) \($0.path)" }
-        #expect(parsed == [
+    private let header = ":100644 100644 ed09eb4 cf97317 "
+
+    @Test func changesPairStatusesAndCounts() {
+        let changes = TurnDiffParser.changes(nul([
+            header + "M", "a.txt", header + "A", "dir/b c.txt", header + "D", "gone",
+            header + "T", "link", header + "M", "img.png", header + "M", ":odd\tname",
+            "3\t1\ta.txt", "2\t0\tdir/b c.txt", "0\t9\tgone", "1\t1\tlink", "-\t-\timg.png",
+            "0\t4\t:odd\tname",
+        ]))
+        #expect(changes.statuses.map { "\($0.status) \($0.path)" } == [
             "modified a.txt", "added dir/b c.txt", "deleted gone", "typeChanged link",
+            "modified img.png", "modified :odd\tname",
         ])
+        #expect(changes.counts["a.txt"]?.insertions == 3)
+        #expect(changes.counts["a.txt"]?.deletions == 1)
+        #expect(changes.counts["img.png"]?.insertions == nil)
+        #expect(changes.counts[":odd\tname"]?.deletions == 4)
     }
 
-    @Test func countsReadBinaryAsNil() {
-        let counts = TurnDiffParser.counts(nul(["3\t1\ta.txt", "-\t-\timg.png", "0\t0\ttab\tname"]))
-        #expect(counts["a.txt"]?.insertions == 3)
-        #expect(counts["a.txt"]?.deletions == 1)
-        #expect(counts["img.png"]?.insertions == nil)
-        #expect(counts["tab\tname"]?.deletions == 0)
+    @Test func noOutputMeansNoChanges() {
+        let changes = TurnDiffParser.changes(Data())
+        #expect(changes.statuses.isEmpty && changes.counts.isEmpty)
     }
 
     @Test func patchIsCutAtALineBreak() {
@@ -527,6 +600,21 @@ import Testing
         #expect(!CleanWorktree.isEligible(sessionEnded: true, pr: merged, row: nil, inUse: false))
         #expect(!CleanWorktree.isEligible(
             sessionEnded: true, pr: nil, row: safeRow(), inUse: false))
+    }
+}
+
+/// Runs git and notes its subcommands.
+private final class CountingRunner: CommandRunner {
+    let commands = Mutex<[String]>([])
+    private static let known = [
+        "rev-parse", "ls-files", "config", "add", "write-tree", "diff-tree",
+    ]
+
+    func run(_ executable: String, _ arguments: [String]) async throws -> Data {
+        if let command = arguments.first(where: Self.known.contains) {
+            commands.withLock { $0.append(command) }
+        }
+        return try await ProcessRunner().run(executable, arguments)
     }
 }
 
