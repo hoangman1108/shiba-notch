@@ -318,21 +318,25 @@ import Testing
         #expect(toolchain.gitBinary == "/usr/bin/git")
     }
 
-    /// Real git: a profile built for one developer directory denies the other's git, which
-    /// is what a stale cache did after `xcode-select -s`.
-    @Test(.enabled(if: FileManager.default.fileExists(
-        atPath: "/Library/Developer/CommandLineTools/usr/bin/git")
-        && FileManager.default.fileExists(atPath: "/Applications/Xcode.app/Contents/Developer")))
-    func profileForOneDeveloperDirectoryDeniesTheOther() async throws {
-        let git = GitCommand(runner: ProcessRunner(), gitPath: "/usr/bin/git")
-        let directory = FileManager.default.temporaryDirectory.path
-        _ = try await git.run(
-            in: directory, ["--version"],
-            environment: ["DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"])
-        await #expect(throws: ProcessRunnerError.self) {
-            _ = try await git.run(
-                in: directory, ["--version"],
-                environment: ["DEVELOPER_DIR": "/Library/Developer/CommandLineTools"])
-        }
+    /// Real git: the shim would pick a git again on every call, from an environment the
+    /// profile was not built for.
+    @Test func startsTheRealGitAndAllowsNoShim() async throws {
+        let runner = RecordingRunner()
+        let git = GitCommand(runner: runner, gitPath: "/usr/bin/git")
+        _ = try await git.run(in: FileManager.default.temporaryDirectory.path, ["--version"])
+        let launch = try #require(runner.launches.withLock { $0.last })
+        let profile = try #require(launch.first { $0.hasPrefix("(version 1)") })
+        #expect(!launch.contains("/usr/bin/git"))
+        #expect(!profile.contains("\"/usr/bin/git\""))
+        #expect(!profile.contains("xcrun"))
+    }
+}
+
+private final class RecordingRunner: CommandRunner {
+    let launches = Mutex<[[String]]>([])
+
+    func run(_ executable: String, _ arguments: [String]) async throws -> Data {
+        launches.withLock { $0.append([executable] + arguments) }
+        return try await ProcessRunner().run(executable, arguments)
     }
 }
