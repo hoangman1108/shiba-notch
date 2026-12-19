@@ -84,7 +84,9 @@ struct ShelfZipTests {
         ("ditto: Cannot get the real path for source",
          ShelfFileFailure(name: "a.txt", reason: "Cannot get the real path for source")),
     ])
-    func aFailureNamesTheFileAndLeavesNoZip(stderr: String, failure: ShelfFileFailure) async throws {
+    func aFailureNamesTheFileAndLeavesNoZip(
+        stderr: String, failure: ShelfFileFailure
+    ) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let source = try file("a.txt")
         let runner = FailingRunner(error: ProcessRunnerError.nonZeroExit(

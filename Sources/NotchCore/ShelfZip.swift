@@ -35,7 +35,8 @@ public enum ShelfZip {
             throw failure
         } catch {
             throw failure(
-                error, zipping: files.count == 1 ? files[0].lastPathComponent : zip.lastPathComponent)
+                error,
+                zipping: files.count == 1 ? files[0].lastPathComponent : zip.lastPathComponent)
         }
     }
 

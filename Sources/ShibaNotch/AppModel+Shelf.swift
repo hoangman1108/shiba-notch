@@ -138,7 +138,7 @@ extension AppModel {
     func removeFromShelf(_ ids: Set<UUID>) {
         let count = shelf.items.count { ids.contains($0.id) }
         guard count > 0 else { return }
-        // Before the removal, so a file of the app's own is not deleted while Undo can bring it back.
+        // Before the removal, so the app's own files are not deleted while Undo can restore them.
         shelfNotice = ShelfNotice(
             text: count == 1
                 ? "Took 1 file off the shelf." : "Took \(count) files off the shelf.",

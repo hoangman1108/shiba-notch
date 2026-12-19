@@ -226,15 +226,17 @@ extension AppModel {
         if isMove { relocateShelfFiles(outcome.done) }
         let folder = "“\(transfer.folder.lastPathComponent)”"
         let done = outcome.done.map(\.from)
+        let verb = isMove ? "Moved" : "Copied"
         let text = Self.sentences(
             outcome.wasCancelled ? "Stopped." : nil,
-            done.isEmpty ? nil : "\(isMove ? "Moved" : "Copied") \(Self.naming(done)) to \(folder).",
+            done.isEmpty ? nil : "\(verb) \(Self.naming(done)) to \(folder).",
             plan.skipped.isEmpty
                 ? nil : "Skipped \(Self.naming(plan.skipped)): the name is taken.",
             plan.alreadyThere.isEmpty
                 ? nil : "Already in \(folder): \(Self.naming(plan.alreadyThere)).",
             plan.insideItself.isEmpty
-                ? nil : "Skipped \(Self.naming(plan.insideItself)): a folder can't go inside itself.",
+                ? nil
+                : "Skipped \(Self.naming(plan.insideItself)): a folder can't go inside itself.",
             Self.problem(isMove ? "move" : "copy", outcome.failures),
             note)
         showLateNotice(ShelfNotice(
