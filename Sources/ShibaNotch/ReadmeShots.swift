@@ -171,8 +171,9 @@ private enum WelcomeShot {
     }
 }
 
-/// Five made-up files gathered from different folders, two of them selected. None is on disk:
-/// their sizes and kinds are staged, and the icons come from their extensions.
+/// Three shelves; the one shown holds five made-up files from different folders, two of them
+/// selected. None is on disk: their sizes and kinds are staged, and the icons come from their
+/// extensions.
 @MainActor
 enum ShelfShot {
     static func stage(_ model: AppModel, now: Date) {
@@ -185,17 +186,29 @@ enum ShelfShot {
             ("Documents/notes/copy-deck.txt", "Plain Text", 12_000),
         ]
         model.shelfStore = ShelfStore(
-            fileURL: FileManager.default.temporaryDirectory
-                .appendingPathComponent("ShibaNotch-shot-\(UUID().uuidString)/Shelf.json"))
-        var shelf = Shelf()
-        let items = shelf.add(
+            folder: FileManager.default.temporaryDirectory
+                .appendingPathComponent("ShibaNotch-shot-\(UUID().uuidString)"))
+        var board = ShelfBoard()
+        board.rename(board.activeID, to: "Send to design")
+        board.setPinned(true, board.activeID)
+        let items = board.add(
             files.map { URL(fileURLWithPath: "\(home)/\($0.0)") },
             now: now.addingTimeInterval(-600))
         for (item, file) in zip(items, files) {
             model.stagedShelfFacts[item.id] = ShelfFileFacts(
                 exists: true, kind: file.1, size: file.2)
         }
-        model.shelf = shelf
+        let shown = board.activeID
+        board.addShelf(named: "Invoices Dec")
+        board.add((1042...1044).map {
+            URL(fileURLWithPath: "\(home)/Downloads/invoice-\($0).pdf")
+        })
+        board.addShelf(named: "Clipboard")
+        board.add(["Copied image.png", "Copied text.txt"].map {
+            URL(fileURLWithPath: "\(home)/Desktop/\($0)")
+        })
+        board.select(shown)
+        model.shelves = board
         if items.count > 2 { model.shelfSelection = [items[0].id, items[2].id] }
     }
 }

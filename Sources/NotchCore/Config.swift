@@ -51,9 +51,9 @@ public enum NotchPaths {
             .appendingPathComponent("Library/Application Support/ShibaNotch/Attachments")
     }
 
-    /// The files on the shelf, saved as references; see `ShelfStore`.
-    public static var shelfURL: URL {
+    /// Holds the shelves and the files saved for them; see `ShelfStore`.
+    public static var shelfFolder: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/ShibaNotch/Shelf.json")
+            .appendingPathComponent("Library/Application Support/ShibaNotch")
     }
 }

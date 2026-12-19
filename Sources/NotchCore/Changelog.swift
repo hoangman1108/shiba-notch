@@ -46,6 +46,10 @@ public enum Changelog {
                   pullRequest: 50, media: .screenshot("banner-welcome.png")),
         ]),
         Day(isoDate: "2026-12-19", entries: [
+            Entry("Keep several shelves. Switch, rename and pin them from the chips, drag rows "
+                + "between them, drop files on a new one, or make one from the clipboard. "
+                + "Shelves you don't pin clear themselves after 24 hours; Settings changes that.",
+                  pullRequest: 49, media: .screenshot("panel-shelf.png")),
             Entry("Settings has a sidebar with General, Appearance, Agents and What's new. "
                 + "Avatars, the menu bar icon and the header drink moved to Appearance, and "
                 + "agent files moved to Agents.", pullRequest: 48),

@@ -31,7 +31,7 @@ extension AppModel {
             .inbox: TabCount(value: blocking > 0 ? blocking : items.count, isUrgent: blocking > 0),
             .sessions: TabCount(value: sessions.count),
             .prs: TabCount(value: prs.filter(\.needsMyAction).count),
-            .shelf: TabCount(value: shelf.items.count),
+            .shelf: TabCount(value: shelves.fileCount),
         ]
     }
 
@@ -64,6 +64,7 @@ extension AppModel {
     func panelWillExpand() {
         selectedAgentID = nil
         clearFreedWorktrees()
+        clearExpiredShelves()
         if !approvals.isEmpty { panelTab = .inbox }
         if !panelTab.isShipped { panelTab = .sessions }
         if panelTab != .device, simulator.wasOpened {

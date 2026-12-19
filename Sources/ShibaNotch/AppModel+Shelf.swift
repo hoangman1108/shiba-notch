@@ -12,8 +12,8 @@ struct ShelfRenameUndo: Equatable {
 
 enum ShelfUndo: Equatable {
     case rename(ShelfRenameUndo)
-    /// The whole list as it was before files were taken off.
-    case removal([ShelfItem])
+    /// The shelf as it was before files were taken off.
+    case removal(Shelf)
 }
 
 /// One line pinned under the shelf: what just happened, or why it didn't.
@@ -27,7 +27,10 @@ extension AppModel {
     nonisolated private static let shelfLog = Logger(
         subsystem: "dev.shiba.notch", category: "shelf")
 
-    /// The shelf in its chosen order.
+    /// The shelf on screen.
+    var shelf: Shelf { shelves.active }
+
+    /// The active shelf in its chosen order.
     var shelfItems: [ShelfItem] {
         shelf.sorted { shelfFacts(for: $0) }
     }
@@ -48,17 +51,27 @@ extension AppModel {
             size: bytes.map(Int64.init))
     }
 
-    func saveShelf() {
+    /// Saves the board, lets go of the clipboard files no shelf lists any more, and drops a
+    /// selection or an open name field whose row left the screen.
+    func shelvesChanged(from old: ShelfBoard) {
         do {
-            try shelfStore.save(shelf)
+            try shelfStore.save(shelves)
         } catch {
-            Self.shelfLog.error("could not save the shelf: \(error.localizedDescription)")
+            Self.shelfLog.error("could not save the shelves: \(error.localizedDescription)")
         }
+        unlistedClipboardFiles += shelfStore.clipboard.dropped(from: old, to: shelves)
+        deleteUnlistedClipboardFiles()
+        let shown = Set(shelf.items.map(\.id))
+        if !shelfSelection.isSubset(of: shown) { shelfSelection.formIntersection(shown) }
+        if let renaming = shelfRenamingID, !shown.contains(renaming) { shelfRenamingID = nil }
     }
 
-    func addToShelf(_ urls: [URL]) {
+    /// Nil makes a new shelf for the files.
+    func addToShelf(_ urls: [URL], shelfID: UUID?) {
         guard !urls.isEmpty else { return }
-        let added = shelf.add(urls)
+        var board = shelves
+        let added = board.add(urls, to: shelfID ?? board.addShelf())
+        shelves = board
         if added.isEmpty {
             shelfNotice = ShelfNotice(
                 text: urls.count == 1
@@ -69,20 +82,27 @@ extension AppModel {
         }
     }
 
-    /// Files dropped anywhere on the open panel land on the shelf, and the panel shows it.
+    /// Files dropped anywhere on the open panel land on a shelf, and the panel shows its tab.
     /// Returns false when the drag holds no files, so the drop is refused.
-    func dropOnShelf(_ providers: [NSItemProvider]) -> Bool {
+    func dropOnShelf(_ providers: [NSItemProvider], target: ShelfDropTarget) -> Bool {
         let files = providers.filter {
             $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
         }
         guard !files.isEmpty else { return false }
         showShelfForDrop()
+        shelfOffersDropZones = false
+        // Read now: the files load in the background, and the user may switch shelves meanwhile.
+        let shelfID: UUID? = switch target {
+        case .active: shelves.activeID
+        case .newShelf: nil
+        case .shelf(let id): id
+        }
         Task {
             var urls: [URL] = []
             for provider in files {
                 if let url = await Self.shelfFileURL(from: provider) { urls.append(url) }
             }
-            addToShelf(urls)
+            addToShelf(urls, shelfID: shelfID)
         }
         return true
     }
@@ -102,30 +122,58 @@ extension AppModel {
         }
     }
 
+    /// Takes rows off the active shelf; the files themselves stay where they are.
     func removeFromShelf(_ ids: Set<UUID>) {
-        let previous = shelf.items
-        shelf.remove(ids)
-        noteRemoval(from: previous)
-        shelfSelection.subtract(ids)
-        if let renaming = shelfRenamingID, ids.contains(renaming) { shelfRenamingID = nil }
-    }
-
-    /// Takes every file off the shelf; the files themselves stay where they are.
-    func clearShelf() {
-        let previous = shelf.items
-        shelf.removeAll()
-        shelfSelection = []
-        shelfRenamingID = nil
-        noteRemoval(from: previous)
-    }
-
-    private func noteRemoval(from previous: [ShelfItem]) {
-        let count = previous.count - shelf.items.count
+        let count = shelf.items.count { ids.contains($0.id) }
         guard count > 0 else { return }
+        // Before the removal, so a clipboard file is not deleted while Undo can bring it back.
         shelfNotice = ShelfNotice(
             text: count == 1
                 ? "Took 1 file off the shelf." : "Took \(count) files off the shelf.",
-            undo: .removal(previous))
+            undo: .removal(shelf))
+        shelves.remove(ids)
+    }
+
+    func shelfClearDate(_ shelf: Shelf) -> Date? {
+        shelf.clearDate(lifetime: shelfLifetime.interval, emptyLifetime: emptyShelfLifetime)
+    }
+
+    private var emptyShelfLifetime: TimeInterval? {
+        removesEmptyShelves ? ShelfLifetime.day.interval : nil
+    }
+
+    /// Runs when the panel opens and once a minute; changes nothing unless a shelf is due.
+    func clearExpiredShelves(now: Date = Date()) {
+        let lifetime = shelfLifetime.interval
+        guard !shelves.expired(
+            now: now, lifetime: lifetime, emptyLifetime: emptyShelfLifetime).isEmpty
+        else { return }
+        shelves.clearExpired(now: now, lifetime: lifetime, emptyLifetime: emptyShelfLifetime)
+    }
+
+    func restartExpiredShelves(now: Date = Date()) {
+        shelves.restartExpired(
+            now: now, lifetime: shelfLifetime.interval, emptyLifetime: emptyShelfLifetime)
+    }
+
+    func clearShelf() {
+        removeFromShelf(Set(shelf.items.map(\.id)))
+    }
+
+    func loadShelves() {
+        do {
+            shelves = try shelfStore.load()
+        } catch {
+            Self.shelfLog.error("could not read the saved shelves: \(error)")
+            do {
+                guard let kept = try shelfStore.setAsideUnreadable() else { return }
+                shelfNotice = ShelfNotice(
+                    text: "Couldn't read your saved shelves. The list is kept as "
+                        + "“\(kept.lastPathComponent)”.")
+            } catch {
+                Self.shelfLog.error("could not set the saved shelves aside: \(error)")
+            }
+        }
     }
 
     func undoShelf(_ undo: ShelfUndo) {
@@ -133,9 +181,104 @@ extension AppModel {
         case .rename(let rename):
             undoShelfRename(rename)
         case .removal(let previous):
-            shelf.restore(previous)
+            shelves.restore(previous)
             shelfNotice = nil
         }
+    }
+
+    /// Deletes the saved clipboard files that left every shelf, except those the notice's Undo
+    /// can still put back.
+    func deleteUnlistedClipboardFiles() {
+        unlistedClipboardFiles = ShelfClipboard.files(
+            unlistedClipboardFiles, notIn: shelves.items)
+        guard !unlistedClipboardFiles.isEmpty else { return }
+        var restorable: [ShelfItem] = []
+        if case .removal(let shelf) = shelfNotice?.undo { restorable = shelf.items }
+        for file in ShelfClipboard.files(unlistedClipboardFiles, notIn: restorable) {
+            unlistedClipboardFiles.removeAll { $0 == file }
+            do {
+                try shelfStore.clipboard.delete(file)
+            } catch {
+                Self.shelfLog.error("could not delete a saved clipboard file: \(error)")
+            }
+        }
+    }
+
+    /// Makes a shelf from what is copied: files stay where they are, an image or text is written
+    /// to a file of its own first.
+    func addShelfFromClipboard() {
+        do {
+            guard let files = try clipboardFiles() else { return }
+            var board = shelves
+            board.add(files, to: board.addShelf(named: "Clipboard"))
+            shelves = board
+            shelfNotice = nil
+        } catch {
+            shelfNotice = ShelfNotice(
+                text: "Couldn't save what is copied: \(error.localizedDescription)")
+        }
+    }
+
+    /// Nil, with a notice, when nothing copied can go on a shelf.
+    private func clipboardFiles() throws -> [URL]? {
+        let pasteboard = NSPasteboard.general
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        let content = ShelfClipboard.content(
+            types: Set((pasteboard.types ?? []).map(\.rawValue)),
+            files: pasteboard.readObjects(forClasses: [NSURL.self], options: options)
+                as? [URL] ?? [],
+            text: pasteboard.string(forType: .string),
+            image: { Self.pngData(in: pasteboard) })
+        let clipboard = shelfStore.clipboard
+        switch content {
+        case .files(let urls):
+            return urls
+        case .text(let text):
+            return [try clipboard.save(
+                Data(text.utf8), name: "Copied text", fileExtension: "txt")]
+        case .image(let png):
+            return [try clipboard.save(png, name: "Copied image", fileExtension: "png")]
+        case .concealed:
+            shelfNotice = ShelfNotice(
+                text: "What is copied is marked as a password, so it was not saved.")
+        case .nothing:
+            shelfNotice = ShelfNotice(
+                text: "Nothing to add. Copy files, an image or text first.")
+        }
+        return nil
+    }
+
+    private static func pngData(in pasteboard: NSPasteboard) -> Data? {
+        if let png = pasteboard.data(forType: .png) { return png }
+        guard let tiff = pasteboard.data(forType: .tiff) else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+    }
+
+    /// The name field takes typing, so the panel is pinned while it is open.
+    func beginRenamingShelf(_ id: UUID) {
+        onPinForTyping?()
+        shelfRenamingShelfID = id
+    }
+
+    func renameShelf(_ id: UUID, to name: String) {
+        shelfRenamingShelfID = nil
+        shelves.rename(id, to: name)
+    }
+
+    /// Takes the shelf and its list away; the files themselves stay where they are.
+    func deleteShelf(_ id: UUID) {
+        guard let deleted = shelves.shelves.first(where: { $0.id == id }) else { return }
+        // Before the deletion, as in `removeFromShelf`.
+        shelfNotice = deleted.isEmpty
+            ? nil
+            : ShelfNotice(text: "Deleted “\(deleted.name)”.", undo: .removal(deleted))
+        shelves.delete(id)
+    }
+
+    /// The selection when `item` is part of it, as when dragging.
+    func moveToShelf(_ target: UUID, from item: ShelfItem) {
+        let ids = shelfSelection.contains(item.id) ? shelfSelection : [item.id]
+        shelves.move(ids, to: target)
     }
 
     func toggleShelfSelection(_ id: UUID) {
@@ -164,10 +307,9 @@ extension AppModel {
     }
 
     /// Dragging a selected row drags the whole selection; an unselected row goes alone.
-    func shelfDragURLs(from item: ShelfItem) -> [URL] {
+    func shelfDragItems(from item: ShelfItem) -> [ShelfItem] {
         guard shelfFacts(for: item).exists else { return [] }
-        guard shelfSelection.contains(item.id) else { return [item.url] }
-        return shelfDragItems.map(\.url)
+        return shelfSelection.contains(item.id) ? shelfDragItems : [item]
     }
 
     /// Quick Look over the files still on disk, starting at `item`; the arrow keys move along
@@ -215,7 +357,7 @@ extension AppModel {
             guard target != item.url else { return }
             do {
                 try Self.moveFile(from: item.url, to: target)
-                shelf.move(id, to: target)
+                shelves.relocate(from: source, to: target)
                 shelfNotice = ShelfNotice(
                     text: "Renamed to “\(target.lastPathComponent)”.",
                     undo: .rename(ShelfRenameUndo(id: id, from: item.url, to: target)))
@@ -229,7 +371,7 @@ extension AppModel {
     private func undoShelfRename(_ undo: ShelfRenameUndo) {
         do {
             try Self.moveFile(from: undo.to, to: undo.from)
-            shelf.move(undo.id, to: undo.from)
+            shelves.relocate(from: undo.to, to: undo.from)
             shelfNotice = ShelfNotice(text: "Renamed back to “\(undo.from.lastPathComponent)”.")
         } catch {
             shelfNotice = ShelfNotice(

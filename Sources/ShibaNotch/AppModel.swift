@@ -104,21 +104,44 @@ final class AppModel {
     var agentHooks = AgentHooksModel()
     var codexHooks = AgentHooksModel.codex()
     /// Files gathered from anywhere to move or send together; saved on every change.
-    var shelf = Shelf() {
+    var shelves = ShelfBoard() {
         didSet {
-            guard shelf != oldValue else { return }
-            saveShelf()
+            guard shelves != oldValue else { return }
+            shelvesChanged(from: oldValue)
             refreshCollapsedNotch()
         }
     }
+    /// Rows selected on the active shelf.
     var shelfSelection: Set<UUID> = []
     /// The row whose name field is open.
     var shelfRenamingID: UUID?
-    var shelfNotice: ShelfNotice?
-    /// A file drag is over the open panel, so it shows where the files will land.
-    var shelfDropTargeted = false
+    /// The chip whose name field is open.
+    var shelfRenamingShelfID: UUID?
+    var shelfNotice: ShelfNotice? {
+        didSet { deleteUnlistedClipboardFiles() }
+    }
+    /// Saved clipboard files no shelf lists, kept only while the notice can undo their removal.
+    @ObservationIgnored var unlistedClipboardFiles: [URL] = []
+    /// Where the file drag over the open panel would land; nil with none over it.
+    var shelfDropTarget: ShelfDropTarget?
+    /// The notch opened for a file drag that is still going, so the Shelf tab offers a new shelf.
+    var shelfOffersDropZones = false
     /// Replaced by the shot run with one in a scratch folder, so it never writes the real shelf.
     @ObservationIgnored var shelfStore = ShelfStore()
+    var shelfLifetime = UserDefaults.standard.string(forKey: ShelfLifetime.defaultsKey)
+        .flatMap(ShelfLifetime.init(rawValue:)) ?? .day {
+        didSet {
+            UserDefaults.standard.set(shelfLifetime.rawValue, forKey: ShelfLifetime.defaultsKey)
+            restartExpiredShelves()
+        }
+    }
+    /// Off: a shelf the user emptied or never used stays until they delete it.
+    var removesEmptyShelves = !UserDefaults.standard.bool(forKey: AppModel.keepEmptyShelvesKey) {
+        didSet {
+            UserDefaults.standard.set(!removesEmptyShelves, forKey: Self.keepEmptyShelvesKey)
+            restartExpiredShelves()
+        }
+    }
     #if DEBUG
     /// Sizes and kinds for the shot run's made-up files, which are not on disk.
     @ObservationIgnored var stagedShelfFacts: [UUID: ShelfFileFacts] = [:]
@@ -167,6 +190,7 @@ final class AppModel {
     private static let minimumPRRefreshSeconds = 30
     static let alertsDisabledKey = "completionAlertsDisabled"
     static let hotKeyUsesKey = "hotKeyUses"
+    static let keepEmptyShelvesKey = "keepEmptyShelves"
     static let keepAgentFilesKey = "keepAgentFiles"
     static let ciDismissalsKey = "ciDismissals"
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
@@ -192,7 +216,7 @@ final class AppModel {
         let current = sessions
         let activity = WingActivity.current(
             for: current, finishedCount: completions.entries.count,
-            shelfCount: shelf.items.count)
+            shelfCount: shelves.fileCount)
         let summary = CollapsedNotchView.spokenSummary(current, activity: activity)
         if activity != wingActivity { wingActivity = activity }
         if summary != collapsedSummary { collapsedSummary = summary }
@@ -207,7 +231,8 @@ final class AppModel {
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
     func start() throws {
         loadConfig()
-        shelf = shelfStore.load()
+        loadShelves()
+        clearExpiredShelves()
         if !keepAgentFiles { agentFiles.removeAll() }
         let broker = ApprovalBroker()
         let server = HookServer(
@@ -237,6 +262,7 @@ final class AppModel {
     }
 
     func shutdown() async {
+        shelfNotice = nil
         approvalTask?.cancel()
         prTask?.cancel()
         pruneTask?.cancel()
@@ -550,6 +576,7 @@ final class AppModel {
     }
 
     private func prune() {
+        clearExpiredShelves()
         let before = Set(sessionsByID.keys)
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
         activityLog.retain(sessionIDs: Set(sessionsByID.keys))

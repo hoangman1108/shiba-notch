@@ -16,8 +16,14 @@ struct ShelfSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if model.shelfOffersDropZones {
+                ShelfDropZones(model: model).padding(.bottom, 6)
+            }
+            ShelfChips(model: model)
             if model.shelf.isEmpty {
-                ShelfEmptyState(isTargeted: model.shelfDropTargeted)
+                if !model.shelfOffersDropZones {
+                    ShelfEmptyState(isTargeted: showsDropOutline)
+                }
             } else {
                 header
                 VStack(spacing: 2) {
@@ -28,16 +34,23 @@ struct ShelfSection: View {
                 }
                 .animation(
                     reduceMotion ? nil : .strongEaseOut(0.2), value: model.shelfItems.map(\.id))
+                // A new identity per shelf: switching swaps the rows at once, with no fade.
+                .id(model.shelf.id)
             }
         }
         .overlay {
-            if model.shelfDropTargeted && !model.shelf.isEmpty {
+            if showsDropOutline && !model.shelf.isEmpty {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Theme.statusAttention, lineWidth: 1.5)
                     .padding(-6)
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    /// The drop zones light up instead while they are on screen.
+    private var showsDropOutline: Bool {
+        model.shelfDropTarget == .active && !model.shelfOffersDropZones
     }
 
     private var header: some View {
@@ -65,7 +78,17 @@ struct ShelfSection: View {
         .padding(.horizontal, 8)
     }
 
-    /// "5 files from 3 folders · 54.7 MB"; the size counts only files it could read.
+    /// "Pinned" or "Clears in 24 h"; nil when auto-clear is off.
+    private var lifetime: String? {
+        if model.shelf.pinned { return "Pinned" }
+        guard let date = model.shelfClearDate(model.shelf) else { return nil }
+        let minutes = max(1, Int((date.timeIntervalSinceNow / 60).rounded(.up)))
+        if minutes < 60 { return "Clears in \(minutes) min" }
+        let hours = Int((Double(minutes) / 60).rounded())
+        return hours <= 48 ? "Clears in \(hours) h" : "Clears in \(hours / 24) days"
+    }
+
+    /// "Pinned · 5 files from 3 folders · 54.7 MB"; the size counts only files it could read.
     private var summary: String {
         let items = model.shelf.items
         let folders = Set(items.map { $0.url.deletingLastPathComponent().path }).count
@@ -74,14 +97,15 @@ struct ShelfSection: View {
         let bytes = items.compactMap { model.shelfFacts(for: $0).size }.reduce(0, +)
         let size = bytes > 0
             ? " · " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) : ""
-        return "\(files) from \(from)\(size)"
+        let life = lifetime.map { "\($0) · " } ?? ""
+        return "\(life)\(files) from \(from)\(size)"
     }
 
     private var sortMenu: some View {
         Menu {
             ForEach(ShelfSort.allCases, id: \.self) { sort in
                 Button {
-                    model.shelf.sort = sort
+                    model.shelves.setSort(sort, model.shelf.id)
                 } label: {
                     if model.shelf.sort == sort {
                         Label(sort.title, systemImage: "checkmark")
@@ -135,7 +159,7 @@ private struct ShelfRow: View {
                 label
                     .overlay {
                         ShelfDragSource(
-                            urls: { model.shelfDragURLs(from: item) },
+                            items: { model.shelfDragItems(from: item) },
                             onClick: { model.toggleShelfSelection(item.id) })
                     }
                     .accessibilityElement(children: .ignore)
@@ -170,6 +194,13 @@ private struct ShelfRow: View {
             Button("Quick Look") { model.previewShelf(startingAt: item) }
             Button("Show in Finder") { model.revealShelfItem(item) }
             Button("Rename…") { model.beginRenamingShelfItem(item.id) }
+            if model.shelves.shelves.count > 1 {
+                Menu("Move to") {
+                    ForEach(model.shelves.shelves.filter { $0.id != model.shelf.id }) { shelf in
+                        Button(shelf.name) { model.moveToShelf(shelf.id, from: item) }
+                    }
+                }
+            }
             Divider()
             Button("Remove from Shelf") { model.removeFromShelf([item.id]) }
         }
@@ -363,7 +394,7 @@ private struct ShelfEmptyState: View {
             Image(systemName: "tray.and.arrow.down")
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(isTargeted ? Theme.statusAttention : Theme.textSecondary)
-            Text(isTargeted ? "Drop to add to the shelf" : "Nothing on the shelf yet")
+            Text(isTargeted ? "Drop to add to the shelf" : "Nothing on this shelf yet")
                 .font(.system(size: 12, weight: .semibold))
             Text("Drag files from anywhere onto the notch to collect them here, then drag them "
                 + "all out at once.")
@@ -374,13 +405,7 @@ private struct ShelfEmptyState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 28)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            shape.fill(isTargeted ? Theme.statusAttention.opacity(0.12) : Theme.surfaceNone)
-            shape.strokeBorder(
-                isTargeted ? Theme.statusAttention : Theme.progressTrack,
-                style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-        }
+        .background(ShelfDropOutline(isTargeted: isTargeted))
     }
 }
 
@@ -480,7 +505,7 @@ struct ShelfFooter: View {
         }
         .overlay {
             ShelfDragSource(
-                urls: { model.shelfDragItems.map(\.url) },
+                items: { model.shelfDragItems },
                 onClick: { model.previewShelf(startingAt: model.shelfDragItems.first) })
         }
         .accessibilityElement(children: .ignore)
@@ -525,24 +550,24 @@ private struct ShelfFooterButton: View {
 /// item and lets Finder move it; this starts one copy-only drag session with every file,
 /// which apps receive as a single multi-file drop. A click without a drag runs `onClick`.
 private struct ShelfDragSource: NSViewRepresentable {
-    let urls: @MainActor () -> [URL]
+    let items: @MainActor () -> [ShelfItem]
     let onClick: @MainActor () -> Void
 
     func makeNSView(context: Context) -> ShelfDragSourceView {
         let view = ShelfDragSourceView()
-        view.urls = urls
+        view.items = items
         view.onClick = onClick
         return view
     }
 
     func updateNSView(_ view: ShelfDragSourceView, context: Context) {
-        view.urls = urls
+        view.items = items
         view.onClick = onClick
     }
 }
 
 final class ShelfDragSourceView: NSView, NSDraggingSource {
-    var urls: @MainActor () -> [URL] = { [] }
+    var items: @MainActor () -> [ShelfItem] = { [] }
     var onClick: @MainActor () -> Void = {}
     private var mouseDownEvent: NSEvent?
 
@@ -558,20 +583,20 @@ final class ShelfDragSourceView: NSView, NSDraggingSource {
     override func mouseDragged(with event: NSEvent) {
         guard let down = mouseDownEvent else { return }
         mouseDownEvent = nil
-        let files = urls()
+        let files = items()
         guard !files.isEmpty else { return }
         let origin = convert(down.locationInWindow, from: nil)
         let side = Self.iconSide
-        let items = files.enumerated().map { index, url in
-            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        let draggingItems = files.enumerated().map { index, file in
+            let item = NSDraggingItem(pasteboardWriter: ShelfItemWriter(file))
             let step = CGFloat(min(index, 4)) * 4
             let frame = NSRect(
                 x: origin.x - side / 2 + step, y: origin.y - side / 2 - step,
                 width: side, height: side)
-            item.setDraggingFrame(frame, contents: NSWorkspace.shared.icon(forFile: url.path))
+            item.setDraggingFrame(frame, contents: NSWorkspace.shared.icon(forFile: file.url.path))
             return item
         }
-        let session = beginDraggingSession(with: items, event: down, source: self)
+        let session = beginDraggingSession(with: draggingItems, event: down, source: self)
         session.draggingFormation = .stack
         session.animatesToStartingPositionsOnCancelOrFail = true
     }
@@ -581,11 +606,11 @@ final class ShelfDragSourceView: NSView, NSDraggingSource {
         mouseDownEvent = nil
     }
 
-    /// Copies, never moves: the files stay where they are and stay on the shelf. Dropping
-    /// back onto the notch itself does nothing.
+    /// Other apps only get to copy: the files stay where they are and stay on the shelf. Inside
+    /// the notch the drag moves rows between shelves (`ShelfDropDelegate`).
     func draggingSession(
         _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
     ) -> NSDragOperation {
-        context == .outsideApplication ? .copy : []
+        context == .outsideApplication ? .copy : .move
     }
 }
