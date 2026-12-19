@@ -9,7 +9,7 @@ extension AppModel {
         codexHooks.refresh()
         let isConnected = [agentHooks, codexHooks].contains { $0.status?.hasOurHooks == true }
         guard let welcome = Welcome(
-            isInstalled: SettingsView.isInstalled,
+            isInstalled: GeneralSettingsView.isInstalled,
             alreadyShown: defaults.bool(forKey: Welcome.shownKey),
             isConnected: isConnected) else { return }
         defaults.set(true, forKey: Welcome.shownKey)

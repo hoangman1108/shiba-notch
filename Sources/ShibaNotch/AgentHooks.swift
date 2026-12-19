@@ -97,7 +97,7 @@ final class AgentHooksModel {
             return "This copy has no notch-hook.sh in its Resources. Install ShibaNotch "
                 + "again and connect from there."
         }
-        guard SettingsView.isInstalled else {
+        guard GeneralSettingsView.isInstalled else {
             return "Running from \(Bundle.main.bundlePath). Move ShibaNotch to "
                 + "Applications and open it there to connect, so hooks point at a copy that stays."
         }
