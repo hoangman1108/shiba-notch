@@ -45,6 +45,10 @@ public enum Changelog {
                 + "them to a folder from the … menu. Right-click a row for the same actions. A "
                 + "move offers Undo, and nothing is ever overwritten.",
                   pullRequest: 51, media: .screenshot("panel-shelf.png")),
+            Entry("ShibaNotch updates itself: a banner offers each new version, and one click "
+                + "downloads it and restarts. Settings → General checks on demand. The first-open "
+                + "banner now has a beer that drains to the last drop.",
+                  pullRequest: 52, media: .screenshot("banner-update.png")),
             Entry("The first time you open ShibaNotch, confetti bursts out of the notch and a "
                 + "banner offers to connect Claude Code or Codex.",
                   pullRequest: 50, media: .screenshot("banner-welcome.png")),

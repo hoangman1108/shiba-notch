@@ -188,6 +188,14 @@ struct NotchRootView: View {
                 welcome: welcome,
                 connect: model.connectFromWelcome,
                 dismiss: model.dismissWelcome)
+        case let .update(update):
+            UpdateBanner(
+                update: update,
+                currentVersion: model.appVersion,
+                install: model.installUpdate,
+                cancel: model.cancelUpdate,
+                restartNow: model.restartForUpdate,
+                dismiss: model.dismissUpdateOffer)
         }
     }
 

@@ -28,6 +28,15 @@ public struct PixelSprite: Sendable, Equatable {
 
     public var palette: [Character: PixelColor] { Self.palette }
 
+    /// The same animation facing the other way. Named apart because rendered frames are cached
+    /// by name.
+    public var mirrored: PixelSprite {
+        PixelSprite(
+            name: "\(name)-mirrored", width: width, height: height, fps: fps,
+            frames: frames.map { frame in frame.map { String($0.reversed()) } },
+            halftone: halftone)
+    }
+
     /// Cuts a frame written as pieces of its row-major text back into rows. The generator
     /// splits frames wider than a source line this way to keep the file's line limit.
     static func rows(width: Int, _ pieces: [String]) -> [String] {
