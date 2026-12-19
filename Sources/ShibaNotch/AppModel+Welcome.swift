@@ -28,9 +28,11 @@ extension AppModel {
 
     func dismissWelcome() {
         welcomeTask?.cancel()
-        guard welcome != nil else { return }
+        guard let current = welcome else { return }
+        let wasShowing = banner == .welcome(current)
         welcome = nil
-        onBannerCleared?()
+        // Clearing collapses the notch, which would take the keyboard from a covering approval.
+        if wasShowing { onBannerCleared?() }
     }
 
     func connectFromWelcome() {

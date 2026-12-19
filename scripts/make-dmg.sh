@@ -17,7 +17,8 @@ command -v uv >/dev/null || {
 if [[ -e "$dmg" ]]; then
 	trash "$dmg"
 fi
-uvx --from dmgbuild==2.0.0 dmgbuild -s "$root/scripts/dmg-settings.py" -D root="$root" \
+uvx --from dmgbuild==2.0.0 --with ds-store==1.3.4 --with mac-alias==2.2.4 dmgbuild \
+	-s "$root/scripts/dmg-settings.py" -D root="$root" \
 	ShibaNotch "$dmg"
 
 mount="$(mktemp -d)"
