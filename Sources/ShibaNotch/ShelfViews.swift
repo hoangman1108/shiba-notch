@@ -16,9 +16,10 @@ struct ShelfSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if model.shelfOffersDropZones { ShelfDropZones(model: model) }
             ShelfChips(model: model)
             if model.shelf.isEmpty {
-                ShelfEmptyState(isTargeted: model.shelfDropTargeted)
+                ShelfEmptyState(isTargeted: showsDropOutline)
             } else {
                 header
                 VStack(spacing: 2) {
@@ -32,13 +33,18 @@ struct ShelfSection: View {
             }
         }
         .overlay {
-            if model.shelfDropTargeted && !model.shelf.isEmpty {
+            if showsDropOutline && !model.shelf.isEmpty {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Theme.statusAttention, lineWidth: 1.5)
                     .padding(-6)
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    /// The drop zones light up instead while they are on screen.
+    private var showsDropOutline: Bool {
+        model.shelfDropTarget == .active && !model.shelfOffersDropZones
     }
 
     private var header: some View {
@@ -136,7 +142,7 @@ private struct ShelfRow: View {
                 label
                     .overlay {
                         ShelfDragSource(
-                            urls: { model.shelfDragURLs(from: item) },
+                            items: { model.shelfDragItems(from: item) },
                             onClick: { model.toggleShelfSelection(item.id) })
                     }
                     .accessibilityElement(children: .ignore)
@@ -375,13 +381,7 @@ private struct ShelfEmptyState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 28)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-            shape.fill(isTargeted ? Theme.statusAttention.opacity(0.12) : Theme.surfaceNone)
-            shape.strokeBorder(
-                isTargeted ? Theme.statusAttention : Theme.progressTrack,
-                style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-        }
+        .background(ShelfDropOutline(isTargeted: isTargeted))
     }
 }
 
@@ -481,7 +481,7 @@ struct ShelfFooter: View {
         }
         .overlay {
             ShelfDragSource(
-                urls: { model.shelfDragItems.map(\.url) },
+                items: { model.shelfDragItems },
                 onClick: { model.previewShelf(startingAt: model.shelfDragItems.first) })
         }
         .accessibilityElement(children: .ignore)
@@ -526,24 +526,24 @@ private struct ShelfFooterButton: View {
 /// item and lets Finder move it; this starts one copy-only drag session with every file,
 /// which apps receive as a single multi-file drop. A click without a drag runs `onClick`.
 private struct ShelfDragSource: NSViewRepresentable {
-    let urls: @MainActor () -> [URL]
+    let items: @MainActor () -> [ShelfItem]
     let onClick: @MainActor () -> Void
 
     func makeNSView(context: Context) -> ShelfDragSourceView {
         let view = ShelfDragSourceView()
-        view.urls = urls
+        view.items = items
         view.onClick = onClick
         return view
     }
 
     func updateNSView(_ view: ShelfDragSourceView, context: Context) {
-        view.urls = urls
+        view.items = items
         view.onClick = onClick
     }
 }
 
 final class ShelfDragSourceView: NSView, NSDraggingSource {
-    var urls: @MainActor () -> [URL] = { [] }
+    var items: @MainActor () -> [ShelfItem] = { [] }
     var onClick: @MainActor () -> Void = {}
     private var mouseDownEvent: NSEvent?
 
@@ -559,20 +559,20 @@ final class ShelfDragSourceView: NSView, NSDraggingSource {
     override func mouseDragged(with event: NSEvent) {
         guard let down = mouseDownEvent else { return }
         mouseDownEvent = nil
-        let files = urls()
+        let files = items()
         guard !files.isEmpty else { return }
         let origin = convert(down.locationInWindow, from: nil)
         let side = Self.iconSide
-        let items = files.enumerated().map { index, url in
-            let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        let draggingItems = files.enumerated().map { index, file in
+            let item = NSDraggingItem(pasteboardWriter: ShelfItemWriter(file))
             let step = CGFloat(min(index, 4)) * 4
             let frame = NSRect(
                 x: origin.x - side / 2 + step, y: origin.y - side / 2 - step,
                 width: side, height: side)
-            item.setDraggingFrame(frame, contents: NSWorkspace.shared.icon(forFile: url.path))
+            item.setDraggingFrame(frame, contents: NSWorkspace.shared.icon(forFile: file.url.path))
             return item
         }
-        let session = beginDraggingSession(with: items, event: down, source: self)
+        let session = beginDraggingSession(with: draggingItems, event: down, source: self)
         session.draggingFormation = .stack
         session.animatesToStartingPositionsOnCancelOrFail = true
     }
@@ -582,11 +582,11 @@ final class ShelfDragSourceView: NSView, NSDraggingSource {
         mouseDownEvent = nil
     }
 
-    /// Copies, never moves: the files stay where they are and stay on the shelf. Dropping
-    /// back onto the notch itself does nothing.
+    /// Other apps only get to copy: the files stay where they are and stay on the shelf. Inside
+    /// the notch the drag moves rows between shelves (`ShelfDropDelegate`).
     func draggingSession(
         _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
     ) -> NSDragOperation {
-        context == .outsideApplication ? .copy : []
+        context == .outsideApplication ? .copy : .move
     }
 }

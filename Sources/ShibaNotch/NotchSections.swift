@@ -62,11 +62,7 @@ struct ExpandedNotchView: View {
         .frame(height: panelHeight, alignment: .top)
         // Files dropped anywhere on the panel go on the shelf. Fields that take attachments
         // (chat, replies) have their own drop targets, which win over this one.
-        .onDrop(
-            of: [.fileURL],
-            isTargeted: Binding(
-                get: { model.shelfDropTargeted }, set: { model.shelfDropTargeted = $0 })
-        ) { providers in model.dropOnShelf(providers) }
+        .onDrop(of: [.fileURL], delegate: ShelfDropDelegate(model: model, target: .active))
         .panelHintHost()
         .onChange(of: panelHeight) { _, height in
             // State starts at 0 on every expand; reporting before measuring would aim the

@@ -21,13 +21,14 @@ struct ShelfChips: View {
     }
 }
 
-/// Click shows the shelf; double-click renames it.
+/// Click shows the shelf; double-click renames it. Rows of another shelf dropped on it move here.
 private struct ShelfChip: View {
     let model: AppModel
     let shelf: Shelf
     @State private var isHovered = false
 
     private var isSelected: Bool { model.shelves.activeID == shelf.id }
+    private var isTargeted: Bool { model.shelfDropTarget == .shelf(shelf.id) }
 
     var body: some View {
         Button { model.shelves.select(shelf.id) } label: {
@@ -51,9 +52,15 @@ private struct ShelfChip: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(Capsule().fill(tabFill(isSelected: isSelected, isHovered: isHovered)))
+            .overlay {
+                if isTargeted { Capsule().strokeBorder(Theme.statusAttention, lineWidth: 1.5) }
+            }
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
+        .onDrop(
+            of: [.fileURL],
+            delegate: ShelfDropDelegate(model: model, target: .shelf(shelf.id)))
         .simultaneousGesture(TapGesture(count: 2).onEnded { model.beginRenamingShelf(shelf.id) })
         .onHover { isHovered = $0 }
         .contextMenu {

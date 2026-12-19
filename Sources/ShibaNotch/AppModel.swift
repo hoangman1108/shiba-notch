@@ -118,8 +118,10 @@ final class AppModel {
     /// The chip whose name field is open.
     var shelfRenamingShelfID: UUID?
     var shelfNotice: ShelfNotice?
-    /// A file drag is over the open panel, so it shows where the files will land.
-    var shelfDropTargeted = false
+    /// Where the file drag over the open panel would land; nil with none over it.
+    var shelfDropTarget: ShelfDropTarget?
+    /// The notch opened for a file drag that is still going, so the Shelf tab offers a new shelf.
+    var shelfOffersDropZones = false
     /// Replaced by the shot run with one in a scratch folder, so it never writes the real shelf.
     @ObservationIgnored var shelfStore = ShelfStore()
     #if DEBUG

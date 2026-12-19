@@ -63,9 +63,12 @@ extension AppModel {
         if let renaming = shelfRenamingID, !shown.contains(renaming) { shelfRenamingID = nil }
     }
 
-    func addToShelf(_ urls: [URL]) {
+    /// Nil makes a new shelf for the files.
+    func addToShelf(_ urls: [URL], shelfID: UUID?) {
         guard !urls.isEmpty else { return }
-        let added = shelves.add(urls)
+        var board = shelves
+        let added = board.add(urls, to: shelfID ?? board.addShelf())
+        shelves = board
         if added.isEmpty {
             shelfNotice = ShelfNotice(
                 text: urls.count == 1
@@ -78,18 +81,21 @@ extension AppModel {
 
     /// Files dropped anywhere on the open panel land on the shelf, and the panel shows it.
     /// Returns false when the drag holds no files, so the drop is refused.
-    func dropOnShelf(_ providers: [NSItemProvider]) -> Bool {
+    func dropOnShelf(_ providers: [NSItemProvider], onNewShelf: Bool = false) -> Bool {
         let files = providers.filter {
             $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
         }
         guard !files.isEmpty else { return false }
         showShelfForDrop()
+        shelfOffersDropZones = false
+        // Read now: the files load in the background, and the user may switch shelves meanwhile.
+        let shelfID = onNewShelf ? nil : shelves.activeID
         Task {
             var urls: [URL] = []
             for provider in files {
                 if let url = await Self.shelfFileURL(from: provider) { urls.append(url) }
             }
-            addToShelf(urls)
+            addToShelf(urls, shelfID: shelfID)
         }
         return true
     }
@@ -177,10 +183,9 @@ extension AppModel {
     }
 
     /// Dragging a selected row drags the whole selection; an unselected row goes alone.
-    func shelfDragURLs(from item: ShelfItem) -> [URL] {
+    func shelfDragItems(from item: ShelfItem) -> [ShelfItem] {
         guard shelfFacts(for: item).exists else { return [] }
-        guard shelfSelection.contains(item.id) else { return [item.url] }
-        return shelfDragItems.map(\.url)
+        return shelfSelection.contains(item.id) ? shelfDragItems : [item]
     }
 
     /// Quick Look over the files still on disk, starting at `item`; the arrow keys move along

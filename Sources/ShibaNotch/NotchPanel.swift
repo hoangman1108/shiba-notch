@@ -173,6 +173,7 @@ final class NotchPanelController {
     private static let hoverCollapseDelay: Duration = .milliseconds(300)
     private static let hoverWatchInterval: Duration = .milliseconds(500)
     private static let dragWatchInterval: Duration = .milliseconds(80)
+    private static let dropDeliveryGrace: Duration = .milliseconds(500)
 
     init(model: AppModel) {
         self.model = model
@@ -294,6 +295,7 @@ final class NotchPanelController {
     private func watchForFileDrag() {
         dragCountAtMouseDown = NSPasteboard(name: .drag).changeCount
         dragWatchTask?.cancel()
+        model.shelfOffersDropZones = false
         dragWatchTask = Task { [weak self] in
             while NSEvent.pressedMouseButtons & 1 != 0 {
                 do {
@@ -308,6 +310,10 @@ final class NotchPanelController {
                     self.updateMouseCapture()
                 }
             }
+            // The button can come up just before the drop is delivered, which needs its zone.
+            try? await Task.sleep(for: Self.dropDeliveryGrace)
+            guard !Task.isCancelled else { return }
+            self?.model.shelfOffersDropZones = false
         }
     }
 
@@ -320,6 +326,8 @@ final class NotchPanelController {
               contains(collapsedRect(geometry), NSEvent.mouseLocation) else { return false }
         expand(.hover)
         model.showShelfForDrop()
+        // Rows dragged off a shelf only move between chips, so there is nothing to choose.
+        model.shelfOffersDropZones = ShelfItemWriter.itemIDs(in: pasteboard).isEmpty
         return true
     }
 
