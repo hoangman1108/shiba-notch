@@ -1,7 +1,8 @@
 import Foundation
 
-/// What changed in ShibaNotch that a user can see, newest day first. Settings → What's new shows
-/// it. A PR that changes the app adds its line to the top day, or a new day above it.
+/// What changed in ShibaNotch that a user can see, newest version first. Settings → What's new
+/// shows it. A PR that changes the app adds its line at the top of the `version: nil` release, or
+/// adds that release above the others. The PR that raises `VERSION` fills in the number.
 public enum Changelog {
     /// A picture under an entry. `screenshot` names a file in `docs/images`, which
     /// `scripts/bundle-app.sh` copies into the app's `Resources/WhatsNew`.
@@ -22,15 +23,10 @@ public enum Changelog {
         }
     }
 
-    public struct Day: Equatable, Sendable {
-        /// `yyyy-MM-dd`, the day the PRs merged.
-        public let isoDate: String
+    public struct Release: Equatable, Sendable {
+        /// `nil` until the release gets its number; `scripts/release.sh` refuses to build then.
+        public let version: String?
         public let entries: [Entry]
-
-        public var date: Date? {
-            try? Date(isoDate, strategy: Date.ISO8601FormatStyle(timeZone: .current)
-                .year().month().day().dateSeparator(.dash))
-        }
     }
 
     public static let repository = URL(string: "https://github.com/thuhoangle/shiba-notch")!
@@ -39,8 +35,12 @@ public enum Changelog {
         repository.appendingPathComponent("pull/\(number)")
     }
 
-    public static let days: [Day] = [
-        Day(isoDate: "2026-12-20", entries: [
+    public static let releases: [Release] = [
+        Release(version: nil, entries: [
+            Entry("What's new groups these changes by version, so after an update you see what it "
+                + "brought.", pullRequest: 54),
+        ]),
+        Release(version: "0.1.0", entries: [
             Entry("Share, AirDrop or zip the files on a shelf from its footer, or move and copy "
                 + "them to a folder from the … menu. Right-click a row for the same actions. A "
                 + "move offers Undo, and nothing is ever overwritten.",
@@ -52,8 +52,6 @@ public enum Changelog {
             Entry("The first time you open ShibaNotch, confetti bursts out of the notch and a "
                 + "banner offers to connect Claude Code or Codex.",
                   pullRequest: 50, media: .screenshot("banner-welcome.png")),
-        ]),
-        Day(isoDate: "2026-12-19", entries: [
             Entry("Keep several shelves. Switch, rename and pin them from the chips, drag rows "
                 + "between them, drop files on a new one, or make one from the clipboard. "
                 + "Shelves you don't pin clear themselves after 24 hours; Settings changes that.",
@@ -68,8 +66,6 @@ public enum Changelog {
             Entry("Draft pull requests fold under their header. Click Draft to show them; "
                 + "the panel remembers your choice.", pullRequest: 46,
                   media: .screenshot("panel-prs.png")),
-        ]),
-        Day(isoDate: "2026-12-18", entries: [
             Entry("The PR icon key stays pinned at the bottom of the panel, so you see it "
                 + "without scrolling to the end of a long list.", pullRequest: 44,
                   media: .screenshot("panel-prs.png")),
@@ -104,8 +100,6 @@ public enum Changelog {
             Entry("The Agents tab is now Sessions; approvals and the PR badge take less "
                 + "room.", pullRequest: 29,
                   media: .screenshot("panel-agents.png")),
-        ]),
-        Day(isoDate: "2026-12-17", entries: [
             Entry("Open a notch chat in Claude Desktop; buttons show hover hints.",
                   pullRequest: 28),
             Entry("Displays without a notch get a pill in the menu bar instead of a drawn "

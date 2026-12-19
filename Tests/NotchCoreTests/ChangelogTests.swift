@@ -4,33 +4,39 @@ import Testing
 @testable import NotchCore
 
 struct ChangelogTests {
-    @Test func everyDayParsesAndRunsNewestFirst() throws {
-        let dates = try Changelog.days.map { try #require($0.date, "bad date \($0.isoDate)") }
-        #expect(!dates.isEmpty)
-        for (newer, older) in zip(dates, dates.dropFirst()) {
-            #expect(newer > older)
+    private static let root = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    @Test func newestNamedReleaseIsTheAppVersion() throws {
+        let version = try String(contentsOf: Self.root.appending(path: "VERSION"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(Changelog.releases.lazy.compactMap(\.version).first == version)
+    }
+
+    @Test func onlyTheTopReleaseMayLackAVersion() {
+        #expect(Changelog.releases.dropFirst().allSatisfy { $0.version != nil })
+    }
+
+    @Test func versionsRunNewestFirst() {
+        let versions = Changelog.releases.compactMap(\.version)
+        for (newer, older) in zip(versions, versions.dropFirst()) {
+            #expect(newer.compare(older, options: .numeric) == .orderedDescending,
+                    "\(newer) is listed above \(older)")
         }
     }
 
-    @Test func noDayIsEmptyAndNoPRIsListedTwice() {
-        let numbers = Changelog.days.flatMap(\.entries).compactMap(\.pullRequest)
+    @Test func noReleaseIsEmptyAndNoPRIsListedTwice() {
+        let numbers = Changelog.releases.flatMap(\.entries).compactMap(\.pullRequest)
         #expect(Set(numbers).count == numbers.count)
-        for day in Changelog.days {
-            #expect(!day.entries.isEmpty, "\(day.isoDate) has no entries")
+        for release in Changelog.releases {
+            #expect(!release.entries.isEmpty, "\(release.version ?? "nil") has no entries")
         }
-    }
-
-    @Test func malformedDateGivesNil() {
-        #expect(Changelog.Day(isoDate: "2026-13-40", entries: []).date == nil)
-        #expect(Changelog.Day(isoDate: "18/12/2026", entries: []).date == nil)
     }
 
     /// `scripts/bundle-app.sh` copies only `docs/images/{panel,banner}-*.png` into the app.
     @Test func everyScreenshotIsInDocsImagesAndGetsBundled() {
-        let images = URL(filePath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "docs/images")
-        for case .screenshot(let name)? in Changelog.days.flatMap(\.entries).map(\.media) {
+        let images = Self.root.appending(path: "docs/images")
+        for case .screenshot(let name)? in Changelog.releases.flatMap(\.entries).map(\.media) {
             #expect(FileManager.default.fileExists(atPath: images.appending(path: name).path),
                     "\(name) is not in docs/images")
             #expect((name.hasPrefix("panel-") || name.hasPrefix("banner-"))
