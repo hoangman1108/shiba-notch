@@ -7,17 +7,27 @@ final class ShelfSharing: NSObject, @MainActor NSSharingServicePickerDelegate,
     NSSharingServiceDelegate {
     private static var active: Set<ShelfSharing> = []
 
+    /// Some services never report back. Long, as a service may still be reading the files.
+    private static let holdLimit: Duration = .seconds(24 * 60 * 60)
+
     static var filesInUse: [URL] { active.flatMap(\.files) }
 
     private let files: [URL]
     private let onFinished: ((any Error)?) -> Void
+    private let onExpired: () -> Void
     private var onClosed: ((_ choseService: Bool) -> Void)?
     private var picker: NSSharingServicePicker?
     private var service: NSSharingService?
+    private var expiry: Task<Void, Never>?
 
-    init(_ files: [URL], onFinished: @escaping ((any Error)?) -> Void) {
+    /// `onExpired` runs instead of `onFinished` when the service never reports back.
+    init(
+        _ files: [URL], onFinished: @escaping ((any Error)?) -> Void,
+        onExpired: @escaping () -> Void
+    ) {
         self.files = files
         self.onFinished = onFinished
+        self.onExpired = onExpired
     }
 
     static func canAirDrop(_ files: [URL]) -> Bool {
@@ -29,6 +39,7 @@ final class ShelfSharing: NSObject, @MainActor NSSharingServicePickerDelegate,
         Self.active.insert(self)
         self.service = service
         service.delegate = self
+        startExpiry()
         service.perform(withItems: files)
     }
 
@@ -53,7 +64,11 @@ final class ShelfSharing: NSObject, @MainActor NSSharingServicePickerDelegate,
     ) {
         self.service = service
         self.picker = nil
-        if service == nil { Self.active.remove(self) }
+        if service == nil {
+            Self.active.remove(self)
+        } else {
+            startExpiry()
+        }
         onClosed?(service != nil)
         onClosed = nil
     }
@@ -68,8 +83,21 @@ final class ShelfSharing: NSObject, @MainActor NSSharingServicePickerDelegate,
         finish(error)
     }
 
+    private func startExpiry() {
+        expiry = Task { [weak self] in
+            do {
+                try await Task.sleep(for: Self.holdLimit)
+            } catch {
+                return
+            }
+            guard let self, Self.active.remove(self) != nil else { return }
+            onExpired()
+        }
+    }
+
     private func finish(_ error: (any Error)?) {
         guard Self.active.remove(self) != nil else { return }
+        expiry?.cancel()
         onFinished(error)
     }
 }

@@ -92,9 +92,7 @@ extension AppModel {
         onPinForTyping?()
         rememberFrontApp()
         NSApp.activate()
-        let sharing = ShelfSharing(files.urls) { [weak self] in
-            self?.sharingFinished(files.urls, error: $0)
-        }
+        let sharing = makeSharing(files.urls)
         openSharePicker = sharing
         sharing.showPicker(from: anchor) { [weak self, weak sharing] choseService in
             guard let self else { return }
@@ -110,9 +108,16 @@ extension AppModel {
         if let note = files.missingNote { showShelfNews(ShelfNotice(text: note)) }
         rememberFrontApp()
         NSApp.activate()
-        ShelfSharing(files.urls) { [weak self] in
-            self?.sharingFinished(files.urls, error: $0)
-        }.airDrop()
+        makeSharing(files.urls).airDrop()
+    }
+
+    /// Expiry only lets go of the files: by then, taking the keyboard back would interrupt
+    /// whatever the user is doing.
+    private func makeSharing(_ files: [URL]) -> ShelfSharing {
+        ShelfSharing(
+            files,
+            onFinished: { [weak self] in self?.sharingFinished(files, error: $0) },
+            onExpired: { [weak self] in self?.deleteUnlistedOwnFiles() })
     }
 
     private func sharingFinished(_ files: [URL], error: (any Error)?) {
