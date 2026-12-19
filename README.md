@@ -17,6 +17,11 @@
 </p>
 
 <p align="center">
+  <b><a href="https://github.com/thuhoangle/shiba-notch/releases/latest/download/ShibaNotch.dmg">Download for Mac</a></b><br>
+  Apple silicon, macOS 26 or later
+</p>
+
+<p align="center">
   <img src="docs/images/panel-agents.png" width="960" alt="The expanded notch panel on the Sessions tab: five sessions, one of them marked Codex, each with a pixel avatar, its branch, its linked PR and what it is doing right now.">
 </p>
 
@@ -204,7 +209,10 @@ the lily and the chili draw as a halftone. Reduce Motion keeps every avatar stil
 
 ### From a disk image
 
-1. Open `ShibaNotch.dmg` and drag ShibaNotch to Applications.
+For Apple silicon Macs. On an Intel Mac, build it from source.
+
+1. Download [`ShibaNotch.dmg`](https://github.com/thuhoangle/shiba-notch/releases/latest/download/ShibaNotch.dmg),
+   open it and drag ShibaNotch to Applications.
 2. Open ShibaNotch from Applications. It is not notarized by Apple, so macOS blocks the first
    open. Go to System Settings › Privacy & Security, click **Open Anyway**, and confirm.
 3. Confetti bursts out of the notch, and a banner offers to connect Claude Code or Codex.
@@ -300,30 +308,6 @@ that, it shows an alert and exits.
 </details>
 
 <details>
-<summary><b>Stable code signing</b></summary>
-
-`scripts/bundle-app.sh` signs with a keychain identity named `ShibaNotch Local` (override with
-`SIGN_IDENTITY`). Without one it signs ad hoc and prints a warning. An ad hoc signature changes on
-every build, so macOS can treat each build as a new app and drop its Automation grants and its
-login item.
-
-To create the identity once:
-
-1. Open Keychain Access (`/System/Library/CoreServices/Applications/Keychain Access.app`).
-2. Choose **Keychain Access › Certificate Assistant › Create a Certificate…**
-3. Name `ShibaNotch Local`, Identity Type **Self-Signed Root**, Certificate Type
-   **Code Signing**. Click **Create**, keep the login keychain.
-4. Check that it shows up: `security find-identity -p codesigning`
-5. Run `scripts/install.sh`. If macOS asks whether `codesign` may use the key, click
-   **Allow**. **Always Allow** skips the prompt on later builds, but then any program running as
-   you can sign a swapped binary as ShibaNotch and keep its permissions.
-
-The first signed build is a new signer, so grant Automation again when asked. Later builds keep
-the grants.
-
-</details>
-
-<details>
 <summary><b>Uninstall</b></summary>
 
 1. Click **Disconnect** for each agent in Settings → Agents, or later remove the
@@ -341,6 +325,30 @@ the grants.
 ```bash
 swift test
 ```
+
+<details>
+<summary><b>Stable code signing</b></summary>
+
+Only if you build from source or release: the disk image is already signed.
+
+`scripts/bundle-app.sh` signs with a keychain identity named `ShibaNotch Local` (override with
+`SIGN_IDENTITY`). Without one it signs ad hoc, and macOS can forget the app's Automation grants and
+**Open at login** after each build.
+
+To create the identity once:
+
+1. In Keychain Access, choose **Keychain Access › Certificate Assistant › Create a Certificate…**
+2. Name it `ShibaNotch Local`, with Identity Type **Self-Signed Root** and Certificate Type
+   **Code Signing**.
+3. Run `scripts/install.sh`. If macOS asks whether `codesign` may use the key, click **Allow**.
+   **Always Allow** skips the prompt on later builds, but then any program running as you can sign
+   a swapped binary as ShibaNotch and keep its permissions.
+
+The first signed build is a new signer, so grant Automation again when asked. On the Mac that
+releases, restore a lost certificate from its backup: a new one with the same name is a different
+signer.
+
+</details>
 
 <details>
 <summary><b>Release a version</b></summary>
