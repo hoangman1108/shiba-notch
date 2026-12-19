@@ -27,12 +27,11 @@ git log --first-parent --format='%h %s%n    %b' <last tag>..origin/master
 ```
 
 - Local changes: stop and say which files. Do not stash or drop them.
-- No release yet: this is the first one. Keep `VERSION` as it is and go to step 3. Copies from
-  before the updater need one install by hand, so remind shiba to tell people.
+- No release yet: this is the first one, so there is no last tag; list the latest 20 merges
+  instead. Ask whether shiba backed up the update key and the `ShibaNotch Local` certificate, and
+  wait for a yes; do not look for the files. Then keep `VERSION` as it is and go to step 3. Copies
+  from before the updater need one install by hand, so remind shiba to tell people.
 - Nothing merged since the last tag: say so and stop.
-
-Check that shiba backed up the update key and the `ShibaNotch Local` certificate before the first
-release. Ask; do not look for the files.
 
 ## 2. Agree on the version and raise it
 
@@ -49,7 +48,8 @@ the biggest change:
 
 If users would notice nothing, recommend waiting. If something merged looks unfinished, name it: a
 release takes all of `master`. Show the list and the number, and wait for shiba's answer, unless
-shiba gave the version with the command.
+shiba gave the version with the command. Either way it must look like `1.2.3`, with no `v`, and be
+above the last release; `scripts/release.sh` finds out only when it publishes.
 
 ```bash
 git switch -c thuhoangle/chore-version-<version> --no-track origin/master
@@ -69,6 +69,13 @@ before merging it, then `gh pr merge <number> --merge`.
 ```bash
 git fetch origin master
 git switch --detach origin/master
+git log --first-parent --format='%h %s%n    %b' <last tag>..HEAD
+```
+
+Compare that list with step 1. Anything merged since then goes out too: tell shiba, and wait for an
+answer if it looks unfinished or changes the version. Then:
+
+```bash
 swift test
 scripts/release.sh
 ```
@@ -81,15 +88,18 @@ A test that fails: run the suite again before calling it flaky, and report it ei
 
 ## 4. Hand over
 
-Tell shiba what will go out (the list from step 1), that the build passed, and give this command
-with the real path of the checkout you built in:
+Tell shiba what will go out (the list from step 3) and at which commit, that the build passed, and
+give this command with the real path of the checkout you built in:
 
 ```bash
 cd <checkout> && scripts/release.sh --publish
 ```
 
-It builds again, then asks shiba to type the version. Anything else publishes nothing. End the turn
-there.
+It builds again, then asks shiba to type the version. Anything else publishes nothing. If `master`
+moved in the meantime it refuses: go back to step 3.
+
+End the turn there, and leave that checkout alone until shiba says the release is out or called
+off: the script builds from its files, so an edit or a branch switch would end up in the app.
 
 ## 5. After shiba says it is out
 
