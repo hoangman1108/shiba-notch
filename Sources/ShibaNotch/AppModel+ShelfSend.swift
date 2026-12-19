@@ -57,13 +57,13 @@ extension AppModel {
             return
         }
         onPinForTyping?()
-        focusesNextField = true
         switch target {
         case .newChat:
             sendToChat(nil, plan.going, refusals: refusals, note: files.missingNote)
         case .chat(let id):
             sendToChat(id, plan.going, refusals: refusals, note: files.missingNote)
         case .session(let id):
+            focusesNextField = true
             panelTab = .sessions
             selectedAgentID = id
             let rejections = attachToReply(plan.going, sessionId: id)
@@ -74,10 +74,22 @@ extension AppModel {
         }
     }
 
+    /// Files usually copy in sooner than this, so the chat opens with them in place and nothing
+    /// in it moves. A slow copy must not make the click look ignored.
+    private static let chatOpeningWait: Duration = .milliseconds(200)
+
     private func sendToChat(_ id: UUID?, _ files: [URL], refusals: [String], note: String?) {
-        panelTab = .chat
-        selectedChatID = id
-        Task { await importChatAttachments(files, for: id, refusals: refusals, note: note) }
+        let opening = Task {
+            // Cancelling ends the wait early, so this opens the chat once either way.
+            try? await Task.sleep(for: Self.chatOpeningWait)
+            focusesNextField = true
+            panelTab = .chat
+            selectedChatID = id
+        }
+        Task {
+            await importChatAttachments(files, for: id, refusals: refusals, note: note)
+            opening.cancel()
+        }
     }
 
     /// A reply names files by path, so one the app made for the shelf must outlive the shelf:
