@@ -183,17 +183,19 @@ public struct CompletionQueue: Equatable, Sendable {
 }
 
 /// What the strip under the notch shows: an approval, then a completion, then the offer to
-/// shut down simulators.
+/// shut down simulators, then the first-open welcome.
 public enum NotchBanner: Equatable, Sendable {
     case approval(PendingApproval, waitingCount: Int)
     case completion(Completion, othersCount: Int)
     case simulatorShutdown(SimulatorShutdownOffer)
+    case welcome(Welcome)
 
     public static func current(
         approvals: [PendingApproval],
         completions: CompletionQueue,
         alertsEnabled: Bool,
-        simulatorOffer: SimulatorShutdownOffer? = nil
+        simulatorOffer: SimulatorShutdownOffer? = nil,
+        welcome: Welcome? = nil
     ) -> NotchBanner? {
         if let first = approvals.first {
             return .approval(first, waitingCount: approvals.count)
@@ -201,7 +203,8 @@ public enum NotchBanner: Equatable, Sendable {
         if alertsEnabled, let latest = completions.latest {
             return .completion(latest, othersCount: completions.othersCount)
         }
-        return simulatorOffer.map(NotchBanner.simulatorShutdown)
+        if let simulatorOffer { return .simulatorShutdown(simulatorOffer) }
+        return welcome.map(NotchBanner.welcome)
     }
 
     /// A question banner is taller: its chips get a row of their own.

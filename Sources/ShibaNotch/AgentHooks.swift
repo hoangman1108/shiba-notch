@@ -94,12 +94,12 @@ final class AgentHooksModel {
     /// worktree that gets trashed, not a translocated download.
     private static func bundleBlocker() -> String? {
         guard FileManager.default.isExecutableFile(atPath: bundledScriptURL.path) else {
-            return "This copy has no notch-hook.sh in its Resources. Install the app with "
-                + "scripts/install.sh and connect from there."
+            return "This copy has no notch-hook.sh in its Resources. Install ShibaNotch "
+                + "again and connect from there."
         }
         guard SettingsView.isInstalled else {
-            return "Running from \(Bundle.main.bundlePath). Install with scripts/install.sh "
-                + "and connect from the installed copy, so hooks never point at a build folder."
+            return "Running from \(Bundle.main.bundlePath). Move ShibaNotch to "
+                + "Applications and open it there to connect, so hooks point at a copy that stays."
         }
         return nil
     }

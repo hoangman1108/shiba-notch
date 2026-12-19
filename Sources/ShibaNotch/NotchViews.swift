@@ -183,6 +183,11 @@ struct NotchRootView: View {
                 offer: offer,
                 shutDown: model.shutDownOfferedSimulators,
                 dismiss: model.dismissSimulatorOffer)
+        case let .welcome(welcome):
+            WelcomeBanner(
+                welcome: welcome,
+                connect: model.connectFromWelcome,
+                dismiss: model.dismissWelcome)
         }
     }
 
