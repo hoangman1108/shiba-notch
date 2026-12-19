@@ -58,14 +58,26 @@ private struct FileCount {
         if size < offset { self = FileCount() }
         guard (try? handle.seek(toOffset: offset)) != nil else { return }
         var pending = Data()
-        while let chunk = try? handle.read(upToCount: Self.chunkBytes), !chunk.isEmpty {
-            pending.append(chunk)
-            // The last line may still be being written; it is read next time.
-            guard let end = pending.lastIndex(of: Self.newline) else { continue }
-            for line in pending[..<end].split(separator: Self.newline) { count(line, agent: agent) }
-            offset += UInt64(pending.distance(from: pending.startIndex, to: end) + 1)
-            pending = Data(pending[(end + 1)...])
+        // Without a pool per chunk every chunk stays in memory until the whole file is read.
+        while autoreleasepool(invoking: {
+            readChunk(from: handle, pending: &pending, agent: agent)
+        }) {}
+    }
+
+    /// Whether there may be more to read.
+    private mutating func readChunk(
+        from handle: FileHandle, pending: inout Data, agent: ChatAgent
+    ) -> Bool {
+        guard let chunk = try? handle.read(upToCount: Self.chunkBytes), !chunk.isEmpty else {
+            return false
         }
+        pending.append(chunk)
+        // The last line may still be being written; it is read next time.
+        guard let end = pending.lastIndex(of: Self.newline) else { return true }
+        for line in pending[..<end].split(separator: Self.newline) { count(line, agent: agent) }
+        offset += UInt64(pending.distance(from: pending.startIndex, to: end) + 1)
+        pending = Data(pending[(end + 1)...])
+        return true
     }
 
     private mutating func count(_ line: Data, agent: ChatAgent) {

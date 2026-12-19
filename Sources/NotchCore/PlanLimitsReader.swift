@@ -1,5 +1,17 @@
 import Foundation
 
+public enum ClaudeLimitsError: LocalizedError, Equatable {
+    case cliNotFound
+    case noReport
+
+    public var errorDescription: String? {
+        switch self {
+        case .cliNotFound: "Could not find the `claude` command."
+        case .noReport: "`claude` ended without reporting its plan limits."
+        }
+    }
+}
+
 /// Reads Claude's plan limits from the `claude` CLI's `get_usage` control request, the one
 /// behind its `/usage` screen. No message is sent, so reading uses none of the limit.
 public enum ClaudeLimitsReader {
@@ -21,7 +33,7 @@ public enum ClaudeLimitsReader {
         """.utf8)
 
     /// Nil when the CLI has no plan limits to report: an API key, Bedrock, or a CLI too old to
-    /// know the request.
+    /// know the request. Throws when it ends without an answer.
     public static func read(
         executable: String, directory: URL, environment: [String: String], now: Date = Date()
     ) async throws -> AgentLimits? {
@@ -35,12 +47,23 @@ public enum ClaudeLimitsReader {
             await process.terminateAndWait()
         }
         defer { watchdog.cancel() }
-        var limits: AgentLimits?
+        var report: Report?
         for await line in process.lines {
-            if let found = parse(Data(line.utf8), now: now) { limits = found }
+            if let found = parse(Data(line.utf8), now: now) { report = found }
         }
         _ = await process.exit()
-        return limits
+        switch report {
+        case .limits(let limits): return limits
+        case .noPlanLimits: return nil
+        case .unavailable, nil: throw ClaudeLimitsError.noReport
+        }
+    }
+
+    enum Report: Equatable {
+        case limits(AgentLimits)
+        case noPlanLimits
+        /// The plan has limits, but the CLI could not get them this time.
+        case unavailable
     }
 
     private struct Reply: Decodable {
@@ -59,7 +82,11 @@ public enum ClaudeLimitsReader {
 
         struct Body: Decodable {
             let rateLimits: Limits?
-            enum CodingKeys: String, CodingKey { case rateLimits = "rate_limits" }
+            let hasPlanLimits: Bool?
+            enum CodingKeys: String, CodingKey {
+                case rateLimits = "rate_limits"
+                case hasPlanLimits = "rate_limits_available"
+            }
         }
 
         struct Limits: Decodable {
@@ -83,8 +110,7 @@ public enum ClaudeLimitsReader {
                 guard let utilization, let resetsAt, let date = Self.date(resetsAt) else {
                     return nil
                 }
-                return LimitWindow(
-                    kind: kind, percent: Int(utilization.rounded(.down)), resetsAt: date)
+                return LimitWindow(kind: kind, used: utilization, resetsAt: date)
             }
 
             /// The server writes some times with fractions of a second and some without.
@@ -96,15 +122,22 @@ public enum ClaudeLimitsReader {
         }
     }
 
-    static func parse(_ line: Data, now: Date) -> AgentLimits? {
+    /// Nil for a line that does not answer the request.
+    static func parse(_ line: Data, now: Date) -> Report? {
         guard let reply = try? JSONDecoder().decode(Reply.self, from: line),
-            reply.type == "control_response", reply.response.requestID == requestID,
-            let limits = reply.response.response?.rateLimits
+            reply.type == "control_response", reply.response.requestID == requestID
         else { return nil }
-        return AgentLimits(
+        guard let body = reply.response.response, body.hasPlanLimits != false else {
+            return .noPlanLimits
+        }
+        guard let limits = body.rateLimits else {
+            return body.hasPlanLimits == true ? .unavailable : .noPlanLimits
+        }
+        let read = AgentLimits(
             agent: .claude, fiveHour: limits.fiveHour?.window(.fiveHour),
             week: limits.week?.window(.week), readAt: now
         ).current(at: now)
+        return read.map(Report.limits) ?? .noPlanLimits
     }
 }
 
@@ -192,9 +225,9 @@ public enum CodexLimitsReader {
     private static func window(
         _ kind: LimitWindow.Kind, minutes: Int, in windows: [Line.Window]
     ) -> LimitWindow? {
-        windows.first { $0.windowMinutes == minutes }.map {
+        windows.first { $0.windowMinutes == minutes }.flatMap {
             LimitWindow(
-                kind: kind, percent: Int($0.usedPercent.rounded(.down)),
+                kind: kind, used: $0.usedPercent,
                 resetsAt: Date(timeIntervalSince1970: $0.resetsAt))
         }
     }

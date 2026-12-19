@@ -35,6 +35,18 @@ public struct LimitWindow: Equatable, Sendable {
         self.resetsAt = resetsAt
     }
 
+    /// Nil when a number is out of range, as in a damaged file: turning it into an Int would
+    /// crash.
+    init?(kind: Kind, used: Double, resetsAt: Date) {
+        guard (0...1000).contains(used),
+            (0...Self.latestReset).contains(resetsAt.timeIntervalSince1970)
+        else { return nil }
+        self.init(kind: kind, percent: Int(used.rounded(.down)), resetsAt: resetsAt)
+    }
+
+    /// The year 2100.
+    private static let latestReset: TimeInterval = 4_102_444_800
+
     public var level: LimitLevel { LimitLevel(percent: percent) }
 }
 
@@ -145,15 +157,26 @@ public struct LimitAlert: Equatable, Sendable {
                         agent: agent.agent, window: $0, workingCount: working[agent.agent] ?? 0)
                 }
             }
-            .filter { $0.window.level == .critical && !announced.contains($0.key) }
+            .filter { $0.window.level == .critical && !$0.isAnnounced(in: announced) }
             .max { $0.window.percent < $1.window.percent }
     }
 
-    /// Names the window and the step. The reset time is rounded to the hour, as two reads of
-    /// one window can differ by seconds.
-    public var key: String {
-        let hour = Int((window.resetsAt.timeIntervalSince1970 / 3600).rounded())
-        return "\(agent.rawValue)-\(window.kind.rawValue)-\(hour)-\(isReached ? "full" : "near")"
+    /// Names the step and the window, by its reset time.
+    public var key: String { "\(stepKey)\(Int(window.resetsAt.timeIntervalSince1970))" }
+
+    private var stepKey: String {
+        "\(agent.rawValue)-\(window.kind.rawValue)-\(isReached ? "full" : "near")-"
+    }
+
+    /// Two reads of one window can give reset times seconds apart; two windows are hours apart.
+    private static let sameWindowSeconds: TimeInterval = 30 * 60
+
+    private func isAnnounced(in announced: Set<String>) -> Bool {
+        announced.contains { key in
+            guard key.hasPrefix(stepKey), let reset = TimeInterval(key.dropFirst(stepKey.count))
+            else { return false }
+            return abs(reset - window.resetsAt.timeIntervalSince1970) < Self.sameWindowSeconds
+        }
     }
 }
 

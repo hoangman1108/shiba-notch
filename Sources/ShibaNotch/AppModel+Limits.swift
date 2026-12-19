@@ -53,7 +53,7 @@ extension AppModel {
 
     private nonisolated static func readClaudeLimits() async -> Result<AgentLimits?, any Error> {
         guard let claude = await ChatExecutableLocator.locate(ChatAgent.claude.executableName)
-        else { return .success(nil) }
+        else { return .failure(ClaudeLimitsError.cliNotFound) }
         do {
             return .success(try await ClaudeLimitsReader.read(
                 executable: claude, directory: FileManager.default.temporaryDirectory,
@@ -65,13 +65,17 @@ extension AppModel {
         }
     }
 
-    /// Left for the next read while the panel is open, which shows the limits already.
+    /// Left for the next read while the panel is open, which shows the limits already, or while
+    /// a banner that ranks higher would cover it for its whole time.
     private func offerLimitAlert() {
         guard !isPanelExpanded() else { return }
         let working = Dictionary(
             sessions.filter { $0.phase == .working }.map { ($0.agent, 1) }, uniquingKeysWith: +)
         guard let alert = LimitAlert.next(
-            in: planLimits, announced: announcedLimits, working: working)
+            in: planLimits, announced: announcedLimits, working: working),
+            NotchBanner.current(
+                approvals: approvals, completions: completions, alertsEnabled: alertsEnabled,
+                limitAlert: alert) == .limit(alert)
         else { return }
         announcedLimits.insert(alert.key)
         limitAlert = alert
@@ -89,9 +93,11 @@ extension AppModel {
 
     func dismissLimitAlert() {
         limitAlertTask?.cancel()
-        guard limitAlert != nil else { return }
+        guard let current = limitAlert else { return }
+        let wasShowing = banner == .limit(current)
         limitAlert = nil
-        onBannerCleared?()
+        // Clearing collapses the notch, which would take the keyboard from a covering approval.
+        if wasShowing { onBannerCleared?() }
     }
 
     /// The window the header shows at any level; the wings show it only from the warning step.

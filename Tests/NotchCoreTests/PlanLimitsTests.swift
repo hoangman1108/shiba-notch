@@ -88,6 +88,17 @@ struct PlanLimitsTests {
         #expect(full.workingLabel == nil)
     }
 
+    @Test func readsOfOneWindowSecondsApartAreAnnouncedOnce() throws {
+        // 30 s either side of half past the hour, where rounding to the hour would split them.
+        let halfPast = Date(timeIntervalSince1970: 1_797_701_400)
+        func read(_ offset: TimeInterval) -> [AgentLimits] {
+            [limits(week: LimitWindow(
+                kind: .week, percent: 92, resetsAt: halfPast.addingTimeInterval(offset)))]
+        }
+        let first = try #require(LimitAlert.next(in: read(-30), announced: [], working: [:]))
+        #expect(LimitAlert.next(in: read(30), announced: [first.key], working: [:]) == nil)
+    }
+
     @Test func theNextWindowIsAnnouncedAgain() throws {
         let first = try #require(LimitAlert.next(
             in: [limits(fiveHour: window(.fiveHour, 92))], announced: [], working: [:]))
@@ -121,11 +132,21 @@ struct PlanLimitsTests {
 struct PlanLimitsReaderTests {
     private let now = Date(timeIntervalSince1970: 1_797_700_000)
 
-    private func claude(_ rateLimits: String, id: String = "plan-limits") -> Data {
-        Data(
+    private func parsed(_ line: Data) -> AgentLimits? {
+        guard case .limits(let limits) = ClaudeLimitsReader.parse(line, now: now) else {
+            return nil
+        }
+        return limits
+    }
+
+    private func claude(
+        _ rateLimits: String, id: String = "plan-limits", available: Bool? = nil
+    ) -> Data {
+        let flag = available.map { #""rate_limits_available":\#($0),"# } ?? ""
+        return Data(
             """
             {"type":"control_response","response":{"subtype":"success","request_id":"\(id)",\
-            "response":{"subscription_type":"max","rate_limits":\(rateLimits)}}}
+            "response":{"subscription_type":"max",\(flag)"rate_limits":\(rateLimits)}}}
             """.utf8)
     }
 
@@ -135,7 +156,7 @@ struct PlanLimitsReaderTests {
             {"five_hour":{"utilization":12.9,"resets_at":"2026-12-19T20:00:00.123456+00:00"},\
             "seven_day":{"utilization":65,"resets_at":"2026-12-23T10:00:00+00:00"},"tangelo":null}
             """)
-        let limits = try #require(ClaudeLimitsReader.parse(line, now: now))
+        let limits = try #require(parsed(line))
         #expect(limits.fiveHour?.percent == 12)
         #expect(limits.week?.percent == 65)
         #expect(limits.week?.resetsAt == Date(timeIntervalSince1970: 1_798_020_000))
@@ -144,14 +165,50 @@ struct PlanLimitsReaderTests {
     @Test func claudeWithoutAFiveHourWindowKeepsTheWeek() throws {
         let line = claude(
             #"{"five_hour":null,"seven_day":{"utilization":65,"resets_at":"2026-12-23T10:00:00Z"}}"#)
-        let limits = try #require(ClaudeLimitsReader.parse(line, now: now))
+        let limits = try #require(parsed(line))
         #expect(limits.fiveHour == nil)
         #expect(limits.week?.percent == 65)
     }
 
     @Test func claudeWithoutPlanLimitsReadsAsNone() {
-        #expect(ClaudeLimitsReader.parse(claude("null"), now: now) == nil)
-        #expect(ClaudeLimitsReader.parse(claude("{}"), now: now) == nil)
+        #expect(ClaudeLimitsReader.parse(claude("null"), now: now) == .noPlanLimits)
+        #expect(ClaudeLimitsReader.parse(claude("{}"), now: now) == .noPlanLimits)
+        #expect(ClaudeLimitsReader.parse(claude("null", available: false), now: now)
+            == .noPlanLimits)
+        let unknownRequest = Data(
+            """
+            {"type":"control_response","response":{"subtype":"error",\
+            "request_id":"plan-limits","error":"Unknown request"}}
+            """.utf8)
+        #expect(ClaudeLimitsReader.parse(unknownRequest, now: now) == .noPlanLimits)
+    }
+
+    @Test func claudeThatCouldNotGetItsLimitsIsAFailedRead() {
+        #expect(ClaudeLimitsReader.parse(claude("null", available: true), now: now)
+            == .unavailable)
+    }
+
+    @Test func claudeEndingWithoutAReportThrows() async throws {
+        let folder = FileManager.default.temporaryDirectory
+        let stub = folder.appendingPathComponent("claude-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: stub) }
+        try Data("#!/bin/sh\nexit 1\n".utf8).write(to: stub)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755], ofItemAtPath: stub.path)
+        await #expect(throws: ClaudeLimitsError.noReport) {
+            try await ClaudeLimitsReader.read(
+                executable: stub.path, directory: folder, environment: [:])
+        }
+    }
+
+    @Test func numbersOutOfRangeAreDropped() {
+        let line = claude(
+            #"{"seven_day":{"utilization":1e300,"resets_at":"2026-12-23T10:00:00Z"}}"#)
+        #expect(ClaudeLimitsReader.parse(line, now: now) == .noPlanLimits)
+        #expect(CodexLimitsReader.latest(in: Data(codexLine(percent: 1e300).utf8)) == nil)
+    }
+
+    @Test func claudeIgnoresOtherLines() {
         #expect(ClaudeLimitsReader.parse(claude("{}", id: "init"), now: now) == nil)
         #expect(ClaudeLimitsReader.parse(Data("not json".utf8), now: now) == nil)
     }

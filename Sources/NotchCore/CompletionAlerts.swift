@@ -183,7 +183,8 @@ public struct CompletionQueue: Equatable, Sendable {
 }
 
 /// What the strip under the notch shows: an approval, then a completion, then a plan limit
-/// running out, then the offer to shut down simulators, then the first-open welcome, then an update of ShibaNotch.
+/// running out, then the offer to shut down simulators, then the first-open welcome, then
+/// an update of ShibaNotch.
 public enum NotchBanner: Equatable, Sendable {
     case approval(PendingApproval, waitingCount: Int)
     case completion(Completion, othersCount: Int)
