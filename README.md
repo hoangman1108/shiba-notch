@@ -106,7 +106,7 @@ when it resets and how many agents are still working. Each shows once per limit 
 - **Sessions** shows every live session with its branch, linked PR and current tool. Click a row to
   open its detail and send it a message from the notch. Each row counts the tokens the session
   used, without cached input. Claude's and Codex's 5-hour and weekly limits sit at the bottom;
-  click **Limits** to fold them to one line.
+  a limit your plan does not report is left out, and clicking **Limits** folds them to one line.
   Claude's come from the `claude` CLI every 5 minutes, without sending a message; Codex's are as
   of its last answer.
 - **Cleaner** finds worktrees and developer caches you can safely reclaim, shows what each would

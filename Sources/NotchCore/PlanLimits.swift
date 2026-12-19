@@ -77,6 +77,13 @@ public struct AgentLimitWindow: Equatable, Sendable {
 }
 
 public enum PlanLimits {
+    /// The windows at least one agent reported. The week comes first: every plan seen so far has
+    /// one, while the 5-hour window can be missing.
+    public static func kinds(in limits: [AgentLimits]) -> [LimitWindow.Kind] {
+        let reported = Set(limits.flatMap { $0.windows.map(\.kind) })
+        return [.week, .fiveHour].filter(reported.contains)
+    }
+
     /// The one window the ring shows: the fullest of the agents with a live session, or of every
     /// agent while none has one.
     public static func ringWindow(

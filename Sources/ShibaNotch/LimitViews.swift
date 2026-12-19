@@ -75,30 +75,31 @@ struct HeaderLimitButton: View {
     }
 }
 
-/// Every agent's limits, pinned under the Sessions tab. Folded, its header keeps each agent's
+/// The line under the Sessions tab that folds `LimitsDetails`. Folded, it keeps each agent's
 /// fullest window in view.
 struct LimitsFooter: View {
+    static let expandedKey = "planLimitsExpanded"
+
     let limits: [AgentLimits]
-    @AppStorage("planLimitsExpanded") private var isExpanded = true
+    @AppStorage(LimitsFooter.expandedKey) private var isExpanded = true
+    @State private var isHovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
             Rectangle().fill(Theme.separator).frame(height: 1)
             Button { isExpanded.toggle() } label: {
-                header.contentShape(.rect)
+                header
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
+                    .contentShape(.rect)
             }
-            .buttonStyle(PressScaleStyle(scale: 0.985))
+            .buttonStyle(.plain)
             .pointerStyle(.link)
+            .onHover { isHovering = $0 }
             .accessibilityLabel("Limits")
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed, \(foldedSummary)")
             .accessibilityHint(isExpanded ? "Hides the limits" : "Shows the limits")
-            if isExpanded {
-                // Text columns take the width they need and the bars share the rest, so no
-                // clock format cuts a reset time short.
-                Grid(alignment: .leading, horizontalSpacing: 7, verticalSpacing: 8) {
-                    ForEach(limits, id: \.agent) { AgentLimitsRow(limits: $0) }
-                }
-            }
         }
         .padding(.horizontal, 8)
     }
@@ -107,25 +108,25 @@ struct LimitsFooter: View {
         HStack(spacing: 6) {
             Text("Limits")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.textSecondary)
+                .foregroundStyle(isHovering ? Theme.textPrimary : Theme.textSecondary)
             Image(systemName: "chevron.right")
                 .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(Theme.textTertiary)
+                .foregroundStyle(isHovering ? Theme.textPrimary : Theme.textTertiary)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
             Spacer(minLength: 8)
-            if !isExpanded {
-                HStack(spacing: 14) {
-                    ForEach(fullest, id: \.agent) { limit in
-                        HStack(spacing: 5) {
-                            AgentLogo(agent: limit.agent)
-                            LimitRing(percent: limit.window.percent, diameter: 10, lineWidth: 1.5)
-                            LimitPercent(percent: limit.window.percent)
-                        }
+            HStack(spacing: 14) {
+                ForEach(fullest, id: \.agent) { limit in
+                    HStack(spacing: 5) {
+                        AgentLogo(agent: limit.agent)
+                        LimitRing(percent: limit.window.percent, diameter: 10, lineWidth: 1.5)
+                        LimitPercent(percent: limit.window.percent)
                     }
                 }
             }
+            .opacity(isExpanded ? 0 : 1)
         }
         .frame(height: 16)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isExpanded)
     }
 
     private var fullest: [AgentLimitWindow] {
@@ -141,42 +142,72 @@ struct LimitsFooter: View {
     }
 }
 
-private struct AgentLimitsRow: View {
-    let limits: AgentLimits
+/// A row of limits per agent, under `LimitsFooter`. Folded, it stays laid out but takes no more
+/// than the panel's bottom margin, so the rows fade while the panel's edge closes over them.
+struct LimitsDetails: View {
+    private static let foldedHeight: CGFloat = 6
+
+    let limits: [AgentLimits]
+    @AppStorage(LimitsFooter.expandedKey) private var isExpanded = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GridRow {
-            AgentLogo(agent: limits.agent).padding(.trailing, 5)
-            LimitCells(label: "5h", window: limits.fiveHour, empty: "no window open")
-            LimitCells(label: "Week", window: limits.week, empty: "not reported")
+        let kinds = PlanLimits.kinds(in: limits)
+        // Text columns take the width they need and the bars share the rest, so no clock format
+        // cuts a reset time short.
+        Grid(alignment: .leading, horizontalSpacing: 7, verticalSpacing: 8) {
+            ForEach(limits, id: \.agent) { agent in
+                GridRow {
+                    AgentLogo(agent: agent.agent).padding(.trailing, 5)
+                    ForEach(kinds, id: \.self) { kind in
+                        LimitCells(
+                            kind: kind, window: agent.windows.first { $0.kind == kind },
+                            isLast: kind == kinds.last)
+                    }
+                }
+            }
         }
         .font(.system(size: 10).monospacedDigit())
+        .padding(.horizontal, 8)
+        .padding(.bottom, 16)
+        .fixedSize(horizontal: false, vertical: true)
+        .opacity(isExpanded ? 1 : 0)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isExpanded)
+        .frame(height: isExpanded ? nil : Self.foldedHeight, alignment: .top)
+        .allowsHitTesting(isExpanded)
+        .accessibilityHidden(!isExpanded)
     }
 }
 
-/// The grid columns of one window: its name, bar, percentage and reset time.
+/// The grid columns of one window: its name, bar, percentage and reset time. Blank when the
+/// agent did not report that window.
 private struct LimitCells: View {
-    let label: String
+    let kind: LimitWindow.Kind
     let window: LimitWindow?
-    let empty: String
+    let isLast: Bool
+
+    private var blank: some View {
+        Text(verbatim: "").accessibilityHidden(true)
+    }
 
     var body: some View {
-        Text(label).foregroundStyle(Theme.textSecondary).fixedSize()
         if let window {
+            Text(kind == .week ? "Week" : "5h")
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize()
             LimitBar(percent: window.percent)
             LimitPercent(percent: window.percent).gridColumnAlignment(.trailing)
             Text("resets \(LimitReset.label(window.resetsAt, now: Date()))")
                 .foregroundStyle(Theme.textTertiary)
                 .fixedSize()
-                .padding(.trailing, window.kind == .fiveHour ? 10 : 0)
+                .padding(.trailing, isLast ? 0 : 10)
         } else {
-            // Every column is filled, so the bars still stretch when no agent has this window.
-            LimitBar(percent: 0)
-            Text(verbatim: "–").foregroundStyle(Theme.textTertiary).accessibilityHidden(true)
-            Text(empty)
-                .foregroundStyle(Theme.textTertiary)
-                .fixedSize()
-                .padding(.trailing, 10)
+            // One cell per column, and only the bar's may stretch: anything else flexible here
+            // takes width from the other rows' bars.
+            blank
+            Color.clear.frame(height: 4).accessibilityHidden(true)
+            blank
+            blank
         }
     }
 }

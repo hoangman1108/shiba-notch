@@ -83,7 +83,7 @@ enum ShotScene: String, CaseIterable {
     /// Each height leaves a 32pt strip of wallpaper under the notch's measured bottom edge.
     var canvasSize: CGSize {
         switch self {
-        case .agents: CGSize(width: 960, height: 422)
+        case .agents: CGSize(width: 960, height: 500)
         case .inbox: CGSize(width: 960, height: 404)
         case .prs: CGSize(width: 960, height: 345)
         case .simulator: CGSize(width: 960, height: 640)

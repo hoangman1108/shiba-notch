@@ -43,6 +43,14 @@ struct PlanLimitsTests {
         #expect(shown?.window.percent == 82)
     }
 
+    @Test func kindsLeaveOutAWindowNoAgentReported() {
+        let weekOnly = limits(.claude, week: window(.week, 67))
+        let both = limits(.codex, fiveHour: window(.fiveHour, 10), week: window(.week, 4))
+        #expect(PlanLimits.kinds(in: [weekOnly]) == [.week])
+        #expect(PlanLimits.kinds(in: [weekOnly, both]) == [.week, .fiveHour])
+        #expect(PlanLimits.kinds(in: []).isEmpty)
+    }
+
     @Test func ringIgnoresAnAgentThatIsNotRunning() {
         let both = [
             limits(.claude, week: window(.week, 40)), limits(.codex, week: window(.week, 95)),
