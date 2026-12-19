@@ -17,6 +17,11 @@
 </p>
 
 <p align="center">
+  <b><a href="https://github.com/thuhoangle/shiba-notch/releases/latest/download/ShibaNotch.dmg">Download for Mac</a></b><br>
+  Apple silicon, macOS 26 or later
+</p>
+
+<p align="center">
   <img src="docs/images/panel-agents.png" width="960" alt="The expanded notch panel on the Sessions tab: five sessions, one of them marked Codex, each with a pixel avatar, its branch, its linked PR and what it is doing right now.">
 </p>
 
@@ -204,7 +209,10 @@ the lily and the chili draw as a halftone. Reduce Motion keeps every avatar stil
 
 ### From a disk image
 
-1. Open `ShibaNotch.dmg` and drag ShibaNotch to Applications.
+For Apple silicon Macs. On an Intel Mac, build it from source.
+
+1. Download [`ShibaNotch.dmg`](https://github.com/thuhoangle/shiba-notch/releases/latest/download/ShibaNotch.dmg),
+   open it and drag ShibaNotch to Applications.
 2. Open ShibaNotch from Applications. It is not notarized by Apple, so macOS blocks the first
    open. Go to System Settings › Privacy & Security, click **Open Anyway**, and confirm.
 3. Confetti bursts out of the notch, and a banner offers to connect Claude Code or Codex.
