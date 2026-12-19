@@ -16,7 +16,10 @@ build=(swift build -c release -Xswiftc -DDEBUG --disable-sandbox
 
 cd "$root"
 "${build[@]}" >&2
-binary="$("${build[@]}" --show-bin-path)/ShibaNotch"
+# Under another name, since a ShibaNotch launched meanwhile quits older processes of that name.
+built="$("${build[@]}" --show-bin-path)/ShibaNotch"
+binary="${built}Replay"
+cp -f "$built" "$binary"
 work="$(mktemp -d "${TMPDIR:-/tmp}/notch-replay.XXXXXX")"
 app=""
 results=""
