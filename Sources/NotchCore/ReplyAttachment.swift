@@ -136,25 +136,32 @@ public enum AttachmentIntake {
         return .success(ReplyAttachment(content: .imageData(image.0, image.1), name: name))
     }
 
+    /// Why a reply can't take a file, as far as can be told without opening it.
+    static func rejection(
+        name: String, path: String, isRegularFile: Bool, isImage: Bool, byteCount: Int
+    ) -> AttachmentRejection? {
+        if path.contains(where: \.isNewline) { return .lineBreakInPath(name: name) }
+        guard isRegularFile else { return .notAFile(name: name) }
+        guard isImage, byteCount > maxImageBytes else { return nil }
+        return .imageTooLarge(name: name, bytes: byteCount)
+    }
+
     /// A dropped or copied file URL: an image is read now (so a later edit cannot change what
     /// is sent); anything else is sent by path. Folders are refused.
     public static func attachment(
         forFile url: URL
     ) -> Result<ReplyAttachment, AttachmentRejection> {
         let name = url.lastPathComponent
-        guard !url.path.contains(where: \.isNewline) else {
-            return .failure(.lineBreakInPath(name: name))
-        }
         let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard let values else { return .failure(.unreadable(name: name)) }
-        guard values.isRegularFile == true else { return .failure(.notAFile(name: name)) }
+        // Checked before reading, so a huge file is never loaded.
+        if let rejection = rejection(
+            name: name, path: url.path, isRegularFile: values.isRegularFile == true,
+            isImage: isImageFile(url), byteCount: values.fileSize ?? 0) {
+            return .failure(rejection)
+        }
         guard isImageFile(url) else {
             return .success(ReplyAttachment(content: .file(url.standardizedFileURL), name: name))
-        }
-        // Checked before reading, so a huge file is never loaded.
-        let size = values.fileSize ?? 0
-        guard size <= maxImageBytes else {
-            return .failure(.imageTooLarge(name: name, bytes: size))
         }
         guard let data = try? Data(contentsOf: url) else {
             return .failure(.unreadable(name: name))
