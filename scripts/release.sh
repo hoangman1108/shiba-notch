@@ -42,7 +42,8 @@ check_whats_new() {
 	local changelog="$root/Sources/NotchCore/Changelog.swift" newest
 	newest="$(grep -m1 -F 'Release(version: ' "$changelog" || true)"
 	[[ "$newest" == *"Release(version: \"$version\","* ]] ||
-		fail "the top release in Changelog.swift must be \"$version\", like VERSION"
+		fail "VERSION is $version, but the top release in Changelog.swift is not; raise VERSION and
+name that release in one PR"
 	! grep -qF 'Release(version: nil' "$changelog" ||
 		fail "Changelog.swift has a release without a version below $version"
 }
