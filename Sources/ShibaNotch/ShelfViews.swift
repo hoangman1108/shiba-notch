@@ -81,7 +81,7 @@ struct ShelfSection: View {
         Menu {
             ForEach(ShelfSort.allCases, id: \.self) { sort in
                 Button {
-                    model.shelf.sort = sort
+                    model.shelves.setSort(sort, model.shelf.id)
                 } label: {
                     if model.shelf.sort == sort {
                         Label(sort.title, systemImage: "checkmark")

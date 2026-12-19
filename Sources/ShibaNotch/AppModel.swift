@@ -104,13 +104,14 @@ final class AppModel {
     var agentHooks = AgentHooksModel()
     var codexHooks = AgentHooksModel.codex()
     /// Files gathered from anywhere to move or send together; saved on every change.
-    var shelf = Shelf() {
+    var shelves = ShelfBoard() {
         didSet {
-            guard shelf != oldValue else { return }
-            saveShelf()
+            guard shelves != oldValue else { return }
+            shelvesChanged()
             refreshCollapsedNotch()
         }
     }
+    /// Rows selected on the active shelf.
     var shelfSelection: Set<UUID> = []
     /// The row whose name field is open.
     var shelfRenamingID: UUID?
@@ -190,7 +191,7 @@ final class AppModel {
         let current = sessions
         let activity = WingActivity.current(
             for: current, finishedCount: completions.entries.count,
-            shelfCount: shelf.items.count)
+            shelfCount: shelves.fileCount)
         let summary = CollapsedNotchView.spokenSummary(current, activity: activity)
         if activity != wingActivity { wingActivity = activity }
         if summary != collapsedSummary { collapsedSummary = summary }
@@ -205,7 +206,7 @@ final class AppModel {
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
     func start() throws {
         loadConfig()
-        shelf = shelfStore.load()
+        shelves = shelfStore.load()
         if !keepAgentFiles { agentFiles.removeAll() }
         let broker = ApprovalBroker()
         let server = HookServer(

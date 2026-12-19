@@ -152,8 +152,8 @@ enum ShelfShot {
             ("Documents/notes/copy-deck.txt", "Plain Text", 12_000),
         ]
         model.shelfStore = ShelfStore(
-            fileURL: FileManager.default.temporaryDirectory
-                .appendingPathComponent("ShibaNotch-shot-\(UUID().uuidString)/Shelf.json"))
+            folder: FileManager.default.temporaryDirectory
+                .appendingPathComponent("ShibaNotch-shot-\(UUID().uuidString)"))
         var shelf = Shelf()
         let items = shelf.add(
             files.map { URL(fileURLWithPath: "\(home)/\($0.0)") },
@@ -162,7 +162,7 @@ enum ShelfShot {
             model.stagedShelfFacts[item.id] = ShelfFileFacts(
                 exists: true, kind: file.1, size: file.2)
         }
-        model.shelf = shelf
+        model.shelves = ShelfBoard(shelves: [shelf])
         if items.count > 2 { model.shelfSelection = [items[0].id, items[2].id] }
     }
 }

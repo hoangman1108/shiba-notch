@@ -324,28 +324,48 @@ public enum ShelfRename {
     }
 }
 
-/// Saves the shelf between launches, as JSON beside the app's other files.
+/// Saves the shelves between launches, as JSON beside the app's other files.
 public struct ShelfStore: Sendable {
     public let fileURL: URL
+    /// The single shelf the first version of the Shelf tab saved. Read only until `fileURL`
+    /// exists, and left on disk.
+    private let singleShelfURL: URL
 
-    public init(fileURL: URL = NotchPaths.shelfURL) {
-        self.fileURL = fileURL
+    public init(folder: URL = NotchPaths.shelfFolder) {
+        fileURL = folder.appendingPathComponent("Shelves.json")
+        singleShelfURL = folder.appendingPathComponent("Shelf.json")
     }
 
-    /// No file, or one that does not parse, gives an empty shelf: losing a list of references
+    /// No file, or one that does not parse, gives one empty shelf: losing a list of references
     /// loses no files.
-    public func load() -> Shelf {
+    public func load() -> ShelfBoard {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            return loadSingleShelf() ?? ShelfBoard()
+        }
         guard let data = try? Data(contentsOf: fileURL),
-              let shelf = try? JSONDecoder().decode(Shelf.self, from: data)
-        else { return Shelf() }
-        return shelf
+              let board = try? JSONDecoder().decode(ShelfBoard.self, from: data)
+        else { return ShelfBoard() }
+        return board
     }
 
-    public func save(_ shelf: Shelf) throws {
+    public func save(_ board: ShelfBoard) throws {
         try FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(shelf).write(to: fileURL, options: .atomic)
+        try encoder.encode(board).write(to: fileURL, options: .atomic)
+    }
+
+    private struct SingleShelf: Decodable {
+        let items: [ShelfItem]
+        let sort: ShelfSort
+    }
+
+    /// Pinned, so files gathered before auto-clear existed are not cleared by it.
+    private func loadSingleShelf() -> ShelfBoard? {
+        guard let data = try? Data(contentsOf: singleShelfURL),
+              let saved = try? JSONDecoder().decode(SingleShelf.self, from: data)
+        else { return nil }
+        return ShelfBoard(shelves: [Shelf(pinned: true, items: saved.items, sort: saved.sort)])
     }
 }

@@ -83,21 +83,74 @@ struct ShelfTests {
     @Test func sizePutsLargestFirstAndUnknownLast() {
         #expect(sortedNames(.size, facts) == ["a.png", "b 9.txt", "b 10.txt", "gone.mov"])
     }
+}
 
-    @Test func storeRoundTripsAndToleratesABadFile() throws {
-        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("shelf-\(UUID().uuidString.prefix(8))")
+struct ShelfStoreTests {
+    private let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("shelf-\(UUID().uuidString.prefix(8))")
+
+    /// Written by the version of `ShelfStore` that kept a single shelf.
+    private let singleShelfJSON = #"""
+        {"items":[{"addedAt":819292800,"id":"AD5938A1-D224-45CA-88F7-1437E6854607",\#
+        "url":"file:\/\/\/Users\/me\/Desktop\/hero%20final@2x.png"},\#
+        {"addedAt":819292800,"id":"7F11D346-BA2F-4D03-BF8B-A170D95683B5",\#
+        "url":"file:\/\/\/Users\/me\/notes.txt"}],"sort":"size"}
+        """#
+
+    private func writeSingleShelf(_ json: String) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: folder.appendingPathComponent("Shelf.json"))
+    }
+
+    @Test func roundTripsTheBoard() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = ShelfStore(fileURL: folder.appendingPathComponent("Shelf.json"))
-        #expect(store.load().isEmpty)
+        let store = ShelfStore(folder: folder)
+        var board = ShelfBoard()
+        board.add([URL(fileURLWithPath: "/Users/me/a.png")])
+        let first = board.activeID
+        board.addShelf(named: "Invoices")
+        board.setPinned(true, board.activeID)
+        board.setSort(.size, board.activeID)
+        board.select(first)
+        try store.save(board)
+        #expect(store.load() == board)
+    }
 
-        var shelf = Shelf(sort: .size)
-        shelf.add([url("/Users/me/a.png")], now: Date(timeIntervalSince1970: 100))
-        try store.save(shelf)
-        #expect(store.load() == shelf)
+    @Test func noFileOrABadOneGivesOneEmptyShelf() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = ShelfStore(folder: folder)
+        #expect(store.load().shelves.count == 1)
+        #expect(store.load().fileCount == 0)
+
+        try store.save(ShelfBoard())
+        try Data("not json".utf8).write(to: store.fileURL)
+        #expect(store.load().shelves.count == 1)
+    }
+
+    @Test func wrapsTheSingleShelfAsOnePinnedShelf() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try writeSingleShelf(singleShelfJSON)
+        let board = ShelfStore(folder: folder).load()
+        #expect(board.shelves.count == 1)
+        #expect(board.active.name == "Shelf")
+        #expect(board.active.pinned)
+        #expect(board.active.sort == .size)
+        #expect(board.items.map(\.url.path)
+            == ["/Users/me/Desktop/hero final@2x.png", "/Users/me/notes.txt"])
+        #expect(board.items[0].id.uuidString == "AD5938A1-D224-45CA-88F7-1437E6854607")
+    }
+
+    @Test func readsTheSingleShelfOnlyUntilTheBoardIsSaved() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try writeSingleShelf(singleShelfJSON)
+        let store = ShelfStore(folder: folder)
+        var board = store.load()
+        board.clear(board.activeID)
+        try store.save(board)
+        #expect(store.load() == board)
 
         try Data("not json".utf8).write(to: store.fileURL)
-        #expect(store.load().isEmpty)
+        #expect(store.load().fileCount == 0)
     }
 }
 
