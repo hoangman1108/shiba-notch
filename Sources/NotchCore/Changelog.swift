@@ -44,7 +44,7 @@ public enum Changelog {
             Entry("Keep several shelves. Switch, rename and pin them from the chips, drag rows "
                 + "between them, drop files on a new one, or make one from the clipboard. "
                 + "Shelves you don't pin clear themselves after 24 hours; Settings changes that.",
-                  media: .screenshot("panel-shelf.png")),
+                  pullRequest: 49, media: .screenshot("panel-shelf.png")),
             Entry("A new Shelf tab collects files from any folder. Drag files onto the notch to "
                 + "add them, preview, rename, sort or remove them there, then drag them all out "
                 + "into any app at once. While files wait, the notch shows a tray.", pullRequest: 47,
