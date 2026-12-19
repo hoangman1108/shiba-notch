@@ -165,6 +165,9 @@ final class NotchPanelController {
     private var screenObserver: (any NSObjectProtocol)?
     private var spaceObserver: (any NSObjectProtocol)?
     private var eventMonitors: [Any] = []
+    private var menuObservers: [any NSObjectProtocol] = []
+    /// A menu reaches past the panel, so the pointer leaving for it must not close the panel.
+    private weak var openMenu: NSMenu?
     private var dragWatchTask: Task<Void, Never>?
     /// The drag pasteboard's count when the button went down; a new drag changes it.
     private var dragCountAtMouseDown = 0
@@ -216,6 +219,7 @@ final class NotchPanelController {
             MainActor.assumeIsolated { self?.reposition() }
         }
         installPointerMonitors()
+        observeMenus()
         reposition()
         panel.orderFrontRegardless()
     }
@@ -227,6 +231,7 @@ final class NotchPanelController {
         if let spaceObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver)
         }
+        menuObservers.forEach(NotificationCenter.default.removeObserver)
         for monitor in eventMonitors {
             NSEvent.removeMonitor(monitor)
         }
@@ -277,10 +282,40 @@ final class NotchPanelController {
         eventMonitors = [global, local, globalClick, localClick].compactMap { $0 }
     }
 
+    private func observeMenus() {
+        let center = NotificationCenter.default
+        menuObservers = [
+            center.addObserver(
+                forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil
+            ) { [weak self] notification in
+                nonisolated(unsafe) let menu = notification.object as? NSMenu
+                MainActor.assumeIsolated { self?.menuOpened(menu) }
+            },
+            center.addObserver(
+                forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil
+            ) { [weak self] notification in
+                nonisolated(unsafe) let menu = notification.object as? NSMenu
+                MainActor.assumeIsolated { self?.menuClosed(menu) }
+            },
+        ]
+    }
+
+    /// Keeps the first one: a submenu that closes must not count as its parent closing.
+    private func menuOpened(_ menu: NSMenu?) {
+        if openMenu == nil { openMenu = menu }
+    }
+
+    private func menuClosed(_ menu: NSMenu?) {
+        guard menu === openMenu else { return }
+        openMenu = nil
+        // The pointer gets the full delay to come back from where the menu was.
+        cancelHover()
+    }
+
     /// A pinned panel ignores the pointer leaving, so a click elsewhere is what dismisses it.
     private func clicked(_ event: NSEvent) {
         if event.type == .leftMouseDown { watchForFileDrag() }
-        guard expansion == .hotKey, !isPickingOrPreviewing else { return }
+        guard expansion == .hotKey, openMenu == nil, !isPickingOrPreviewing else { return }
         // Where the click landed: the pointer may have moved on by the time this runs.
         let location = event.window?.convertPoint(toScreen: event.locationInWindow)
             ?? event.locationInWindow
@@ -450,7 +485,7 @@ final class NotchPanelController {
                   contains(collapsedRect(geometry), location) else { return }
             expand(.hover)
         case .collapse:
-            guard expansion == .hover else { return }
+            guard expansion == .hover, openMenu == nil else { return }
             if let rect = visibleRect(), contains(rect, location) { return }
             collapse()
         }
