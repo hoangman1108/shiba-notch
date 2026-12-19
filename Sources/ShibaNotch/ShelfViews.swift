@@ -247,7 +247,7 @@ private struct ShelfRow: View {
             }
             .disabled(!facts.exists || isRenaming)
             ShelfIconButton(
-                symbol: "xmark", hint: "Remove from shelf",
+                symbol: "xmark", hint: "Remove from Shelf",
                 label: "Remove \(item.name) from the shelf"
             ) {
                 model.removeFromShelf([item.id])
@@ -465,7 +465,7 @@ struct ShelfFooter: View {
             Spacer(minLength: 8)
             // First, so the buttons that are always here never move when it appears.
             if hasSelection {
-                ShelfFooterButton(symbol: "xmark.circle", title: "Remove from shelf") {
+                ShelfFooterButton(symbol: "xmark.circle", title: "Remove from Shelf") {
                     model.removeFromShelf(model.shelfSelection)
                 }
             }

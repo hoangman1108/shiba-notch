@@ -66,15 +66,17 @@ private struct ShelfFooterIcon: View {
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled
 
+    private var isLit: Bool { isHovered && isEnabled }
+
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(isHovered ? Theme.textPrimary : Theme.textSecondary)
+            .foregroundStyle(isLit ? Theme.textPrimary : Theme.textSecondary)
             .opacity(isEnabled ? 1 : 0.4)
             .frame(width: 36, height: 36)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isHovered ? Theme.surfaceHover : Theme.surfaceNone))
+                    .fill(isLit ? Theme.surfaceHover : Theme.surfaceNone))
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }
     }
@@ -107,6 +109,7 @@ struct ShelfJobView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .panelHint(job.text)
             Button("Cancel") { model.cancelShelfJob() }
                 .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
         }
