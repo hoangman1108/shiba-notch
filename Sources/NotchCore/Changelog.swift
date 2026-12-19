@@ -38,7 +38,7 @@ public enum Changelog {
     public static let releases: [Release] = [
         Release(version: nil, entries: [
             Entry("What's new groups these changes by version, so after an update you see what it "
-                + "brought.", pullRequest: 54),
+                + "brought.", pullRequest: 55),
         ]),
         Release(version: "0.1.0", entries: [
             Entry("Share, AirDrop or zip the files on a shelf from its footer, or move and copy "
