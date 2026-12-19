@@ -663,6 +663,17 @@ extension AppModel {
         gitResolvedCwds = Set(state.events.map(\.event.cwd))
         prLookups = state.prLookups
     }
+
+    /// Feeds hook events through `handle(_:)` without the pull request polling, which would
+    /// call gh, or the installed copy's socket.
+    func startReplayServer(at socketURL: URL) throws -> HookServer {
+        let server = HookServer(
+            socketURL: socketURL, broker: ApprovalBroker(), approvalWindow: .seconds(1),
+            onEvent: { [weak self] event in await self?.handle(event) },
+            snapshot: { [weak self] in await self?.snapshot() ?? Data() })
+        try server.start()
+        return server
+    }
 }
 #endif
 

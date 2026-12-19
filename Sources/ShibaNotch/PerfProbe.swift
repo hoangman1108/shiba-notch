@@ -22,7 +22,7 @@ enum PerfProbe {
             fail("unknown scene \(name); expected one of \(known)")
         }
         Task {
-            let panel = show(scene, simulator: simulator)
+            let panel = show(scene.notchView(simulator: simulator))
             await pause(settleSeconds)
             let start = usage()
             let shownBefore = simulator?.mirror.shownFrames ?? 0
@@ -42,7 +42,7 @@ enum PerfProbe {
         NSApplication.shared.run()
     }
 
-    private static func pause(_ seconds: TimeInterval) async {
+    static func pause(_ seconds: TimeInterval) async {
         do {
             try await Task.sleep(for: .seconds(seconds))
         } catch {
@@ -89,20 +89,23 @@ enum PerfProbe {
 
     /// The app's own panel, nearly transparent rather than hidden: SwiftUI may stop timelines in
     /// an occluded window, which would measure nothing.
-    private static func show(_ scene: ShotScene, simulator: SimulatorModel?) -> NotchPanel {
+    static func show(
+        _ view: some View, onGeometry: (NotchGeometry) -> Void = { _ in }
+    ) -> NotchPanel {
         let panel = NotchPanel()
         panel.alphaValue = 0.02
-        let host = FirstMouseHostingView(rootView: scene.notchView(simulator: simulator))
+        let host = FirstMouseHostingView(rootView: view)
         host.sizingOptions = []
         panel.contentView = host
         if let geometry = NotchGeometry.current() {
+            onGeometry(geometry)
             panel.setFrame(geometry.panelFrame(), display: true)
         }
         panel.orderFrontRegardless()
         return panel
     }
 
-    private static func usage() -> rusage_info_v4 {
+    static func usage() -> rusage_info_v4 {
         var info = rusage_info_v4()
         let status = withUnsafeMutablePointer(to: &info) { pointer in
             pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
@@ -116,14 +119,14 @@ enum PerfProbe {
     }
 
     /// `ri_user_time` and `ri_system_time` count mach ticks, not nanoseconds.
-    private static func cpuSeconds(_ info: rusage_info_v4) -> Double {
+    static func cpuSeconds(_ info: rusage_info_v4) -> Double {
         var base = mach_timebase_info_data_t()
         mach_timebase_info(&base)
         let ticks = Double(info.ri_user_time + info.ri_system_time)
         return ticks * Double(base.numer) / Double(base.denom) / 1e9
     }
 
-    private static func fail(_ message: String) -> Never {
+    static func fail(_ message: String) -> Never {
         FileHandle.standardError.write(Data("perf-probe: \(message)\n".utf8))
         exit(1)
     }
