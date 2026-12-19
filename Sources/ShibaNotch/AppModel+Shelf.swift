@@ -215,7 +215,7 @@ extension AppModel {
             guard target != item.url else { return }
             do {
                 try Self.moveFile(from: item.url, to: target)
-                shelf.move(id, to: target)
+                shelf.relocate(from: source, to: target)
                 shelfNotice = ShelfNotice(
                     text: "Renamed to “\(target.lastPathComponent)”.",
                     undo: .rename(ShelfRenameUndo(id: id, from: item.url, to: target)))
@@ -229,7 +229,7 @@ extension AppModel {
     private func undoShelfRename(_ undo: ShelfRenameUndo) {
         do {
             try Self.moveFile(from: undo.to, to: undo.from)
-            shelf.move(undo.id, to: undo.from)
+            shelf.relocate(from: undo.to, to: undo.from)
             shelfNotice = ShelfNotice(text: "Renamed back to “\(undo.from.lastPathComponent)”.")
         } catch {
             shelfNotice = ShelfNotice(

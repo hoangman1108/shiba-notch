@@ -41,10 +41,10 @@ struct ShelfTests {
         #expect(shelf.items.map(\.id).prefix(3) == before.map(\.id)[...])
     }
 
-    @Test func moveKeepsTheItemAndItsPlace() {
+    @Test func relocateKeepsTheItemAndItsPlace() {
         var shelf = Shelf()
         let added = shelf.add([url("/x/old.txt"), url("/x/other.txt")])
-        shelf.move(added[0].id, to: url("/x/new.txt"))
+        shelf.relocate(from: url("/x/old.txt"), to: url("/x/new.txt"))
         #expect(shelf.items.map(\.name) == ["new.txt", "other.txt"])
         #expect(shelf.items[0].id == added[0].id)
     }
@@ -89,7 +89,7 @@ struct ShelfTests {
             .appendingPathComponent("shelf-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: folder) }
         let store = ShelfStore(fileURL: folder.appendingPathComponent("Shelf.json"))
-        #expect(store.load() == Shelf())
+        #expect(store.load().isEmpty)
 
         var shelf = Shelf(sort: .size)
         shelf.add([url("/Users/me/a.png")], now: Date(timeIntervalSince1970: 100))
@@ -97,7 +97,145 @@ struct ShelfTests {
         #expect(store.load() == shelf)
 
         try Data("not json".utf8).write(to: store.fileURL)
-        #expect(store.load() == Shelf())
+        #expect(store.load().isEmpty)
+    }
+}
+
+struct ShelfBoardTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+    private var later: Date { start.addingTimeInterval(3600) }
+
+    private func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
+
+    private func names(_ board: ShelfBoard) -> [String] { board.shelves.map(\.name) }
+
+    @Test func startsWithOneUnpinnedShelf() {
+        let board = ShelfBoard()
+        #expect(names(board) == ["Shelf"])
+        #expect(!board.active.pinned)
+    }
+
+    @Test func anUnknownActiveShelfFallsBackToTheFirst() {
+        let shelves = [Shelf(name: "A"), Shelf(name: "B")]
+        #expect(ShelfBoard(shelves: shelves, activeID: UUID()).active.name == "A")
+        #expect(ShelfBoard(shelves: shelves, activeID: shelves[1].id).active.name == "B")
+    }
+
+    @Test func addsToTheActiveShelfUnlessToldOtherwise() {
+        var board = ShelfBoard()
+        let first = board.activeID
+        board.addShelf()
+        board.add([url("/a")])
+        board.add([url("/b")], to: first)
+        #expect(board.active.items.map(\.name) == ["a"])
+        #expect(board.shelves[0].items.map(\.name) == ["b"])
+        #expect(board.fileCount == 2)
+    }
+
+    @Test func newShelvesGetNamesNotInUse() {
+        var board = ShelfBoard()
+        board.addShelf()
+        board.addShelf()
+        board.delete(board.shelves[1].id)
+        board.addShelf()
+        #expect(names(board) == ["Shelf", "Shelf 3", "Shelf 4"])
+        board.addShelf(named: "Clipboard")
+        board.addShelf(named: "Clipboard")
+        #expect(names(board).suffix(2) == ["Clipboard", "Clipboard 2"])
+        #expect(board.active.name == "Clipboard 2")
+    }
+
+    @Test func movesItemsBetweenShelvesWithoutDuplicates() {
+        var board = ShelfBoard()
+        let source = board.activeID
+        let added = board.add([url("/a"), url("/b"), url("/c")], now: start)
+        let target = board.addShelf(now: start)
+        board.add([url("/b")], now: start)
+
+        board.move([added[0].id, added[1].id], to: target, now: later)
+        #expect(board.shelves[0].items.map(\.name) == ["c"])
+        #expect(board.shelves[1].items.map(\.name) == ["b", "a"])
+        #expect(board.shelves[1].items[1] == added[0])
+        #expect(board.shelves[1].clockStartedAt == later)
+        #expect(board.shelves[0].clockStartedAt == start)
+        #expect(board.shelves[0].id == source)
+    }
+
+    @Test func movingToTheSameOrAMissingShelfChangesNothing() {
+        var board = ShelfBoard()
+        let added = board.add([url("/a")], now: start)
+        let before = board
+        board.move([added[0].id], to: board.activeID, now: later)
+        board.move([added[0].id], to: UUID(), now: later)
+        #expect(board == before)
+    }
+
+    @Test func restoreLeavesItemsThatMovedSince() {
+        var board = ShelfBoard()
+        let first = board.activeID
+        let before = board.add([url("/a"), url("/b"), url("/c")])
+        let second = board.addShelf()
+        board.remove([before[0].id])
+        board.move([before[1].id], to: second)
+        board.restore(before, to: first)
+        #expect(board.shelves[0].items == [before[0], before[2]])
+        #expect(board.shelves[1].items == [before[1]])
+        board.restore(before, to: UUID())
+        #expect(board.fileCount == 3)
+    }
+
+    @Test func deletingShowsTheNeighborAndNeverLeavesNone() {
+        var board = ShelfBoard()
+        let first = board.activeID
+        let second = board.addShelf()
+        board.add([url("/a")])
+        board.delete(second)
+        #expect(board.activeID == first)
+        board.delete(first)
+        #expect(names(board) == ["Shelf"])
+        #expect(board.activeID != first)
+        #expect(!board.active.pinned)
+    }
+
+    @Test func deletingAnotherShelfKeepsTheActiveOne() {
+        var board = ShelfBoard()
+        let first = board.activeID
+        let second = board.addShelf()
+        board.delete(first)
+        #expect(board.activeID == second)
+    }
+
+    @Test func renamingTrimsAndIgnoresABlankName() {
+        var board = ShelfBoard()
+        board.rename(board.activeID, to: "  Invoices ")
+        #expect(board.active.name == "Invoices")
+        board.rename(board.activeID, to: "   ")
+        #expect(board.active.name == "Invoices")
+    }
+
+    @Test func unpinningAndEmptyingRestartTheClock() {
+        var board = ShelfBoard()
+        let id = board.activeID
+        let added = board.add([url("/a")], now: start)
+        board.setPinned(true, id, now: later)
+        #expect(board.active.clockStartedAt == start)
+        board.setPinned(false, id, now: later)
+        #expect(board.active.clockStartedAt == later)
+
+        let evenLater = later.addingTimeInterval(60)
+        board.remove([added[0].id], now: evenLater)
+        #expect(board.active.clockStartedAt == evenLater)
+        board.clear(id, now: evenLater.addingTimeInterval(60))
+        #expect(board.active.clockStartedAt == evenLater)
+    }
+
+    @Test func aRenamedFileFollowsOnEveryShelf() {
+        var board = ShelfBoard()
+        board.add([url("/x/old")])
+        board.addShelf()
+        board.add([url("/x/old")])
+        board.relocate(from: url("/x/old"), to: url("/x/new"))
+        #expect(board.items.map(\.name) == ["new", "new"])
     }
 }
 
