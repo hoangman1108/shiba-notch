@@ -16,7 +16,7 @@ export const Hook: React.FC = () => {
       </AbsoluteFill>
       <AbsoluteFill style={{left: 880, width: 1000, justifyContent: 'center'}}>
         <Headline size={76} style={{whiteSpace: 'nowrap'}}>
-          <Words text="Your Claude Code sessions," delay={50} />
+          <Words text="Claude Code and Codex," delay={50} />
         </Headline>
         <Headline size={76} color={COLORS.shiba}>
           <Words text="living in the notch." delay={66} />

@@ -12,8 +12,9 @@ export const PRESS_AT = 112;
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 const CLOCK = ['3:57', '3:58', '3:59', '4:00'];
 
-const WINDOW = {left: 1020, top: 150, width: 800};
-const MOOD = {left: WINDOW.left + 300, top: WINDOW.top + 412, width: 470};
+const WINDOW = {left: 900, top: 150, width: 960};
+const SIDEBAR = 220;
+const MOOD = {left: WINDOW.left + 432, top: WINDOW.top + 306, width: 470};
 const LILY = {x: MOOD.left + MOOD.width * 0.78, y: MOOD.top + 40};
 
 const Segmented: React.FC<{options: string[]; position: number; width: number}> = ({
@@ -72,6 +73,36 @@ const Group: React.FC<{title: string; children: React.ReactNode}> = ({title, chi
   </div>
 );
 
+const PAGES = ['General', 'Appearance', 'Agents', "What's new"];
+
+const Sidebar: React.FC = () => (
+  <div style={{position: 'absolute', top: 12, bottom: 12, left: 12, width: SIDEBAR, borderRadius: 18, background: '#28282b', padding: '18px 14px', boxSizing: 'border-box'}}>
+    <div style={{display: 'flex', gap: 12, marginBottom: 30, paddingLeft: 4}}>
+      {['#ff5f57', '#febc2e', '#28c840'].map((color) => (
+        <span key={color} style={{width: 18, height: 18, borderRadius: 9, background: color}} />
+      ))}
+    </div>
+    {PAGES.map((page) => (
+      <div
+        key={page}
+        style={{
+          height: 48,
+          display: 'flex',
+          alignItems: 'center',
+          paddingLeft: 18,
+          borderRadius: 11,
+          background: page === 'Appearance' ? '#47474c' : undefined,
+          fontSize: 25,
+          fontWeight: 600,
+          color: page === 'Appearance' ? UI.text : '#bbb',
+        }}
+      >
+        {page}
+      </div>
+    ))}
+  </div>
+);
+
 const HourPopup: React.FC<{value: string}> = ({value}) => (
   <span style={{display: 'flex', alignItems: 'center', gap: 14, background: '#3a3a3f', borderRadius: 9, padding: '6px 16px', fontWeight: 600}}>
     {value}
@@ -93,18 +124,11 @@ const SettingsWindow: React.FC<{mood: number; finished: SpriteData}> = ({mood, f
       boxShadow: '0 40px 100px rgba(30,10,50,0.55), 0 0 0 1px rgba(255,255,255,0.08)',
       fontFamily: FONT,
       color: UI.text,
-      padding: '0 28px 30px',
+      padding: `0 28px 30px ${SIDEBAR + 48}px`,
     }}
   >
-    <div style={{display: 'flex', alignItems: 'center', height: 64, gap: 12}}>
-      {['#ff5f57', '#febc2e', '#28c840'].map((color) => (
-        <span key={color} style={{width: 18, height: 18, borderRadius: 9, background: color}} />
-      ))}
-      <span style={{flex: 1, textAlign: 'center', fontSize: 24, fontWeight: 700, marginRight: 80}}>Settings</span>
-    </div>
-    <div style={{display: 'flex', justifyContent: 'center'}}>
-      <Segmented options={['General', 'Agents']} position={0} width={300} />
-    </div>
+    <Sidebar />
+    <div style={{height: 24}} />
     <Group title="Avatars">
       <Row label="Style">
         <Segmented options={['Pixel', 'Dots']} position={0} width={240} />
@@ -125,14 +149,14 @@ const SettingsWindow: React.FC<{mood: number; finished: SpriteData}> = ({mood, f
     </Group>
     <Group title="Header drink">
       <Row label="Beer from">
-        <HourPopup value="4 PM" />
+        <HourPopup value="4:00 PM" />
       </Row>
       <Row label="Matcha from" last>
-        <HourPopup value="9 AM" />
+        <HourPopup value="9:00 AM" />
       </Row>
     </Group>
     <div style={{fontSize: 21, color: UI.dim, margin: '12px 0 0 8px'}}>
-      Beer from 4 PM until 9 AM, matcha the rest of the day.
+      Beer from 4:00 PM until 9:00 AM, matcha the rest of the day.
     </div>
   </div>
 );

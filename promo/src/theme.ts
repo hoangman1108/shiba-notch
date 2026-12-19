@@ -20,17 +20,18 @@ export const BEAT = 15;
 export const OVERLAP = 12;
 
 export const SCENES = {
-  hook: {from: 0, duration: 150},
-  notch: {from: 150, duration: 165},
-  approval: {from: 315, duration: 150},
-  finished: {from: 465, duration: 120},
-  panels: {from: 585, duration: 180},
-  simulator: {from: 765, duration: 165},
-  chat: {from: 930, duration: 180},
-  cleaner: {from: 1110, duration: 150},
-  cast: {from: 1260, duration: 105},
-  settings: {from: 1365, duration: 150},
-  outro: {from: 1515, duration: 135},
+  hook: {from: 0, duration: 135},
+  notch: {from: 135, duration: 165},
+  approval: {from: 300, duration: 150},
+  finished: {from: 450, duration: 120},
+  panels: {from: 570, duration: 180},
+  simulator: {from: 750, duration: 165},
+  chat: {from: 915, duration: 180},
+  shelf: {from: 1095, duration: 165},
+  cleaner: {from: 1260, duration: 150},
+  cast: {from: 1410, duration: 105},
+  settings: {from: 1515, duration: 150},
+  outro: {from: 1665, duration: 135},
 };
 
 export type SceneKey = keyof typeof SCENES;

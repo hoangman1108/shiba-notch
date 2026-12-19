@@ -9,9 +9,9 @@ const HOLD = 60;
 const SWAP = 10;
 
 const VIEWS = [
-  {tab: 1, height: 720, View: SessionsView, line: 'Every live session, its branch, its PR.'},
+  {tab: 1, height: 800, View: SessionsView, line: 'Every live session, its branch, its PR.'},
   {tab: 0, height: 790, View: InboxView, line: 'Approvals first, then finished turns and failing CI.'},
-  {tab: 2, height: 640, View: PrsView, line: 'Your pull requests and the ones you owe a review.'},
+  {tab: 2, height: 600, View: PrsView, line: 'Your pull requests and the ones you owe a review.'},
 ];
 
 

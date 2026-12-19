@@ -1,11 +1,12 @@
 import {Audio, Sequence, staticFile} from 'remotion';
+import {PICK_AT, SEND_AT} from './scenes/Shelf';
 import {SCENES, type SceneKey} from './theme';
 
 type Cue = {at: number; name: string; volume: number};
 
 const s = (key: SceneKey, offset: number) => SCENES[key].from + offset;
 
-const TRANSITIONS: SceneKey[] = ['notch', 'approval', 'finished', 'panels', 'simulator', 'chat', 'cleaner', 'cast', 'settings', 'outro'];
+const TRANSITIONS: SceneKey[] = ['notch', 'approval', 'finished', 'panels', 'simulator', 'chat', 'shelf', 'cleaner', 'cast', 'settings', 'outro'];
 
 export const CUES: Cue[] = [
   {at: 0, name: 'shimmer', volume: 0.5},
@@ -27,6 +28,12 @@ export const CUES: Cue[] = [
   {at: s('chat', 100), name: 'whoosh', volume: 0.35},
   {at: s('chat', 145), name: 'click', volume: 0.9},
   {at: s('chat', 147), name: 'chime', volume: 0.45},
+  ...[0, 1, 2].map((i) => ({at: s('shelf', 10 + i * 5), name: `blip${i}`, volume: 0.3})),
+  {at: s('shelf', SEND_AT), name: 'click', volume: 0.85},
+  {at: s('shelf', SEND_AT + 2), name: 'pop', volume: 0.45},
+  {at: s('shelf', PICK_AT), name: 'click', volume: 0.85},
+  {at: s('shelf', PICK_AT + 4), name: 'whoosh', volume: 0.35},
+  {at: s('shelf', PICK_AT + 14), name: 'chime', volume: 0.45},
   {at: s('cleaner', 56), name: 'tick', volume: 0.45},
   {at: s('cleaner', 84), name: 'click', volume: 0.85},
   {at: s('cleaner', 86), name: 'drop', volume: 0.4},

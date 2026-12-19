@@ -9,6 +9,7 @@ import {Notch} from './scenes/Notch';
 import {Outro} from './scenes/Outro';
 import {Panels} from './scenes/Panels';
 import {Settings} from './scenes/Settings';
+import {Shelf} from './scenes/Shelf';
 import {Simulator} from './scenes/Simulator';
 import {Soundtrack} from './sound';
 import {COLORS, OVERLAP, SCENES, type SceneKey} from './theme';
@@ -22,6 +23,7 @@ const ORDER: [SceneKey, React.FC, [number, number]][] = [
   ['panels', Panels, [50, 60]],
   ['simulator', Simulator, [50, 0]],
   ['chat', Chat, [75, 50]],
+  ['shelf', Shelf, [50, 0]],
   ['cleaner', Cleaner, [50, 0]],
   ['cast', Cast, [50, 50]],
   ['settings', Settings, [30, 45]],

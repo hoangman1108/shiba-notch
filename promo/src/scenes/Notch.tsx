@@ -7,7 +7,7 @@ import {WALLPAPER} from '../theme';
 import {Cursor, Headline, Words} from '../ui';
 
 const WING = 130;
-const PANEL = {width: 1100, height: 720};
+const PANEL = {width: 1100, height: 800};
 const MORPH_AT = 100;
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 
@@ -23,7 +23,7 @@ export const Notch: React.FC = () => {
   const width = interpolate(morph, [0, 1], [notchWidth, PANEL.width]);
   const height = interpolate(morph, [0, 1], [MENU_HEIGHT, PANEL.height]);
   const hover = interpolate(frame, [70, 96], [0, 1], {...clamp, easing: Easing.inOut(Easing.cubic)});
-  const textTop = interpolate(morph, [0, 1], [440, 880]);
+  const textTop = interpolate(morph, [0, 1], [440, 940]);
   const textScale = interpolate(morph, [0, 1], [1, 0.62]);
 
   return (

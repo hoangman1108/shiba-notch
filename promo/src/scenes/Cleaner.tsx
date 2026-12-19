@@ -20,7 +20,7 @@ const SAFE: Tile[] = [
   {title: 'Unavailable simulators', gb: 8.4, badge: 'Safe', caption: 'Only devices whose runtime is gone', tone: 'safe'},
   {title: 'pnpm store', gb: 6.1, badge: 'Safe', caption: 'Prunes packages no project uses', tone: 'safe'},
   {title: 'Homebrew cache', gb: 2.3, badge: 'Safe', caption: 'Old downloads and versions', tone: 'safe'},
-  {title: 'feat/dark-mode', gb: 1.6, badge: 'Safe', caption: '#482 merged · 2d', tone: 'safe'},
+  {title: 'fix/login-redirect', gb: 1.6, badge: 'Safe', caption: '#455 merged · 2d', tone: 'safe'},
   {title: 'bun cache', gb: 1.1, badge: 'Safe', caption: 'Refilled on the next bun install', tone: 'safe'},
 ];
 
@@ -95,15 +95,6 @@ const Legend: React.FC = () => (
         {label}
       </span>
     ))}
-  </div>
-);
-
-const DriveIcon: React.FC = () => (
-  <div style={{position: 'absolute', right: 40, top: 80, width: 58, height: 58, borderRadius: 29, background: '#2b2b2b', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-    <svg width={30} height={22} viewBox="0 0 30 22">
-      <path d="M5 2h20l4 10v8H1v-8z" fill="none" stroke="#eee" strokeWidth={2.4} strokeLinejoin="round" />
-      <path d="M1 12h28M8 16h2M13 16h2M18 16h2" stroke="#eee" strokeWidth={2.4} strokeLinecap="round" />
-    </svg>
   </div>
 );
 
@@ -267,8 +258,7 @@ export const Cleaner: React.FC = () => {
         >
           <div style={{position: 'absolute', top: 0, left: 0, width: PANEL.width, height: PANEL.height, opacity: open}}>
             <NotchHeader text="1 working" color={UI.text} />
-            <Tabs tabs={PANEL_TABS} position={0} pill={false} />
-            <DriveIcon />
+            <Tabs tabs={PANEL_TABS} icon="storage" />
             <CleanerView frame={frame} />
             <ConfirmSheet frame={frame} pressed={confirmPress} />
           </div>

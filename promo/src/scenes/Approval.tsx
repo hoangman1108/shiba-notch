@@ -102,7 +102,7 @@ export const Approval: React.FC = () => {
           <Words text="Approve a command from any app." delay={12} />
         </Headline>
         <Headline size={40} color="rgba(255,255,255,0.9)" style={{fontWeight: 500, marginTop: 24, textAlign: 'center'}}>
-          <Words text="Allow, Deny or ⌘↩. No answer? Claude Code asks the usual way." delay={28} stagger={2} />
+          <Words text="Allow, Deny or ⌘↩. No answer? The agent asks the usual way." delay={28} stagger={2} />
         </Headline>
       </AbsoluteFill>
       {frame > 30 && frame < PRESS_AT + 20 ? (
