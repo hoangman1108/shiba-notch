@@ -109,6 +109,11 @@ chips you can click.
   every file, or just the selected ones, into Mail, Slack, Finder or any app in one go. The
   shelf only points at your files: removing one or clearing the shelf never touches them, and
   the list survives a restart. While files wait, the collapsed notch shows a tray and how many.
+
+<p align="center">
+  <img src="docs/images/panel-shelf.png" width="960" alt="The Shelf tab: five files from five folders with their sizes, two of them selected, a sort menu with Select All and Clear above, and at the bottom a stack labelled Drag 2 selected beside Quick Look, Show in Finder and Remove.">
+</p>
+
 - **Simulator** (the phone icon, with a green dot while a simulator runs and a red one while it
   records) mirrors the booted iOS Simulator live in the notch. Pick or boot a device, open a URL or deep link, launch your own
   apps, and use the controls bar to pause the mirror, save a screenshot or a recording to the
