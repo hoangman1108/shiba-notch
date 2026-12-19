@@ -16,7 +16,7 @@ command -v ffmpeg >/dev/null || {
 
 cd "$root"
 swift build --product ShibaNotch
-"$(swift build --show-bin-path)/ShibaNotch" --readme-shots "$work"
+"$(swift build --show-bin-path)/ShibaNotch" --readme-shots "$work" -AppleLocale en_US
 
 mkdir -p "$out"
 cp "$work"/*.png "$out/"

@@ -487,7 +487,7 @@ private struct ShelfDragSource: NSViewRepresentable {
     }
 }
 
-final class ShelfDragSourceView: NSView, @preconcurrency NSDraggingSource {
+final class ShelfDragSourceView: NSView, NSDraggingSource {
     var urls: @MainActor () -> [URL] = { [] }
     var onClick: @MainActor () -> Void = {}
     private var mouseDownEvent: NSEvent?

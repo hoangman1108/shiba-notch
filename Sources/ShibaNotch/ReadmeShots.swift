@@ -83,7 +83,7 @@ enum ShotScene: String, CaseIterable {
         case .inbox: CGSize(width: 960, height: 404)
         case .prs: CGSize(width: 960, height: 345)
         case .simulator: CGSize(width: 960, height: 640)
-        case .shelf: CGSize(width: 960, height: 520)
+        case .shelf: CGSize(width: 960, height: 460)
         case .approval, .finished, .simulatorShutdown: CGSize(width: 760, height: 120)
         case .wings: CGSize(width: 760, height: 72)
         }
@@ -138,8 +138,9 @@ enum ShotScene: String, CaseIterable {
     }
 }
 
-/// Five made-up files gathered from different folders, one of them selected. None is on disk:
+/// Five made-up files gathered from different folders, two of them selected. None is on disk:
 /// their sizes and kinds are staged, and the icons come from their extensions.
+@MainActor
 enum ShelfShot {
     static func stage(_ model: AppModel, now: Date) {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
