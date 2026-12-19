@@ -98,6 +98,9 @@ final class AppModel {
     var chatDrafts: [UUID: String] = [:]
     var chatDraftAttachments: [UUID: [ChatAttachment]] = [:]
     var chatNotice: String?
+    /// Why files were refused or a message not sent, shown by the field it is about (`nil` is
+    /// the new-chat card): a long thread sits at its bottom, where `chatNotice` is off screen.
+    var chatFieldNotices: [UUID?: String] = [:]
     @ObservationIgnored let codexModels = ChatModelCatalog.codex()
     #if DEBUG
     /// A streaming answer for the shot run, which never launches a CLI.
@@ -194,6 +197,9 @@ final class AppModel {
     @ObservationIgnored var appBeforeActivation: NSRunningApplication?
     /// Bumped when the field should take typing again, such as after the picker closes.
     var chatFieldFocusRequest = 0
+    /// The chat or reply field that appears next takes typing. `chatFieldFocusRequest` only
+    /// reaches a field already on screen.
+    @ObservationIgnored var focusesNextField = false
     /// Imports still running per draft (`nil` is the new-chat card): picked, pasted or dropped
     /// files being copied in. Send waits for them so a message never leaves without one.
     var chatImports: [UUID?: Int] = [:]
@@ -606,6 +612,8 @@ final class AppModel {
 
     private func prune() {
         clearExpiredShelves()
+        // A reply may have held on to some until its session ended.
+        deleteUnlistedOwnFiles()
         let before = Set(sessionsByID.keys)
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
         activityLog.retain(sessionIDs: Set(sessionsByID.keys))

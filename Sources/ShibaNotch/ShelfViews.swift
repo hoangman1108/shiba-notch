@@ -202,6 +202,7 @@ private struct ShelfRow: View {
                 }
             }
             Divider()
+            ShelfSendSubmenu(model: model, item: item)
             ShelfActionItems(model: model, item: item)
             Divider()
             Button("Remove from Shelf") { model.removeFromShelf([item.id]) }

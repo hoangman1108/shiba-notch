@@ -9,7 +9,7 @@ struct ShelfJob: Equatable, Identifiable {
 }
 
 /// The files an action works on, without those that are gone.
-private struct ShelfActionFiles {
+struct ShelfActionFiles {
     let urls: [URL]
     let missing: Int
 
@@ -25,7 +25,7 @@ private struct ShelfActionFiles {
 extension AppModel {
     /// From a row: the selection when the row is part of it, else that row. From the footer:
     /// the selection, or the whole shelf when nothing is selected.
-    private func shelfActionFiles(from item: ShelfItem?) -> ShelfActionFiles {
+    func shelfActionFiles(from item: ShelfItem?) -> ShelfActionFiles {
         let chosen: [ShelfItem]
         if let item, !shelfSelection.contains(item.id) {
             chosen = [item]
@@ -42,7 +42,7 @@ extension AppModel {
     /// Files that must stay on disk though no shelf may list them any more.
     var shelfFilesInUse: [URL] {
         shelfFilesAwaitingFolder + (shelfNotice?.question?.transfer.files ?? [])
-            + (shelfJob?.files ?? []) + ShelfSharing.filesInUse
+            + (shelfJob?.files ?? []) + ShelfSharing.filesInUse + replyFilesInUse
     }
 
     /// Those of `actions` that can run now: none when there is no file to act on. Asked once per

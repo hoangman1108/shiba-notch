@@ -7,6 +7,7 @@ struct ShelfFooterActions: View {
     let model: AppModel
 
     var body: some View {
+        ShelfSendMenu(model: model)
         let available = model.availableShelfActions()
         ForEach([ShelfAction.share, .airDrop, .zip], id: \.self) { action in
             ShelfFooterButton(symbol: action.symbol, title: action.title) {
@@ -61,7 +62,7 @@ struct ShelfFooterButton: View {
 }
 
 /// Icons alone: with their names, the buttons do not fit on one line beside the stack.
-private struct ShelfFooterIcon: View {
+struct ShelfFooterIcon: View {
     let symbol: String
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled

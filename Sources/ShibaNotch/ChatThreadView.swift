@@ -72,6 +72,7 @@ struct ChatThreadView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let queued = activity?.queued { QueuedNote(draft: queued) }
+            if let notice = model.chatFieldNotices[chat.id] { ErrorBanner(text: notice) }
             ChatField(
                 model: model, chatID: chat.id, text: draft,
                 placeholder: "Message \(chat.agent.displayName)"

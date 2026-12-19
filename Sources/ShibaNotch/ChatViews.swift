@@ -8,6 +8,7 @@ struct ChatSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             NewChatCard(model: model)
+            if let notice = model.chatFieldNotices[nil] { ErrorBanner(text: notice) }
             if !model.chat.unreadableFiles.isEmpty {
                 ErrorBanner(
                     text: "\(model.chat.unreadableFiles.count) chat file(s) couldn't be "
@@ -246,6 +247,7 @@ struct ChatField: View {
         }
         .onChange(of: model.chatFieldFocusRequest) { focused = true }
         .onAppear { pasteMonitor.start { focused && model.pasteChatAttachments(for: chatID) } }
+        .task { if model.takeFieldFocus() { focused = true } }
         .onDisappear { pasteMonitor.stop() }
     }
 

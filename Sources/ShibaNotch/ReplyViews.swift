@@ -63,6 +63,7 @@ struct ReplySection: View {
                 return true
             }
         }
+        .task { if model.takeFieldFocus() { fieldFocused = true } }
         .onDisappear { pasteMonitor.stop() }
     }
 
