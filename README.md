@@ -350,7 +350,8 @@ Once, on the Mac that releases:
    to every copy. If you lose one, the other can still sign a release that replaces it. If you
    lose both, everyone has to reinstall by hand.
 
-For each release:
+For each release, type `/release` in Claude Code, which does steps 1 and 2 and hands you step 3, or
+do them yourself:
 
 1. Raise the number in `VERSION` and merge that to `master`.
 2. Run `scripts/release.sh`. It builds `build/release/ShibaNotch.dmg`, signed with the update key,
