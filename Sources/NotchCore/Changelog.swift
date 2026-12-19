@@ -40,6 +40,11 @@ public enum Changelog {
     }
 
     public static let days: [Day] = [
+        Day(isoDate: "2026-12-20", entries: [
+            Entry("The first time you open ShibaNotch, confetti bursts out of the notch and a "
+                + "banner offers to connect Claude Code or Codex.",
+                  media: .screenshot("banner-welcome.png")),
+        ]),
         Day(isoDate: "2026-12-19", entries: [
             Entry("A new Shelf tab collects files from any folder. Drag files onto the notch to "
                 + "add them, preview, rename, sort or remove them there, then drag them all out "

@@ -71,7 +71,8 @@ The status line next to Claude Code reads Connected, Not connected, Partially co
 which rows are missing) or Outdated (hooks run a `notch-hook.sh` at another path).
 
 Connect is off while the app runs from outside an `Applications` folder, so hooks never point
-at a `build/` copy that a later clean removes. Install with `scripts/install.sh` first.
+at a `build/` copy that a later clean removes, or at a disk image that gets ejected. Move
+ShibaNotch to Applications and open it there first.
 
 To wire it by hand instead, add the same block with your own script path:
 

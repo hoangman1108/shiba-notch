@@ -171,7 +171,7 @@ and the chili draw as a halftone. Reduce Motion keeps every avatar still.
 ## Requirements
 
 - Any Mac on macOS 26 or later (displays without a notch get a pill in the menu bar)
-- Swift 6.2 (Xcode 26) to build
+- Swift 6.2 (Xcode 26), only to build it yourself
 - [Claude Code](https://docs.claude.com/en/docs/claude-code), Codex, or both, with the ShibaNotch
   hooks installed
 - [`gh`](https://cli.github.com), logged in, for the PRs tab
@@ -179,6 +179,26 @@ and the chili draw as a halftone. Reduce Motion keeps every avatar still.
 - `jq` for click-to-focus (it ships in `/usr/bin` since macOS 15)
 
 ## Install and update
+
+### From a disk image
+
+1. Open `ShibaNotch.dmg` and drag ShibaNotch to Applications.
+2. Open ShibaNotch from Applications. It is not notarized by Apple, so macOS blocks the first
+   open. Go to System Settings › Privacy & Security, click **Open Anyway**, and confirm.
+3. Confetti bursts out of the notch, and a banner offers to connect Claude Code or Codex.
+
+<p align="center">
+  <img src="docs/images/banner-welcome.png" width="960" alt="The first-open banner under the notch, with pixel confetti flying out from both sides: ShibaNotch is in your notch, Connect Claude Code or Codex, Not now and Connect.">
+</p>
+
+To update, quit ShibaNotch from the paw menu, drag the new copy to Applications and click
+**Replace**. Your settings and connected agents stay. macOS may ask for Open Anyway again.
+
+To make the disk image, run `scripts/make-dmg.sh` (it needs [`uv`](https://docs.astral.sh/uv/))
+and send people `build/ShibaNotch.dmg`. It runs on the kind of Mac that built it: one made on
+Apple silicon does not open on an Intel Mac.
+
+### From source
 
 ```bash
 scripts/install.sh
@@ -194,7 +214,9 @@ a link to its PR and, where one helps, a picture.
 
 `~/Applications` needs no admin password, and Spotlight, Raycast and the Apps view index it.
 
-Then open Settings → **Agents** and click **Connect** next to Claude Code. It adds ShibaNotch's
+### Connect your agents
+
+Open Settings → **Agents** and click **Connect** next to Claude Code. It adds ShibaNotch's
 hooks to `~/.claude/settings.json`, pointing at the copy of `notch-hook.sh` inside the installed
 app, after saving a backup beside the file. [hooks/README.md](hooks/README.md) lists exactly
 what it writes and explains what each hook sends.
@@ -292,6 +314,8 @@ swift test
 - `scripts/readme-shots.sh` re-renders every image in `docs/images` from the real panel views,
   fed the made-up sessions in `Sources/ShibaNotch/StagedFixtures.swift`. It needs `ffmpeg` for the
   sprite GIFs and leaves a running ShibaNotch alone.
+- `scripts/gen-dmg-background.py` draws the disk image's window from the dachshund sprite;
+  `scripts/dmg-settings.py` places the icons on it.
 - Sprites live as JSON in `design/sprites`; `scripts/gen-sprites.py` turns them into Swift. A
   sprite with a `halftone` map (palette key to dot size, 0 to 1) draws as a halftone in the Dots
   style instead of an outline.
