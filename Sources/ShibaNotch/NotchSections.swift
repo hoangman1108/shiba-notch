@@ -133,6 +133,11 @@ struct ExpandedNotchView: View {
                     .padding(.horizontal, Self.horizontalInset)
                     .padding(.bottom, 6)
             }
+            if !isPushed && model.panelTab == .sessions && !model.planLimits.isEmpty {
+                LimitsFooter(limits: model.planLimits)
+                    .padding(.horizontal, Self.horizontalInset)
+                    .padding(.bottom, 16)
+            }
             if !isPushed && model.panelTab == .shelf && !model.shelf.isEmpty {
                 ShelfFooter(model: model)
                     .padding(.horizontal, Self.horizontalInset)
@@ -209,7 +214,8 @@ private struct PanelTabContent: View {
                     sessions: model.sessions,
                     links: model.sessionLinks,
                     toolTags: model.toolTags,
-                    gitPending: model.gitPendingSessionIDs
+                    gitPending: model.gitPendingSessionIDs,
+                    tokens: model.sessionTokens
                 ) { model.selectedAgentID = $0 }
                 ReadyToCleanSection(model: model)
             case .prs:

@@ -73,6 +73,8 @@ enum ShotScene: String, CaseIterable {
     case shelf = "panel-shelf"
     case approval = "banner-approval"
     case finished = "banner-finished"
+    case limit = "banner-limit"
+    case limitRing = "notch-limit"
     case simulatorShutdown = "banner-simulator-shutdown"
     case welcome = "banner-welcome"
     case update = "banner-update"
@@ -86,9 +88,10 @@ enum ShotScene: String, CaseIterable {
         case .prs: CGSize(width: 960, height: 345)
         case .simulator: CGSize(width: 960, height: 640)
         case .shelf: CGSize(width: 960, height: 460)
-        case .approval, .finished, .simulatorShutdown, .update: CGSize(width: 760, height: 120)
+        case .approval, .finished, .limit, .simulatorShutdown, .update:
+            CGSize(width: 760, height: 120)
         case .welcome: CGSize(width: 960, height: 220)
-        case .wings: CGSize(width: 760, height: 72)
+        case .wings, .limitRing: CGSize(width: 760, height: 72)
         }
     }
 
@@ -113,7 +116,17 @@ enum ShotScene: String, CaseIterable {
         }
         let layout = NotchLayout()
         switch self {
-        case .agents: model.panelTab = .sessions
+        case .agents:
+            model.panelTab = .sessions
+            model.planLimits = StagedFixtures.limits(week: 82, now: now)
+            model.sessionTokens = StagedFixtures.tokens
+        case .limit:
+            let limits = StagedFixtures.limits(week: 91, now: now)
+            model.planLimits = limits
+            model.limitAlert = LimitAlert.next(
+                in: limits, announced: [], working: [.claude: 2])
+        case .limitRing:
+            model.planLimits = StagedFixtures.limits(week: 82, now: now)
         case .inbox: model.panelTab = .inbox
         case .prs: model.panelTab = .prs
         case .simulator:
@@ -138,7 +151,7 @@ enum ShotScene: String, CaseIterable {
         layout.mode = mode
         layout.geometry = geometry
         return NotchRootView(
-            model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
+            model: model, layout: layout, onCollapse: {}, onOpenApprovals: {}, onOpenSessions: {},
             onShowChanges: { _ in })
             .frame(
                 width: layout.geometry.panelFrame().width,
@@ -148,8 +161,8 @@ enum ShotScene: String, CaseIterable {
     private var mode: NotchMode {
         switch self {
         case .agents, .inbox, .prs, .simulator, .shelf: .expanded
-        case .approval, .finished, .simulatorShutdown, .welcome, .update: .banner
-        case .wings: .collapsed
+        case .approval, .finished, .limit, .simulatorShutdown, .welcome, .update: .banner
+        case .wings, .limitRing: .collapsed
         }
     }
 }

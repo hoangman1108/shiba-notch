@@ -58,6 +58,7 @@ struct NotchRootView: View {
     let layout: NotchLayout
     let onCollapse: () -> Void
     let onOpenApprovals: () -> Void
+    let onOpenSessions: () -> Void
     let onShowChanges: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -146,10 +147,13 @@ struct NotchRootView: View {
 
     @ViewBuilder private var collapsedContent: some View {
         if geometry.isPill {
-            CollapsedPillView(activity: model.wingActivity, summary: model.collapsedSummary)
+            CollapsedPillView(
+                activity: model.wingActivity, ringPercent: model.ringLimit?.window.percent,
+                summary: model.collapsedSummary)
         } else {
             CollapsedNotchView(
                 activity: model.wingActivity,
+                ringPercent: model.ringLimit?.window.percent,
                 summary: model.collapsedSummary,
                 notchWidth: geometry.cutoutWidth
             )
@@ -178,6 +182,9 @@ struct NotchRootView: View {
             ) {
                 model.openCompletion(completion)
             }
+        case let .limit(alert):
+            LimitBanner(
+                alert: alert, showSessions: onOpenSessions, dismiss: model.dismissLimitAlert)
         case let .simulatorShutdown(offer):
             SimulatorShutdownBanner(
                 offer: offer,
@@ -291,11 +298,16 @@ struct NotchRootView: View {
 /// item of the current `WingActivity`: the leading wing its glyph, the trailing wing a count.
 struct CollapsedNotchView: View {
     let activity: WingActivity?
+    /// The plan limit drawn as a ring around the glyph; nil until one is running out.
+    var ringPercent: Int?
     let summary: String
     let notchWidth: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let outerInset: CGFloat = 10
+    private static let ringDiameter: CGFloat = 24
+    /// The ring is wider than a glyph, so it sits closer to the edge to stay clear of the housing.
+    private static let ringInset: CGFloat = 7
 
     var body: some View {
         HStack(spacing: 0) {
@@ -303,7 +315,7 @@ struct CollapsedNotchView: View {
             // inside .frame(width:), which shifted the row half a wing off the notch.
             Color.clear
                 .frame(width: NotchGeometry.wingWidth)
-                .overlay(alignment: .leading) { leading.padding(.leading, Self.outerInset) }
+                .overlay(alignment: .leading) { ringedLeading }
             Color.clear.frame(width: notchWidth)
             Color.clear
                 .frame(width: NotchGeometry.wingWidth)
@@ -312,6 +324,16 @@ struct CollapsedNotchView: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary)
+    }
+
+    @ViewBuilder private var ringedLeading: some View {
+        if let ringPercent {
+            LimitRing(percent: ringPercent, diameter: Self.ringDiameter)
+                .overlay { leading }
+                .padding(.leading, Self.ringInset)
+        } else {
+            leading.padding(.leading, Self.outerInset)
+        }
     }
 
     @ViewBuilder private var leading: some View {
@@ -326,7 +348,7 @@ struct CollapsedNotchView: View {
                 .transition(.opacity)
         case .shelf:
             ShelfWingGlyph(size: 11).transition(.opacity)
-        case nil:
+        case .limit, nil:
             EmptyView()
         }
     }
@@ -340,14 +362,21 @@ struct CollapsedNotchView: View {
             WingCount(count: count, color: Theme.statusSuccess)
         case .shelf(let count) where count > 1:
             WingCount(count: count, color: Theme.textSecondary)
+        case .limit(let percent):
+            LimitPercent(percent: percent)
         case .session, .done, .shelf, nil:
             EmptyView()
         }
     }
 
     /// Built from every session: the wings show only the highest-priority one.
-    static func spokenSummary(_ sessions: [AgentSession], activity: WingActivity?) -> String {
+    static func spokenSummary(
+        _ sessions: [AgentSession], activity: WingActivity?, limit: AgentLimitWindow? = nil
+    ) -> String {
         var parts: [String] = []
+        if let limit {
+            parts.append("\(limit.agent.displayName) limit \(limit.window.percent)% used")
+        }
         if case .done(let count) = activity { parts.append("\(count) just finished") }
         if case .shelf(let count) = activity {
             parts.append(count == 1 ? "1 file on the shelf" : "\(count) files on the shelf")
@@ -370,13 +399,16 @@ struct CollapsedNotchView: View {
 /// With nothing running it shows a dim paw, so there is always something to hover.
 struct CollapsedPillView: View {
     let activity: WingActivity?
+    var ringPercent: Int?
     let summary: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: PillMetrics.spacing) {
-            glyph.frame(width: PillMetrics.glyphSize, height: PillMetrics.glyphSize)
-            if PillMetrics.showsCount(activity) {
+            ringedGlyph.frame(width: PillMetrics.glyphSize, height: PillMetrics.glyphSize)
+            if case .limit(let percent) = activity {
+                LimitPercent(percent: percent).frame(width: PillMetrics.percentWidth)
+            } else if PillMetrics.showsCount(activity) {
                 count.frame(width: PillMetrics.countWidth)
             }
         }
@@ -385,6 +417,16 @@ struct CollapsedPillView: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary)
+    }
+
+    @ViewBuilder private var ringedGlyph: some View {
+        if let ringPercent {
+            // Larger than the glyph's frame: it uses the pill's inset, so the width stays.
+            LimitRing(percent: ringPercent, diameter: 20)
+                .overlay { glyph.scaleEffect(0.75) }
+        } else {
+            glyph
+        }
     }
 
     @ViewBuilder private var glyph: some View {
@@ -398,6 +440,8 @@ struct CollapsedPillView: View {
                 .transition(.opacity)
         case .shelf:
             ShelfWingGlyph(size: 12).transition(.opacity)
+        case .limit:
+            EmptyView()
         case nil:
             PawGlyph()
                 .fill(Theme.textTertiary)
@@ -414,7 +458,7 @@ struct CollapsedPillView: View {
             WingCount(count: count, color: Theme.statusSuccess)
         case .shelf(let count):
             WingCount(count: count, color: Theme.textSecondary)
-        case nil:
+        case .limit, nil:
             EmptyView()
         }
     }

@@ -16,6 +16,16 @@ struct GeneralSettingsView: View {
                     set: { model.setAlertsEnabled($0) }
                 ))
             }
+            Section("Plan limits") {
+                Toggle("Show a ring on the notch from 70% used", isOn: Binding(
+                    get: { model.showsLimitRing },
+                    set: { model.showsLimitRing = $0 }
+                ))
+                Text("The Sessions tab lists your limits either way, and a banner still warns "
+                    + "at 90%.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("Shelf") {
                 Picker("Clear unpinned shelves", selection: Binding(
                     get: { model.shelfLifetime },

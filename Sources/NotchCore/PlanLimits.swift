@@ -1,0 +1,164 @@
+import Foundation
+
+/// How close a plan limit is. The ring and the banner key off these two steps.
+public enum LimitLevel: Equatable, Sendable {
+    case normal
+    case warning
+    case critical
+
+    /// 70 is also where Claude's own usage meter starts to show.
+    public static let warningPercent = 70
+    public static let criticalPercent = 90
+
+    public init(percent: Int) {
+        self =
+            if percent >= Self.criticalPercent { .critical }
+            else if percent >= Self.warningPercent { .warning }
+            else { .normal }
+    }
+}
+
+/// One plan limit: how much of it is used, and when it starts over.
+public struct LimitWindow: Equatable, Sendable {
+    public enum Kind: String, Sendable {
+        case fiveHour
+        case week
+    }
+
+    public let kind: Kind
+    public let percent: Int
+    public let resetsAt: Date
+
+    public init(kind: Kind, percent: Int, resetsAt: Date) {
+        self.kind = kind
+        self.percent = percent
+        self.resetsAt = resetsAt
+    }
+
+    public var level: LimitLevel { LimitLevel(percent: percent) }
+}
+
+/// What one agent's plan reported, at `readAt`. A window the plan did not report is nil.
+public struct AgentLimits: Equatable, Sendable {
+    public let agent: ChatAgent
+    public let fiveHour: LimitWindow?
+    public let week: LimitWindow?
+    public let readAt: Date
+
+    public init(agent: ChatAgent, fiveHour: LimitWindow?, week: LimitWindow?, readAt: Date) {
+        self.agent = agent
+        self.fiveHour = fiveHour
+        self.week = week
+        self.readAt = readAt
+    }
+
+    /// Without the windows that have started over since; nil once none is left.
+    public func current(at now: Date) -> AgentLimits? {
+        let live = AgentLimits(
+            agent: agent,
+            fiveHour: fiveHour.flatMap { $0.resetsAt > now ? $0 : nil },
+            week: week.flatMap { $0.resetsAt > now ? $0 : nil },
+            readAt: readAt)
+        return live.windows.isEmpty ? nil : live
+    }
+
+    public var windows: [LimitWindow] { [fiveHour, week].compactMap(\.self) }
+}
+
+/// A window with the agent it belongs to.
+public struct AgentLimitWindow: Equatable, Sendable {
+    public let agent: ChatAgent
+    public let window: LimitWindow
+
+    public init(agent: ChatAgent, window: LimitWindow) {
+        self.agent = agent
+        self.window = window
+    }
+}
+
+public enum PlanLimits {
+    /// The one window the ring shows: the fullest of the agents with a live session, or of every
+    /// agent while none has one.
+    public static func ringWindow(
+        in limits: [AgentLimits], running: Set<ChatAgent>
+    ) -> AgentLimitWindow? {
+        limits
+            .filter { running.isEmpty || running.contains($0.agent) }
+            .flatMap { agent in
+                agent.windows.map { AgentLimitWindow(agent: agent.agent, window: $0) }
+            }
+            .max { $0.window.percent < $1.window.percent }
+    }
+}
+
+/// The banner shown once when a window gets close to its limit, and once when it reaches it.
+public struct LimitAlert: Equatable, Sendable {
+    public static let displaySeconds: TimeInterval = 20
+
+    public let agent: ChatAgent
+    public let window: LimitWindow
+    /// This agent's sessions that are working right now.
+    public let workingCount: Int
+
+    public init(agent: ChatAgent, window: LimitWindow, workingCount: Int) {
+        self.agent = agent
+        self.window = window
+        self.workingCount = workingCount
+    }
+
+    public var isReached: Bool { window.percent >= 100 }
+
+    public var title: String { isReached ? "Limit reached" : "\(window.percent)% used" }
+
+    public var scope: String {
+        switch window.kind {
+        case .fiveHour: "\(agent.displayName), 5 hours"
+        case .week: "\(agent.displayName), this week"
+        }
+    }
+
+    /// "2 agents working.", or nil with none.
+    public var workingLabel: String? {
+        switch workingCount {
+        case 0: nil
+        case 1: "1 agent working."
+        default: "\(workingCount) agents working."
+        }
+    }
+
+    /// The fullest window not yet announced at its step, or nil. `announced` holds the keys of
+    /// the ones already shown.
+    public static func next(
+        in limits: [AgentLimits], announced: Set<String>, working: [ChatAgent: Int]
+    ) -> LimitAlert? {
+        limits
+            .flatMap { agent in
+                agent.windows.map {
+                    LimitAlert(
+                        agent: agent.agent, window: $0, workingCount: working[agent.agent] ?? 0)
+                }
+            }
+            .filter { $0.window.level == .critical && !announced.contains($0.key) }
+            .max { $0.window.percent < $1.window.percent }
+    }
+
+    /// Names the window and the step. The reset time is rounded to the hour, as two reads of
+    /// one window can differ by seconds.
+    public var key: String {
+        let hour = Int((window.resetsAt.timeIntervalSince1970 / 3600).rounded())
+        return "\(agent.rawValue)-\(window.kind.rawValue)-\(hour)-\(isReached ? "full" : "near")"
+    }
+}
+
+public enum LimitReset {
+    /// "17:00" within a day, "Wed 17:00" further out, in the locale's clock.
+    public static func label(
+        _ date: Date, now: Date, locale: Locale = .current, timeZone: TimeZone = .current
+    ) -> String {
+        var style = Date.FormatStyle(locale: locale, timeZone: timeZone).hour().minute()
+        if date.timeIntervalSince(now) >= 24 * 60 * 60 {
+            style = style.weekday(.abbreviated)
+        }
+        return date.formatted(style)
+    }
+}

@@ -113,7 +113,8 @@
             layout.mode = .expanded
             return ShotBackdrop(size: size ?? canvasSize) {
                 NotchRootView(
-                    model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
+                    model: model, layout: layout, onCollapse: {},
+                    onOpenApprovals: {}, onOpenSessions: {},
                     onShowChanges: { _ in }
                 )
                 .frame(
