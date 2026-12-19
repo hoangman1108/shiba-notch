@@ -22,7 +22,7 @@ struct ShelfFooterActions: View {
             ShelfFooterIcon(symbol: "ellipsis")
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(available.isDisjoint(with: [.moveToFolder, .copyToFolder]))

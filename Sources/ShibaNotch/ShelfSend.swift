@@ -13,7 +13,7 @@ struct ShelfSendMenu: View {
             ShelfFooterIcon(symbol: "paperplane")
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(options.blocker != nil)
