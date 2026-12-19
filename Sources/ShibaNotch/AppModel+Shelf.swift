@@ -134,6 +134,23 @@ extension AppModel {
         }
     }
 
+    /// The name field takes typing, so the panel is pinned while it is open.
+    func beginRenamingShelf(_ id: UUID) {
+        onPinForTyping?()
+        shelfRenamingShelfID = id
+    }
+
+    func renameShelf(_ id: UUID, to name: String) {
+        shelfRenamingShelfID = nil
+        shelves.rename(id, to: name)
+    }
+
+    /// Takes the shelf and its list away; the files themselves stay where they are.
+    func deleteShelf(_ id: UUID) {
+        shelves.delete(id)
+        shelfNotice = nil
+    }
+
     func toggleShelfSelection(_ id: UUID) {
         if shelfSelection.contains(id) {
             shelfSelection.remove(id)

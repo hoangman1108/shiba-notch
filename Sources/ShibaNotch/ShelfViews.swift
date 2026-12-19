@@ -16,6 +16,7 @@ struct ShelfSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            ShelfChips(model: model)
             if model.shelf.isEmpty {
                 ShelfEmptyState(isTargeted: model.shelfDropTargeted)
             } else {
@@ -363,7 +364,7 @@ private struct ShelfEmptyState: View {
             Image(systemName: "tray.and.arrow.down")
                 .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(isTargeted ? Theme.statusAttention : Theme.textSecondary)
-            Text(isTargeted ? "Drop to add to the shelf" : "Nothing on the shelf yet")
+            Text(isTargeted ? "Drop to add to the shelf" : "Nothing on this shelf yet")
                 .font(.system(size: 12, weight: .semibold))
             Text("Drag files from anywhere onto the notch to collect them here, then drag them "
                 + "all out at once.")

@@ -115,6 +115,8 @@ final class AppModel {
     var shelfSelection: Set<UUID> = []
     /// The row whose name field is open.
     var shelfRenamingID: UUID?
+    /// The chip whose name field is open.
+    var shelfRenamingShelfID: UUID?
     var shelfNotice: ShelfNotice?
     /// A file drag is over the open panel, so it shows where the files will land.
     var shelfDropTargeted = false

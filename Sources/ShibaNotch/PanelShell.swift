@@ -97,7 +97,7 @@ struct PanelTabBar: View {
     }
 }
 
-private func tabFill(isSelected: Bool, isHovered: Bool) -> Color {
+func tabFill(isSelected: Bool, isHovered: Bool) -> Color {
     if isSelected { return Theme.surfaceControl }
     return isHovered ? Theme.surfaceTabHover : Theme.surfaceNone
 }
