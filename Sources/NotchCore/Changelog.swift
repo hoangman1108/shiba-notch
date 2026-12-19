@@ -36,6 +36,10 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: nil, entries: [
+            Entry("When your saved shelves can't be read or set aside, the Shelf tab says that "
+                + "changes won't be saved until the app restarts.", pullRequest: 58),
+        ]),
         Release(version: "0.2.0", entries: [
             Entry("Send to puts the files on a shelf into a new chat, an open chat or a running "
                 + "session's reply, ready for you to type and send. It is in the shelf's footer "

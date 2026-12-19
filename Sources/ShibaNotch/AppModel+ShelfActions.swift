@@ -41,7 +41,8 @@ extension AppModel {
 
     /// Files that must stay on disk though no shelf may list them any more.
     var shelfFilesInUse: [URL] {
-        shelfFilesAwaitingFolder + (shelfNotice?.question?.transfer.files ?? [])
+        let questions = [shelfNotice, shelfJobNotice].compactMap { $0?.question }
+        return shelfFilesAwaitingFolder + questions.flatMap(\.transfer.files)
             + (shelfJob?.files ?? []) + ShelfSharing.filesInUse + replyFilesInUse
     }
 
@@ -72,7 +73,7 @@ extension AppModel {
     func runShelfAction(_ action: ShelfAction, from item: ShelfItem? = nil) {
         let files = shelfActionFiles(from: item)
         guard !files.urls.isEmpty else {
-            shelfNotice = files.missingNote.map { ShelfNotice(text: $0) }
+            showShelfNews(files.missingNote.map { ShelfNotice(text: $0) })
             return
         }
         switch action {
@@ -87,13 +88,11 @@ extension AppModel {
     /// The panel stays open while the picker is up, as its button is what the picker points at.
     private func shareShelfFiles(_ files: ShelfActionFiles) {
         guard let anchor = shelfShareAnchor else { return }
-        if let note = files.missingNote { shelfNotice = ShelfNotice(text: note) }
+        if let note = files.missingNote { showShelfNews(ShelfNotice(text: note)) }
         onPinForTyping?()
         rememberFrontApp()
         NSApp.activate()
-        let sharing = ShelfSharing(files.urls) { [weak self] in
-            self?.sharingFinished(files.urls, error: $0)
-        }
+        let sharing = makeSharing(files.urls)
         openSharePicker = sharing
         sharing.showPicker(from: anchor) { [weak self, weak sharing] choseService in
             guard let self else { return }
@@ -106,19 +105,26 @@ extension AppModel {
     }
 
     private func airDropShelfFiles(_ files: ShelfActionFiles) {
-        if let note = files.missingNote { shelfNotice = ShelfNotice(text: note) }
+        if let note = files.missingNote { showShelfNews(ShelfNotice(text: note)) }
         rememberFrontApp()
         NSApp.activate()
-        ShelfSharing(files.urls) { [weak self] in
-            self?.sharingFinished(files.urls, error: $0)
-        }.airDrop()
+        makeSharing(files.urls).airDrop()
+    }
+
+    /// Expiry only lets go of the files: by then, taking the keyboard back would interrupt
+    /// whatever the user is doing.
+    private func makeSharing(_ files: [URL]) -> ShelfSharing {
+        ShelfSharing(
+            files,
+            onFinished: { [weak self] in self?.sharingFinished(files, error: $0) },
+            onExpired: { [weak self] in self?.deleteUnlistedOwnFiles() })
     }
 
     private func sharingFinished(_ files: [URL], error: (any Error)?) {
         onPickerClosed?()
         deleteUnlistedOwnFiles()
         guard let error, (error as? CocoaError)?.code != .userCancelled else { return }
-        showLateNotice(ShelfNotice(
+        showShelfNews(ShelfNotice(
             text: "Couldn't share \(Self.naming(files)): \(error.localizedDescription)"))
     }
 
@@ -131,9 +137,9 @@ extension AppModel {
                 let zip = try await ShelfZip.make(files.urls, in: made)
                 self?.shelveZip(zip, on: shelfID, note: files.missingNote)
             } catch is CancellationError {
-                self?.showLateNotice(ShelfNotice(text: "Stopped. No zip was made."))
+                self?.showShelfNews(ShelfNotice(text: "Stopped. No zip was made."))
             } catch {
-                self?.showLateNotice(ShelfNotice(text: Self.zipProblem(error)))
+                self?.showShelfNews(ShelfNotice(text: Self.zipProblem(error)))
             }
         }
     }
@@ -148,7 +154,7 @@ extension AppModel {
     private func shelveZip(_ zip: URL, on shelfID: UUID, note: String?) {
         let isThere = shelves.shelves.contains { $0.id == shelfID }
         shelves.add([zip], to: isThere ? shelfID : shelves.activeID)
-        showLateNotice(
+        showShelfNews(
             ShelfNotice(text: Self.sentences("Made “\(zip.lastPathComponent)”.", note)))
     }
 
@@ -193,8 +199,8 @@ extension AppModel {
         let text = taken.count == 1
             ? "The name “\(taken[0].lastPathComponent)” is taken in “\(folder)”."
             : "\(taken.count) names are taken in “\(folder)”."
-        shelfNotice = ShelfNotice(
-            text: text, question: ShelfTakenQuestion(transfer: transfer, note: note))
+        showShelfNews(ShelfNotice(
+            text: text, question: ShelfTakenQuestion(transfer: transfer, note: note)))
     }
 
     func answerShelfQuestion(_ question: ShelfTakenQuestion, _ answer: ShelfTransfer.Taken) {
@@ -239,7 +245,7 @@ extension AppModel {
                 : "Skipped \(Self.naming(plan.insideItself)): a folder can't go inside itself.",
             Self.problem(isMove ? "move" : "copy", outcome.failures),
             note)
-        showLateNotice(ShelfNotice(
+        showShelfNews(ShelfNotice(
             text: text, undo: isMove && !outcome.done.isEmpty ? .move(outcome.done) : nil))
     }
 
@@ -253,7 +259,7 @@ extension AppModel {
             let done = outcome.done.map(\.from)
             // What was not moved back yet can still be.
             let left = moves.filter { move in !outcome.done.contains { $0.from == move.to } }
-            showLateNotice(ShelfNotice(
+            showShelfNews(ShelfNotice(
                 text: Self.sentences(
                     outcome.wasCancelled ? "Stopped." : nil,
                     done.isEmpty ? nil : "Moved \(Self.naming(done)) back.",
@@ -272,12 +278,14 @@ extension AppModel {
         shelfNotice?.undo = .removal(shelf)
     }
 
-    /// For news that arrives by itself: it never takes away the chance to put files back.
-    private func showLateNotice(_ notice: ShelfNotice) {
+    /// For everything but a new removal: news never takes away the chance to put files back.
+    /// Nil clears the last news.
+    func showShelfNews(_ notice: ShelfNotice?) {
         if case .removal = shelfNotice?.undo {
             shelfJobNotice = notice
         } else {
             shelfNotice = notice
+            if notice == nil { shelfJobNotice = nil }
         }
     }
 
@@ -286,14 +294,13 @@ extension AppModel {
         _ text: String, _ files: [URL], work: @escaping @MainActor () async -> Void
     ) {
         guard shelfJob == nil else {
-            showLateNotice(
+            showShelfNews(
                 ShelfNotice(text: "Still working on other files. Try again when that is done."))
             return
         }
         // First, so clearing the notice does not delete a file this job needs.
         shelfJob = ShelfJob(text: text, files: files)
-        shelfJobNotice = nil
-        shelfNotice = nil
+        showShelfNews(nil)
         shelfJobTask = Task {
             await work()
             shelfJob = nil

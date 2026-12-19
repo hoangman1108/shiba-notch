@@ -154,6 +154,7 @@ struct ShelfOwnFilesTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let zip = try store.made.adopt(finished("a.zip"))
         try Data("broken".utf8).write(to: store.fileURL)
+        var store = store
         try store.setAsideUnreadable()
 
         try store.removeLeftovers(listed: [], olderThan: Date().addingTimeInterval(60))
