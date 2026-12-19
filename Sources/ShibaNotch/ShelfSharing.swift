@@ -7,7 +7,7 @@ final class ShelfSharing: NSObject, @MainActor NSSharingServicePickerDelegate,
     NSSharingServiceDelegate {
     private static var active: Set<ShelfSharing> = []
 
-    /// Some services never report back. Long, as a service may still be reading the files.
+    /// For a service that never reports back. Long, as a service may still be reading the files.
     private static let holdLimit: Duration = .seconds(24 * 60 * 60)
 
     static var filesInUse: [URL] { active.flatMap(\.files) }
