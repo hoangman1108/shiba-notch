@@ -43,13 +43,27 @@ struct ShelfClipboardFileTests {
         #expect(names == ["Copied text.txt", "Copied text 2.txt", "Copied text 3.txt"])
     }
 
-    @Test func ownsOnlyWhatIsDirectlyInItsFolder() {
+    @Test func ownsOnlyTheFilesItSaved() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let saved = try clipboard.save(Data("x".utf8), name: "Copied text", fileExtension: "txt")
         let folder = clipboard.folder
-        #expect(clipboard.owns(folder.appendingPathComponent("a.txt")))
+        #expect(clipboard.owns(saved))
+
+        let mine = folder.appendingPathComponent("mine.txt")
+        try Data("mine".utf8).write(to: mine)
+        let copy = folder.appendingPathComponent("copy.txt")
+        try FileManager.default.copyItem(at: saved, to: copy)
+        #expect(!clipboard.owns(mine))
+        #expect(!clipboard.owns(copy))
         #expect(!clipboard.owns(folder))
-        #expect(!clipboard.owns(folder.appendingPathComponent("sub/a.txt")))
-        #expect(!clipboard.owns(root.appendingPathComponent("Clipboard 2/a.txt")))
-        #expect(!clipboard.owns(URL(fileURLWithPath: folder.path + "/../a.txt")))
+        #expect(!clipboard.owns(folder.appendingPathComponent("missing.txt")))
+
+        let renamed = folder.appendingPathComponent("Note.txt")
+        try FileManager.default.moveItem(at: saved, to: renamed)
+        #expect(clipboard.owns(renamed))
+        let outside = root.appendingPathComponent("Note.txt")
+        try FileManager.default.moveItem(at: renamed, to: outside)
+        #expect(!clipboard.owns(outside))
     }
 
     @Test func deletesSavedFilesAndNothingElse() throws {
@@ -57,18 +71,22 @@ struct ShelfClipboardFileTests {
         let saved = try clipboard.save(Data("x".utf8), name: "Copied text", fileExtension: "txt")
         let outside = root.appendingPathComponent("mine.txt")
         try Data("mine".utf8).write(to: outside)
+        let beside = clipboard.folder.appendingPathComponent("report.pdf")
+        try Data("mine".utf8).write(to: beside)
         let inner = clipboard.folder.appendingPathComponent("folder")
         try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
 
-        for url in [saved, outside, inner] { try clipboard.delete(url) }
+        for url in [saved, outside, beside, inner] { try clipboard.delete(url) }
         try clipboard.delete(saved)
         #expect(!exists(saved))
         #expect(exists(outside))
+        #expect(exists(beside))
         #expect(exists(inner))
     }
 
-    @Test func dropsAFileOnlyOnceNoShelfListsIt() {
-        let saved = clipboard.folder.appendingPathComponent("Copied text.txt")
+    @Test func dropsAFileOnlyOnceNoShelfListsIt() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let saved = try clipboard.save(Data("x".utf8), name: "Copied text", fileExtension: "txt")
         let other = URL(fileURLWithPath: "/Users/me/a.png")
         var board = ShelfBoard()
         let first = board.activeID

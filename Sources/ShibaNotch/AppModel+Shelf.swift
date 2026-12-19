@@ -134,12 +134,28 @@ extension AppModel {
         removeFromShelf(Set(shelf.items.map(\.id)))
     }
 
+    func loadShelves() {
+        do {
+            shelves = try shelfStore.load()
+        } catch {
+            Self.shelfLog.error("could not read the saved shelves: \(error)")
+            do {
+                guard let kept = try shelfStore.setAsideUnreadable() else { return }
+                shelfNotice = ShelfNotice(
+                    text: "Couldn't read your saved shelves. The list is kept as "
+                        + "“\(kept.lastPathComponent)”.")
+            } catch {
+                Self.shelfLog.error("could not set the saved shelves aside: \(error)")
+            }
+        }
+    }
+
     func undoShelf(_ undo: ShelfUndo) {
         switch undo {
         case .rename(let rename):
             undoShelfRename(rename)
         case .removal(let previous):
-            shelves.restore(previous.items, to: previous.id)
+            shelves.restore(previous)
             shelfNotice = nil
         }
     }

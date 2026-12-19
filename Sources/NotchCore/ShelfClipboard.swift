@@ -16,6 +16,10 @@ public struct ShelfClipboard: Sendable {
     /// What a password manager puts on the pasteboard beside a password (nspasteboard.org).
     public static let concealedType = "org.nspasteboard.ConcealedType"
 
+    /// On every file `save` writes, with the file's inode number: a file someone else put in the
+    /// folder, a copy of a saved one included, has no mark or another number.
+    private static let markName = "dev.shiba.notch.clipboard"
+
     public let folder: URL
 
     public init(folder: URL) {
@@ -42,16 +46,38 @@ public struct ShelfClipboard: Sendable {
             return folder.appendingPathComponent("\(title).\(fileExtension)")
         }
         while FileManager.default.fileExists(atPath: target.path) { number += 1 }
-        try data.write(to: target, options: .withoutOverwriting)
-        return target
+        let saved = target
+        try data.write(to: saved, options: .withoutOverwriting)
+        try mark(saved)
+        return saved
     }
 
-    /// True only for something directly inside the folder, not for a path that merely starts
-    /// like it or climbs out of it.
+    /// True only for a file `save` wrote that is still directly inside the folder.
     public func owns(_ url: URL) -> Bool {
         let parent = url.standardizedFileURL.deletingLastPathComponent()
-        return parent.resolvingSymlinksInPath().path
-            == folder.standardizedFileURL.resolvingSymlinksInPath().path
+        guard parent.resolvingSymlinksInPath().path
+                == folder.standardizedFileURL.resolvingSymlinksInPath().path,
+              let inode = Self.inode(of: url) else { return false }
+        return Self.mark(on: url) == inode
+    }
+
+    private func mark(_ url: URL) throws {
+        let value = Self.inode(of: url).map { Array(String($0).utf8) } ?? []
+        guard setxattr(url.path, Self.markName, value, value.count, 0, XATTR_NOFOLLOW) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    private static func mark(on url: URL) -> UInt64? {
+        var value = [UInt8](repeating: 0, count: 32)
+        let length = getxattr(url.path, markName, &value, value.count, 0, XATTR_NOFOLLOW)
+        guard length > 0 else { return nil }
+        return UInt64(String(decoding: value.prefix(length), as: UTF8.self))
+    }
+
+    private static func inode(of url: URL) -> UInt64? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value
     }
 
     /// Saved files that `old` listed and `new` no longer does. An item that stays, on any shelf
@@ -67,12 +93,9 @@ public struct ShelfClipboard: Sendable {
         return files.filter { !listed.contains($0.standardizedFileURL.path) }
     }
 
-    /// Deletes a saved file. Anything outside the folder, and any folder, is left alone.
+    /// Deletes a saved file and leaves anything else alone.
     public func delete(_ url: URL) throws {
-        var isFolder: ObjCBool = false
-        guard owns(url),
-              FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
-              !isFolder.boolValue else { return }
+        guard owns(url) else { return }
         try FileManager.default.removeItem(at: url)
     }
 }

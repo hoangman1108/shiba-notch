@@ -113,24 +113,35 @@ struct ShelfStoreTests {
         board.setSort(.size, board.activeID)
         board.select(first)
         try store.save(board)
-        #expect(store.load() == board)
+        #expect(try store.load() == board)
     }
 
-    @Test func noFileOrABadOneGivesOneEmptyShelf() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
+    @Test func nothingSavedGivesOneEmptyShelf() throws {
         let store = ShelfStore(folder: folder)
-        #expect(store.load().shelves.count == 1)
-        #expect(store.load().fileCount == 0)
+        #expect(try store.load().shelves.count == 1)
+        #expect(try store.load().fileCount == 0)
+        #expect(try store.setAsideUnreadable() == nil)
+    }
 
+    @Test(arguments: ["Shelves.json", "Shelf.json"])
+    func anUnreadableListIsKeptWhenANewOneIsSaved(name: String) throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let damaged = Data(#"{"items":[{"url":"file:///Users/me/a.png"#.utf8)
+        try damaged.write(to: folder.appendingPathComponent(name))
+        let store = ShelfStore(folder: folder)
+        #expect(throws: (any Error).self) { try store.load() }
+
+        let kept = try #require(try store.setAsideUnreadable())
         try store.save(ShelfBoard())
-        try Data("not json".utf8).write(to: store.fileURL)
-        #expect(store.load().shelves.count == 1)
+        #expect(try Data(contentsOf: kept) == damaged)
+        #expect(try store.load().shelves.count == 1)
     }
 
     @Test func wrapsTheSingleShelfAsOnePinnedShelf() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try writeSingleShelf(singleShelfJSON)
-        let board = ShelfStore(folder: folder).load()
+        let board = try ShelfStore(folder: folder).load()
         #expect(board.shelves.count == 1)
         #expect(board.active.name == "Shelf")
         #expect(board.active.pinned)
@@ -144,13 +155,10 @@ struct ShelfStoreTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         try writeSingleShelf(singleShelfJSON)
         let store = ShelfStore(folder: folder)
-        var board = store.load()
+        var board = try store.load()
         board.clear(board.activeID)
         try store.save(board)
-        #expect(store.load() == board)
-
-        try Data("not json".utf8).write(to: store.fileURL)
-        #expect(store.load().fileCount == 0)
+        #expect(try store.load() == board)
     }
 }
 
@@ -228,13 +236,42 @@ struct ShelfBoardTests {
         let first = board.activeID
         let before = board.add([url("/a"), url("/b"), url("/c")])
         let second = board.addShelf()
+        let shelf = board.shelves[0]
+        board.select(first)
         board.remove([before[0].id])
         board.move([before[1].id], to: second)
-        board.restore(before, to: first)
+        board.restore(shelf)
         #expect(board.shelves[0].items == [before[0], before[2]])
         #expect(board.shelves[1].items == [before[1]])
-        board.restore(before, to: UUID())
-        #expect(board.fileCount == 3)
+    }
+
+    @Test func restoreStartsTheClockAgain() {
+        var board = ShelfBoard()
+        board.add([url("/a")], now: start)
+        let before = board.active
+        board.clear(board.activeID, now: start)
+        board.restore(before, now: later)
+        #expect(board.active.items == before.items)
+        #expect(board.active.clockStartedAt == later)
+    }
+
+    @Test func restoreBringsBackAShelfThatIsGone() {
+        var board = ShelfBoard()
+        board.addShelf(named: "Invoices")
+        board.add([url("/a"), url("/b")], now: start)
+        let before = board.active
+        board.delete(before.id)
+        board.restore(before, now: later)
+        #expect(board.active.id == before.id)
+        #expect(board.active.name == "Invoices")
+        #expect(board.active.items == before.items)
+        #expect(board.active.clockStartedAt == later)
+    }
+
+    @Test func aSecondShelfStartsTheClockOfALoneEmptyOne() {
+        var board = ShelfBoard(shelves: [Shelf(createdAt: start)])
+        board.addShelf(now: later)
+        #expect(board.shelves.map(\.clockStartedAt) == [later, later])
     }
 
     @Test func deletingShowsTheNeighborAndNeverLeavesNone() {

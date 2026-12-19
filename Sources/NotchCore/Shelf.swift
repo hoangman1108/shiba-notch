@@ -116,7 +116,10 @@ public struct Shelf: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Undoes a removal: `previous` comes back in its old order, and files added since stay last.
-    public mutating func restore(_ previous: [ShelfItem]) {
+    /// The auto-clear clock starts again, or an old shelf would be cleared right after Undo.
+    public mutating func restore(_ previous: [ShelfItem], now: Date = Date()) {
+        guard !previous.isEmpty else { return }
+        clockStartedAt = now
         let restored = Set(previous.map { Self.key($0.url) })
         items = previous + items.filter { !restored.contains(Self.key($0.url)) }
     }
@@ -208,6 +211,8 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
         var number = name == nil ? shelves.count + 1 : 1
         var title: String { number == 1 ? base : "\(base) \(number)" }
         while taken.contains(title) { number += 1 }
+        // A lone empty shelf is kept however old it is, so its wait starts only now.
+        if shelves.count == 1, shelves[0].isEmpty { shelves[0].clockStartedAt = now }
         let shelf = Shelf(name: title, createdAt: now)
         shelves.append(shelf)
         activeID = shelf.id
@@ -244,11 +249,20 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
         shelves[index].removeAll(now: now)
     }
 
-    /// Undoes a removal from one shelf. Items that moved to another shelf since stay there.
-    public mutating func restore(_ previous: [ShelfItem], to id: UUID) {
-        guard let index = index(of: id) else { return }
-        let elsewhere = Set(shelves.filter { $0.id != id }.flatMap(\.items).map(\.id))
-        shelves[index].restore(previous.filter { !elsewhere.contains($0.id) })
+    /// Undoes a removal from one shelf, which comes back too if it is gone by now. Items that
+    /// moved to another shelf since stay there.
+    public mutating func restore(_ previous: Shelf, now: Date = Date()) {
+        let elsewhere = Set(shelves.filter { $0.id != previous.id }.flatMap(\.items).map(\.id))
+        let items = previous.items.filter { !elsewhere.contains($0.id) }
+        guard !items.isEmpty else { return }
+        if index(of: previous.id) == nil {
+            var shelf = previous
+            shelf.removeAll()
+            shelves.append(shelf)
+        }
+        guard let index = index(of: previous.id) else { return }
+        shelves[index].restore(items, now: now)
+        activeID = previous.id
     }
 
     /// Takes the shelf away and shows its neighbor. Deleting the only shelf leaves a new one.
@@ -338,16 +352,32 @@ public struct ShelfStore: Sendable {
         clipboard = ShelfClipboard(folder: folder.appendingPathComponent("Clipboard"))
     }
 
-    /// No file, or one that does not parse, gives one empty shelf: losing a list of references
-    /// loses no files.
-    public func load() -> ShelfBoard {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            return loadSingleShelf() ?? ShelfBoard()
+    private var savedURL: URL? {
+        [fileURL, singleShelfURL].first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// One empty shelf when nothing was saved. Throws when a saved list can't be read: call
+    /// `setAsideUnreadable` before saving, or the list is lost.
+    public func load() throws -> ShelfBoard {
+        guard let savedURL else { return ShelfBoard() }
+        let data = try Data(contentsOf: savedURL)
+        guard savedURL == singleShelfURL else {
+            return try JSONDecoder().decode(ShelfBoard.self, from: data)
         }
-        guard let data = try? Data(contentsOf: fileURL),
-              let board = try? JSONDecoder().decode(ShelfBoard.self, from: data)
-        else { return ShelfBoard() }
-        return board
+        // Pinned, so files gathered before auto-clear existed are not cleared by it.
+        let saved = try JSONDecoder().decode(SingleShelf.self, from: data)
+        return ShelfBoard(shelves: [Shelf(pinned: true, items: saved.items, sort: saved.sort)])
+    }
+
+    /// Renames the list `load` could not read, so it can still be repaired by hand.
+    @discardableResult
+    public func setAsideUnreadable() throws -> URL? {
+        guard let savedURL else { return nil }
+        let name = savedURL.deletingPathExtension().lastPathComponent
+        let target = savedURL.deletingLastPathComponent()
+            .appendingPathComponent("\(name) unreadable \(UUID().uuidString.prefix(8)).json")
+        try FileManager.default.moveItem(at: savedURL, to: target)
+        return target
     }
 
     public func save(_ board: ShelfBoard) throws {
@@ -361,13 +391,5 @@ public struct ShelfStore: Sendable {
     private struct SingleShelf: Decodable {
         let items: [ShelfItem]
         let sort: ShelfSort
-    }
-
-    /// Pinned, so files gathered before auto-clear existed are not cleared by it.
-    private func loadSingleShelf() -> ShelfBoard? {
-        guard let data = try? Data(contentsOf: singleShelfURL),
-              let saved = try? JSONDecoder().decode(SingleShelf.self, from: data)
-        else { return nil }
-        return ShelfBoard(shelves: [Shelf(pinned: true, items: saved.items, sort: saved.sort)])
     }
 }

@@ -214,7 +214,7 @@ final class AppModel {
     /// Throws when the hook server cannot bind its socket (usually another instance is running).
     func start() throws {
         loadConfig()
-        shelves = shelfStore.load()
+        loadShelves()
         if !keepAgentFiles { agentFiles.removeAll() }
         let broker = ApprovalBroker()
         let server = HookServer(
