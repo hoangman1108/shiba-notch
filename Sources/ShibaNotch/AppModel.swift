@@ -118,10 +118,10 @@ final class AppModel {
     /// The chip whose name field is open.
     var shelfRenamingShelfID: UUID?
     var shelfNotice: ShelfNotice? {
-        didSet { deleteUnlistedClipboardFiles() }
+        didSet { deleteUnlistedOwnFiles() }
     }
-    /// Saved clipboard files no shelf lists, kept only while the notice can undo their removal.
-    @ObservationIgnored var unlistedClipboardFiles: [URL] = []
+    /// The app's own files (copied images and text, zips) no shelf lists, kept only while the notice can undo their removal.
+    @ObservationIgnored var unlistedOwnFiles: [URL] = []
     /// Where the file drag over the open panel would land; nil with none over it.
     var shelfDropTarget: ShelfDropTarget?
     /// The notch opened for a file drag that is still going, so the Shelf tab offers a new shelf.

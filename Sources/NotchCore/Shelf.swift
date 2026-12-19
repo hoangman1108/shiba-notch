@@ -172,7 +172,7 @@ public struct Shelf: Codable, Sendable, Equatable, Identifiable {
         return clockStartedAt.addingTimeInterval(interval)
     }
 
-    fileprivate static func key(_ url: URL) -> String {
+    static func key(_ url: URL) -> String {
         url.standardizedFileURL.resolvingSymlinksInPath().path
     }
 }
@@ -337,6 +337,10 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
         for index in shelves.indices { shelves[index].relocate(from: old, to: new) }
     }
 
+    public mutating func relocate(_ moves: [ShelfMove]) {
+        for move in moves { relocate(from: move.from, to: move.to) }
+    }
+
     /// The shelves auto-clear has something to do for. The only shelf is kept, so once it is
     /// empty it is never due.
     public func expired(
@@ -420,12 +424,19 @@ public struct ShelfStore: Sendable {
     /// The single shelf the first version of the Shelf tab saved. Read only until `fileURL`
     /// exists, and left on disk.
     private let singleShelfURL: URL
-    public let clipboard: ShelfClipboard
+    /// What was copied without being a file: images and text.
+    public let clipboard: ShelfOwnFiles
+    /// Zips.
+    public let made: ShelfOwnFiles
 
     public init(folder: URL = NotchPaths.shelfFolder) {
         fileURL = folder.appendingPathComponent("Shelves.json")
         singleShelfURL = folder.appendingPathComponent("Shelf.json")
-        clipboard = ShelfClipboard(folder: folder.appendingPathComponent("Clipboard"))
+        clipboard = ShelfOwnFiles(
+            folder: folder.appendingPathComponent("Clipboard"),
+            markName: "dev.shiba.notch.clipboard")
+        made = ShelfOwnFiles(
+            folder: folder.appendingPathComponent("Made"), markName: "dev.shiba.notch.made")
     }
 
     private var savedURL: URL? {
@@ -462,6 +473,17 @@ public struct ShelfStore: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         try encoder.encode(board).write(to: fileURL, options: .atomic)
+    }
+
+    /// The app's own files that `old` listed and `new` no longer does.
+    public func dropped(from old: ShelfBoard, to new: ShelfBoard) -> [URL] {
+        clipboard.dropped(from: old, to: new) + made.dropped(from: old, to: new)
+    }
+
+    /// Deletes one of the app's own files and leaves anything else alone.
+    public func delete(_ url: URL) throws {
+        try clipboard.delete(url)
+        try made.delete(url)
     }
 
     private struct SingleShelf: Decodable {
