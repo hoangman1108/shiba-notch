@@ -26,13 +26,12 @@ final class SettingsWindowController {
         let window = NSWindow(contentViewController: NSHostingController(
             rootView: SettingsView(model: model, selection: selection)
         ))
-        selection.window = window
         window.styleMask = [.titled, .closable, .fullSizeContentView]
-        // AppKit runs the sidebar up behind the traffic lights only in a window with a toolbar.
-        window.toolbar = NSToolbar()
+        // Hidden because the sidebar already names the page; VoiceOver still reads it.
+        window.title = "ShibaNotch Settings"
+        window.titleVisibility = .hidden
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
-        window.setContentSize(SettingsView.size)
         window.center()
         return window
     }
@@ -66,14 +65,7 @@ enum SettingsTab: String, CaseIterable {
 @MainActor
 @Observable
 final class SettingsSelection {
-    var tab: SettingsTab = .general {
-        didSet { window?.title = tab.title }
-    }
-
-    /// Titled from here: `navigationTitle` does not reach a window AppKit created.
-    @ObservationIgnored weak var window: NSWindow? {
-        didSet { window?.title = tab.title }
-    }
+    var tab: SettingsTab = .general
 }
 
 struct SettingsView: View {
@@ -87,10 +79,13 @@ struct SettingsView: View {
             List(SettingsTab.allCases, id: \.self, selection: sidebarSelection) { tab in
                 Label(tab.title, systemImage: tab.symbol)
             }
-            .navigationSplitViewColumnWidth(200)
             .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 200)
         } detail: {
             page
+                // A toolbar of SwiftUI's own runs the sidebar up behind the traffic lights. An
+                // NSToolbar does too, but taller, with a line under it.
+                .toolbar { ToolbarSpacer(.flexible) }
         }
         .frame(width: Self.size.width, height: Self.size.height)
     }
