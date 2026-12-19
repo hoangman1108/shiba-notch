@@ -108,10 +108,21 @@ chips you can click.
   offers Undo) and Remove. Sort by date added, name, kind or size. The stack at the bottom drags
   every file, or just the selected ones, into Mail, Slack, Finder or any app in one go. The
   shelf only points at your files: Remove and Clear never touch them and offer Undo, and the
-  list survives a restart. While files wait, the collapsed notch shows a tray and how many.
+  list survives a restart. While files wait, the collapsed notch shows a tray and how many are on
+  all your shelves.
+
+  Keep more than one shelf: the chips above the list switch between them, and "+" makes a new
+  one. Double-click a chip to rename it; right-click to pin or delete it (the notice
+  offers Undo). Drag rows onto another chip, or right-click one and choose **Move to**. When
+  you drag files onto the notch, drop them on **Add to** the current shelf, on **New shelf**, or
+  on the chip of any other shelf. The arrow beside "+" makes a **Shelf from Clipboard**:
+  copied files are listed where they are, while a copied image or text is saved to a file that
+  is deleted once it leaves your shelves. A copied password is not saved. Shelves clear
+  themselves 24 hours after files were last added, unless you pin them; Settings → General →
+  Shelf changes that to 1 hour, 7 days or never, and can keep empty shelves until you delete them.
 
 <p align="center">
-  <img src="docs/images/panel-shelf.png" width="960" alt="The Shelf tab: five files from five folders with their sizes, two of them selected, a sort menu with Select All and Clear above, and at the bottom a stack labelled Drag 2 selected beside Remove, Quick Look and Show in Finder.">
+  <img src="docs/images/panel-shelf.png" width="960" alt="The Shelf tab: chips for a pinned Send to design shelf with 5 files, Invoices Dec with 3 and Clipboard with 2. Below, five files from different folders, two of them selected, and a stack that says Drag 2 selected.">
 </p>
 
 - **Simulator** (the phone icon, with a green dot while a simulator runs and a red one while it

@@ -55,12 +55,30 @@ public enum ShelfSort: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// The files the user gathered to move or send together, and the order they are shown in.
-public struct Shelf: Codable, Sendable, Equatable {
+/// A named set of files gathered to move or send together, and the order they are shown in.
+public struct Shelf: Codable, Sendable, Equatable, Identifiable {
+    public static let defaultName = "Shelf"
+
+    public let id: UUID
+    public fileprivate(set) var name: String
+    /// A pinned shelf is kept until the user deletes it.
+    public fileprivate(set) var pinned: Bool
+    public let createdAt: Date
+    /// When the auto-clear clock last started: at creation, when files arrive, when the shelf
+    /// is unpinned and when its last file leaves.
+    public fileprivate(set) var clockStartedAt: Date
     public private(set) var items: [ShelfItem]
     public var sort: ShelfSort
 
-    public init(items: [ShelfItem] = [], sort: ShelfSort = .added) {
+    public init(
+        id: UUID = UUID(), name: String = Shelf.defaultName, pinned: Bool = false,
+        createdAt: Date = Date(), items: [ShelfItem] = [], sort: ShelfSort = .added
+    ) {
+        self.id = id
+        self.name = name
+        self.pinned = pinned
+        self.createdAt = createdAt
+        clockStartedAt = createdAt
         self.items = items
         self.sort = sort
     }
@@ -71,35 +89,47 @@ public struct Shelf: Codable, Sendable, Equatable {
     /// file URL is skipped. Returns the items it added.
     @discardableResult
     public mutating func add(_ urls: [URL], now: Date = Date()) -> [ShelfItem] {
+        receive(
+            urls.filter(\.isFileURL).map { ShelfItem(url: $0.standardizedFileURL, addedAt: now) },
+            now: now)
+    }
+
+    /// Takes the items whose files are not on the shelf yet and returns them.
+    @discardableResult
+    fileprivate mutating func receive(_ arriving: [ShelfItem], now: Date) -> [ShelfItem] {
         var known = Set(items.map { Self.key($0.url) })
-        var added: [ShelfItem] = []
-        for url in urls where url.isFileURL {
-            let key = Self.key(url)
-            guard known.insert(key).inserted else { continue }
-            added.append(ShelfItem(url: url.standardizedFileURL, addedAt: now))
-        }
+        let added = arriving.filter { known.insert(Self.key($0.url)).inserted }
+        guard !added.isEmpty else { return [] }
         items.append(contentsOf: added)
+        clockStartedAt = now
         return added
     }
 
-    public mutating func remove(_ ids: Set<UUID>) {
+    public mutating func remove(_ ids: Set<UUID>, now: Date = Date()) {
+        guard !items.isEmpty else { return }
         items.removeAll { ids.contains($0.id) }
+        if items.isEmpty { clockStartedAt = now }
     }
 
-    public mutating func removeAll() {
-        items.removeAll()
+    public mutating func removeAll(now: Date = Date()) {
+        remove(Set(items.map(\.id)), now: now)
     }
 
     /// Undoes a removal: `previous` comes back in its old order, and files added since stay last.
-    public mutating func restore(_ previous: [ShelfItem]) {
+    /// The auto-clear clock starts again, or an old shelf would be cleared right after Undo.
+    public mutating func restore(_ previous: [ShelfItem], now: Date = Date()) {
+        guard !previous.isEmpty else { return }
+        clockStartedAt = now
         let restored = Set(previous.map { Self.key($0.url) })
         items = previous + items.filter { !restored.contains(Self.key($0.url)) }
     }
 
-    /// After a rename on disk, the item points at the file's new name.
-    public mutating func move(_ id: UUID, to url: URL) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        items[index].url = url.standardizedFileURL
+    /// After a rename on disk, every item for the old file points at the new one.
+    public mutating func relocate(from old: URL, to new: URL) {
+        let key = Self.key(old)
+        for index in items.indices where Self.key(items[index].url) == key {
+            items[index].url = new.standardizedFileURL
+        }
     }
 
     /// Items in the current sort. Date Added keeps the order they arrived in; Kind and Size put
@@ -135,8 +165,216 @@ public struct Shelf: Codable, Sendable, Equatable {
         }
     }
 
-    private static func key(_ url: URL) -> String {
+    /// When auto-clear is due; nil when it never is. A shelf with files waits out `lifetime`, an
+    /// empty one `emptyLifetime`, and a nil interval means that kind is never cleared.
+    public func clearDate(lifetime: TimeInterval?, emptyLifetime: TimeInterval?) -> Date? {
+        guard !pinned, let interval = isEmpty ? emptyLifetime : lifetime else { return nil }
+        return clockStartedAt.addingTimeInterval(interval)
+    }
+
+    fileprivate static func key(_ url: URL) -> String {
         url.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+}
+
+/// How long files stay on a shelf that is not pinned.
+public enum ShelfLifetime: String, CaseIterable, Sendable {
+    case hour
+    case day
+    case week
+    case never
+
+    public static let defaultsKey = "shelfLifetime"
+
+    public var interval: TimeInterval? {
+        switch self {
+        case .hour: 60 * 60
+        case .day: 24 * 60 * 60
+        case .week: 7 * 24 * 60 * 60
+        case .never: nil
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .hour: "After 1 hour"
+        case .day: "After 24 hours"
+        case .week: "After 7 days"
+        case .never: "Never"
+        }
+    }
+}
+
+/// Every shelf and the one on screen. There is always at least one shelf, and the active one is
+/// always among them.
+public struct ShelfBoard: Codable, Sendable, Equatable {
+    public private(set) var shelves: [Shelf]
+    public private(set) var activeID: UUID
+
+    public init(shelves: [Shelf] = [], activeID: UUID? = nil) {
+        let kept = shelves.isEmpty ? [Shelf()] : shelves
+        self.shelves = kept
+        self.activeID = kept.contains { $0.id == activeID } ? activeID ?? kept[0].id : kept[0].id
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case shelves
+        case activeID
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            shelves: try container.decode([Shelf].self, forKey: .shelves),
+            activeID: try container.decodeIfPresent(UUID.self, forKey: .activeID))
+    }
+
+    public var active: Shelf { shelves.first { $0.id == activeID } ?? shelves[0] }
+    public var items: [ShelfItem] { shelves.flatMap(\.items) }
+    public var fileCount: Int { shelves.reduce(0) { $0 + $1.items.count } }
+
+    public mutating func select(_ id: UUID) {
+        if shelves.contains(where: { $0.id == id }) { activeID = id }
+    }
+
+    /// Makes an empty shelf and shows it. A name already in use gets a number; with no name it
+    /// is "Shelf 2", "Shelf 3" and so on.
+    @discardableResult
+    public mutating func addShelf(named name: String? = nil, now: Date = Date()) -> UUID {
+        let taken = Set(shelves.map(\.name))
+        let base = name ?? Shelf.defaultName
+        var number = name == nil ? shelves.count + 1 : 1
+        var title: String { number == 1 ? base : "\(base) \(number)" }
+        while taken.contains(title) { number += 1 }
+        // A lone empty shelf is kept however old it is, so its wait starts only now.
+        if shelves.count == 1, shelves[0].isEmpty { shelves[0].clockStartedAt = now }
+        let shelf = Shelf(name: title, createdAt: now)
+        shelves.append(shelf)
+        activeID = shelf.id
+        return shelf.id
+    }
+
+    /// Adds files to one shelf, or to the active one. Returns the items it added.
+    @discardableResult
+    public mutating func add(
+        _ urls: [URL], to id: UUID? = nil, now: Date = Date()
+    ) -> [ShelfItem] {
+        guard let index = index(of: id ?? activeID) else { return [] }
+        return shelves[index].add(urls, now: now)
+    }
+
+    /// Moves items from any shelf onto `target`. A file already there leaves its old shelf
+    /// without showing up twice.
+    public mutating func move(_ ids: Set<UUID>, to target: UUID, now: Date = Date()) {
+        guard let destination = index(of: target) else { return }
+        var moving: [ShelfItem] = []
+        for source in shelves.indices where source != destination {
+            moving += shelves[source].items.filter { ids.contains($0.id) }
+            shelves[source].remove(ids, now: now)
+        }
+        shelves[destination].receive(moving, now: now)
+    }
+
+    public mutating func remove(_ ids: Set<UUID>, now: Date = Date()) {
+        for index in shelves.indices { shelves[index].remove(ids, now: now) }
+    }
+
+    public mutating func clear(_ id: UUID, now: Date = Date()) {
+        guard let index = index(of: id) else { return }
+        shelves[index].removeAll(now: now)
+    }
+
+    /// Undoes a removal from one shelf, which comes back too if it is gone by now. Items that
+    /// moved to another shelf since stay there.
+    public mutating func restore(_ previous: Shelf, now: Date = Date()) {
+        let elsewhere = Set(shelves.filter { $0.id != previous.id }.flatMap(\.items).map(\.id))
+        let items = previous.items.filter { !elsewhere.contains($0.id) }
+        guard !items.isEmpty else { return }
+        if index(of: previous.id) == nil {
+            var shelf = previous
+            shelf.removeAll()
+            // Deleting the only shelf left this blank one in its place.
+            if shelves.count == 1, shelves[0].isEmpty, shelves[0].name == Shelf.defaultName {
+                shelves = []
+            }
+            let place = shelves.firstIndex { $0.createdAt > shelf.createdAt }
+            shelves.insert(shelf, at: place ?? shelves.endIndex)
+        }
+        guard let index = index(of: previous.id) else { return }
+        shelves[index].restore(items, now: now)
+        activeID = previous.id
+    }
+
+    /// Takes the shelf away and shows its neighbor. Deleting the only shelf leaves a new one.
+    public mutating func delete(_ id: UUID, now: Date = Date()) {
+        guard let index = index(of: id) else { return }
+        shelves.remove(at: index)
+        if shelves.isEmpty { shelves = [Shelf(createdAt: now)] }
+        if activeID == id { activeID = shelves[min(index, shelves.count - 1)].id }
+    }
+
+    /// A blank name keeps the old one.
+    public mutating func rename(_ id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let index = index(of: id) else { return }
+        shelves[index].name = trimmed
+    }
+
+    /// Unpinning restarts the auto-clear clock, so an old shelf is not emptied on the spot.
+    public mutating func setPinned(_ pinned: Bool, _ id: UUID, now: Date = Date()) {
+        guard let index = index(of: id), shelves[index].pinned != pinned else { return }
+        shelves[index].pinned = pinned
+        if !pinned { shelves[index].clockStartedAt = now }
+    }
+
+    public mutating func setSort(_ sort: ShelfSort, _ id: UUID) {
+        guard let index = index(of: id) else { return }
+        shelves[index].sort = sort
+    }
+
+    /// After a rename on disk: the file may sit on more than one shelf.
+    public mutating func relocate(from old: URL, to new: URL) {
+        for index in shelves.indices { shelves[index].relocate(from: old, to: new) }
+    }
+
+    /// The shelves auto-clear has something to do for. The only shelf is kept, so once it is
+    /// empty it is never due.
+    public func expired(
+        now: Date, lifetime: TimeInterval?, emptyLifetime: TimeInterval?
+    ) -> [Shelf] {
+        shelves.filter { shelf in
+            guard shelves.count > 1 || !shelf.isEmpty,
+                  let due = shelf.clearDate(lifetime: lifetime, emptyLifetime: emptyLifetime)
+            else { return false }
+            return due <= now
+        }
+    }
+
+    /// Removes the shelves that are due. If that is all of them, the active one stays, empty.
+    public mutating func clearExpired(
+        now: Date, lifetime: TimeInterval?, emptyLifetime: TimeInterval?
+    ) {
+        var due = expired(now: now, lifetime: lifetime, emptyLifetime: emptyLifetime).map(\.id)
+        if due.count == shelves.count {
+            clear(activeID, now: now)
+            due.removeAll { $0 == activeID }
+        }
+        for id in due { delete(id, now: now) }
+    }
+
+    /// For a changed setting: shelves it would clear at once wait out the new time from now.
+    public mutating func restartExpired(
+        now: Date, lifetime: TimeInterval?, emptyLifetime: TimeInterval?
+    ) {
+        let due = expired(now: now, lifetime: lifetime, emptyLifetime: emptyLifetime).map(\.id)
+        for id in due {
+            guard let index = index(of: id) else { continue }
+            shelves[index].clockStartedAt = now
+        }
+    }
+
+    private func index(of id: UUID) -> Int? {
+        shelves.firstIndex { $0.id == id }
     }
 }
 
@@ -176,28 +414,58 @@ public enum ShelfRename {
     }
 }
 
-/// Saves the shelf between launches, as JSON beside the app's other files.
+/// Saves the shelves between launches, as JSON beside the app's other files.
 public struct ShelfStore: Sendable {
     public let fileURL: URL
+    /// The single shelf the first version of the Shelf tab saved. Read only until `fileURL`
+    /// exists, and left on disk.
+    private let singleShelfURL: URL
+    public let clipboard: ShelfClipboard
 
-    public init(fileURL: URL = NotchPaths.shelfURL) {
-        self.fileURL = fileURL
+    public init(folder: URL = NotchPaths.shelfFolder) {
+        fileURL = folder.appendingPathComponent("Shelves.json")
+        singleShelfURL = folder.appendingPathComponent("Shelf.json")
+        clipboard = ShelfClipboard(folder: folder.appendingPathComponent("Clipboard"))
     }
 
-    /// No file, or one that does not parse, gives an empty shelf: losing a list of references
-    /// loses no files.
-    public func load() -> Shelf {
-        guard let data = try? Data(contentsOf: fileURL),
-              let shelf = try? JSONDecoder().decode(Shelf.self, from: data)
-        else { return Shelf() }
-        return shelf
+    private var savedURL: URL? {
+        [fileURL, singleShelfURL].first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    public func save(_ shelf: Shelf) throws {
+    /// One empty shelf when nothing was saved. Throws when a saved list can't be read: call
+    /// `setAsideUnreadable` before saving, or the list is lost.
+    public func load() throws -> ShelfBoard {
+        guard let savedURL else { return ShelfBoard() }
+        let data = try Data(contentsOf: savedURL)
+        guard savedURL == singleShelfURL else {
+            return try JSONDecoder().decode(ShelfBoard.self, from: data)
+        }
+        // Pinned, so files gathered before auto-clear existed are not cleared by it.
+        let saved = try JSONDecoder().decode(SingleShelf.self, from: data)
+        return ShelfBoard(shelves: [Shelf(pinned: true, items: saved.items, sort: saved.sort)])
+    }
+
+    /// Renames the list `load` could not read, so it can still be repaired by hand.
+    @discardableResult
+    public func setAsideUnreadable() throws -> URL? {
+        guard let savedURL else { return nil }
+        let name = savedURL.deletingPathExtension().lastPathComponent
+        let target = savedURL.deletingLastPathComponent()
+            .appendingPathComponent("\(name) unreadable \(UUID().uuidString.prefix(8)).json")
+        try FileManager.default.moveItem(at: savedURL, to: target)
+        return target
+    }
+
+    public func save(_ board: ShelfBoard) throws {
         try FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(shelf).write(to: fileURL, options: .atomic)
+        try encoder.encode(board).write(to: fileURL, options: .atomic)
+    }
+
+    private struct SingleShelf: Decodable {
+        let items: [ShelfItem]
+        let sort: ShelfSort
     }
 }
