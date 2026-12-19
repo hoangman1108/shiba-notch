@@ -197,6 +197,12 @@ extension ShelfSendPlan {
                 == "A. B. 2 more files were refused too.")
     }
 
+    @Test func saysTheReasonMostFilesShareFirst() {
+        #expect(
+            AttachNotice.text(attached: 6, reasons: ["A.", "B.", "Full.", "Full."])
+                == "6 attached. Full. A. 1 more file was refused too.")
+    }
+
     @Test func endsWithTheNote() {
         #expect(
             AttachNotice.text(attached: 1, reasons: [], note: "Skipped 1 missing file.")

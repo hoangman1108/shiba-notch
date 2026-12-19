@@ -129,13 +129,15 @@ public enum AttachNotice {
     static let shownReasons = 2
 
     /// Nil when there is nothing to explain. `reasons` has one per refused file; files refused
-    /// for the same reason share a sentence.
+    /// for the same reason share a sentence, and the reason most files share comes first.
     public static func text(attached: Int, reasons: [String], note: String? = nil) -> String? {
         guard !reasons.isEmpty || note != nil else { return nil }
-        var shown: [String] = []
-        for reason in reasons where shown.count < shownReasons && !shown.contains(reason) {
-            shown.append(reason)
-        }
+        let counts = Dictionary(reasons.map { ($0, 1) }, uniquingKeysWith: +)
+        var distinct: [String] = []
+        for reason in reasons where !distinct.contains(reason) { distinct.append(reason) }
+        // `sorted` keeps the order of equal elements.
+        let shown = distinct.sorted { counts[$0, default: 0] > counts[$1, default: 0] }
+            .prefix(shownReasons)
         let unexplained = reasons.count { !shown.contains($0) }
         var parts = attached > 0 ? ["\(attached) attached."] : []
         parts += shown
