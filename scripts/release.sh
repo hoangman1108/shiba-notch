@@ -43,7 +43,8 @@ if $publish; then check_publishable; fi
 
 # Installed copies trust either this certificate or the update key, so an ad hoc build would
 # take away the way back from a lost key.
-codesign -dvv "$root/build/ShibaNotch.app" 2>&1 | grep -qxF "Authority=$identity" ||
+signature="$(codesign -dvv "$root/build/ShibaNotch.app" 2>&1)"
+grep -qxF "Authority=$identity" <<<"$signature" ||
 	fail "the app is not signed with \"$identity\" (README.md > Stable code signing)"
 
 if [[ -e "$out" ]]; then
