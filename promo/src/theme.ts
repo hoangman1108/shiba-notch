@@ -27,11 +27,11 @@ export const SCENES = {
   panels: {from: 570, duration: 180},
   simulator: {from: 750, duration: 165},
   chat: {from: 915, duration: 180},
-  shelf: {from: 1095, duration: 165},
-  cleaner: {from: 1260, duration: 150},
-  cast: {from: 1410, duration: 105},
-  settings: {from: 1515, duration: 150},
-  outro: {from: 1665, duration: 135},
+  shelf: {from: 1095, duration: 315},
+  cleaner: {from: 1410, duration: 150},
+  cast: {from: 1560, duration: 105},
+  settings: {from: 1665, duration: 150},
+  outro: {from: 1815, duration: 135},
 };
 
 export type SceneKey = keyof typeof SCENES;

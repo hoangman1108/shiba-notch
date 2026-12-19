@@ -1,5 +1,5 @@
 import {Audio, Sequence, staticFile} from 'remotion';
-import {PICK_AT, SEND_AT} from './scenes/Shelf';
+import {DRAGS, PICK_AT, SEND_AT, SWITCH_AT} from './scenes/Shelf';
 import {SCENES, type SceneKey} from './theme';
 
 type Cue = {at: number; name: string; volume: number};
@@ -28,7 +28,13 @@ export const CUES: Cue[] = [
   {at: s('chat', 100), name: 'whoosh', volume: 0.35},
   {at: s('chat', 145), name: 'click', volume: 0.9},
   {at: s('chat', 147), name: 'chime', volume: 0.45},
-  ...[0, 1, 2].map((i) => ({at: s('shelf', 10 + i * 5), name: `blip${i}`, volume: 0.3})),
+  ...DRAGS.flatMap((drag) => [
+    {at: s('shelf', drag.grab), name: 'tick', volume: 0.5},
+    {at: s('shelf', drag.hit), name: 'pop', volume: 0.6},
+    {at: s('shelf', drag.drop + 2), name: 'drop', volume: 0.65},
+    ...drag.files.map((_, i) => ({at: s('shelf', drag.drop + 4 + i * 5), name: `blip${i + 1}`, volume: 0.35})),
+  ]),
+  {at: s('shelf', SWITCH_AT), name: 'click', volume: 0.7},
   {at: s('shelf', SEND_AT), name: 'click', volume: 0.85},
   {at: s('shelf', SEND_AT + 2), name: 'pop', volume: 0.45},
   {at: s('shelf', PICK_AT), name: 'click', volume: 0.85},
