@@ -43,7 +43,7 @@ public enum Changelog {
         Day(isoDate: "2026-12-20", entries: [
             Entry("The first time you open ShibaNotch, confetti bursts out of the notch and a "
                 + "banner offers to connect Claude Code or Codex.",
-                  media: .screenshot("banner-welcome.png")),
+                  pullRequest: 50, media: .screenshot("banner-welcome.png")),
         ]),
         Day(isoDate: "2026-12-19", entries: [
             Entry("Settings has a sidebar with General, Appearance, Agents and What's new. "
