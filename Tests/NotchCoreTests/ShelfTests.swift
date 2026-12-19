@@ -31,6 +31,16 @@ struct ShelfTests {
         #expect(shelf.isEmpty)
     }
 
+    @Test func restorePutsRemovedItemsBackInPlaceAndKeepsNewerOnes() {
+        var shelf = Shelf()
+        let before = shelf.add([url("/a"), url("/b"), url("/c")])
+        shelf.remove([before[1].id])
+        shelf.add([url("/d"), url("/b")])
+        shelf.restore(before)
+        #expect(shelf.items.map(\.name) == ["a", "b", "c", "d"])
+        #expect(shelf.items.map(\.id).prefix(3) == before.map(\.id)[...])
+    }
+
     @Test func moveKeepsTheItemAndItsPlace() {
         var shelf = Shelf()
         let added = shelf.add([url("/x/old.txt"), url("/x/other.txt")])

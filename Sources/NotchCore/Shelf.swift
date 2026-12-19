@@ -90,6 +90,12 @@ public struct Shelf: Codable, Sendable, Equatable {
         items.removeAll()
     }
 
+    /// Undoes a removal: `previous` comes back in its old order, and files added since stay last.
+    public mutating func restore(_ previous: [ShelfItem]) {
+        let restored = Set(previous.map { Self.key($0.url) })
+        items = previous + items.filter { !restored.contains(Self.key($0.url)) }
+    }
+
     /// After a rename on disk, the item points at the file's new name.
     public mutating func move(_ id: UUID, to url: URL) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }

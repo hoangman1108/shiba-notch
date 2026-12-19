@@ -10,15 +10,22 @@ struct ShelfRenameUndo: Equatable {
     let to: URL
 }
 
-/// One line under the shelf list: what just happened, or why it didn't.
+enum ShelfUndo: Equatable {
+    case rename(ShelfRenameUndo)
+    /// The whole list as it was before files were taken off.
+    case removal([ShelfItem])
+}
+
+/// One line pinned under the shelf: what just happened, or why it didn't.
 struct ShelfNotice: Equatable, Identifiable {
     let id = UUID()
     let text: String
-    var undo: ShelfRenameUndo?
+    var undo: ShelfUndo?
 }
 
 extension AppModel {
-    nonisolated private static let shelfLog = Logger(subsystem: "dev.shiba.notch", category: "shelf")
+    nonisolated private static let shelfLog = Logger(
+        subsystem: "dev.shiba.notch", category: "shelf")
 
     /// The shelf in its chosen order.
     var shelfItems: [ShelfItem] {
@@ -55,7 +62,8 @@ extension AppModel {
         if added.isEmpty {
             shelfNotice = ShelfNotice(
                 text: urls.count == 1
-                    ? "That file is already on the shelf." : "Those files are already on the shelf.")
+                    ? "That file is already on the shelf."
+                    : "Those files are already on the shelf.")
         } else {
             shelfNotice = nil
         }
@@ -95,17 +103,39 @@ extension AppModel {
     }
 
     func removeFromShelf(_ ids: Set<UUID>) {
+        let previous = shelf.items
         shelf.remove(ids)
+        noteRemoval(from: previous)
         shelfSelection.subtract(ids)
         if let renaming = shelfRenamingID, ids.contains(renaming) { shelfRenamingID = nil }
     }
 
     /// Takes every file off the shelf; the files themselves stay where they are.
     func clearShelf() {
+        let previous = shelf.items
         shelf.removeAll()
         shelfSelection = []
         shelfRenamingID = nil
-        shelfNotice = nil
+        noteRemoval(from: previous)
+    }
+
+    private func noteRemoval(from previous: [ShelfItem]) {
+        let count = previous.count - shelf.items.count
+        guard count > 0 else { return }
+        shelfNotice = ShelfNotice(
+            text: count == 1
+                ? "Took 1 file off the shelf." : "Took \(count) files off the shelf.",
+            undo: .removal(previous))
+    }
+
+    func undoShelf(_ undo: ShelfUndo) {
+        switch undo {
+        case .rename(let rename):
+            undoShelfRename(rename)
+        case .removal(let previous):
+            shelf.restore(previous)
+            shelfNotice = nil
+        }
     }
 
     func toggleShelfSelection(_ id: UUID) {
@@ -166,10 +196,12 @@ extension AppModel {
     }
 
     /// Renames the file on disk, in its own folder, and keeps it on the shelf under the new
-    /// name. The notice offers Undo.
+    /// name. The notice offers Undo. A name that can't be used leaves the field open to fix it.
     func renameShelfItem(_ id: UUID, to newName: String) {
-        shelfRenamingID = nil
-        guard let item = shelf.items.first(where: { $0.id == id }) else { return }
+        guard let item = shelf.items.first(where: { $0.id == id }) else {
+            shelfRenamingID = nil
+            return
+        }
         let source = item.url
         let result = ShelfRename.destination(for: source, newName: newName) { target in
             FileManager.default.fileExists(atPath: target.path)
@@ -179,13 +211,14 @@ extension AppModel {
         case .failure(let problem):
             shelfNotice = ShelfNotice(text: problem.message)
         case .success(let target):
+            shelfRenamingID = nil
             guard target != item.url else { return }
             do {
                 try Self.moveFile(from: item.url, to: target)
                 shelf.move(id, to: target)
                 shelfNotice = ShelfNotice(
                     text: "Renamed to “\(target.lastPathComponent)”.",
-                    undo: ShelfRenameUndo(id: id, from: item.url, to: target))
+                    undo: .rename(ShelfRenameUndo(id: id, from: item.url, to: target)))
             } catch {
                 shelfNotice = ShelfNotice(
                     text: "Couldn't rename \(item.name): \(error.localizedDescription)")
@@ -193,7 +226,7 @@ extension AppModel {
         }
     }
 
-    func undoShelfRename(_ undo: ShelfRenameUndo) {
+    private func undoShelfRename(_ undo: ShelfRenameUndo) {
         do {
             try Self.moveFile(from: undo.to, to: undo.from)
             shelf.move(undo.id, to: undo.from)

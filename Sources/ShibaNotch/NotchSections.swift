@@ -137,6 +137,11 @@ struct ExpandedNotchView: View {
                     .padding(.horizontal, Self.horizontalInset)
                     .padding(.bottom, 12)
             }
+            if !isPushed, model.panelTab == .shelf, let notice = model.shelfNotice {
+                ShelfNoticeView(notice: notice, model: model)
+                    .padding(.horizontal, Self.horizontalInset)
+                    .padding(.bottom, 12)
+            }
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0 }
     }

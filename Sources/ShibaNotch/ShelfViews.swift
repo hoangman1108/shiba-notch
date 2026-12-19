@@ -7,6 +7,12 @@ import UniformTypeIdentifiers
 /// together. The stack that drags them out sits in the panel's pinned footer (`ShelfFooter`).
 struct ShelfSection: View {
     let model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let rowTransition = AnyTransition.asymmetric(
+        insertion: .opacity,
+        removal: .opacity.combined(with: .offset(y: -4)).animation(.strongEaseOut(0.14))
+    )
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -17,17 +23,18 @@ struct ShelfSection: View {
                 VStack(spacing: 2) {
                     ForEach(model.shelfItems) { item in
                         ShelfRow(model: model, item: item, facts: model.shelfFacts(for: item))
+                            .transition(reduceMotion ? .opacity : Self.rowTransition)
                     }
                 }
-            }
-            if let notice = model.shelfNotice {
-                ShelfNoticeView(notice: notice, model: model)
+                .animation(
+                    reduceMotion ? nil : .strongEaseOut(0.2), value: model.shelfItems.map(\.id))
             }
         }
         .overlay {
             if model.shelfDropTargeted && !model.shelf.isEmpty {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Theme.statusAttention, lineWidth: 1.5)
+                    .padding(-6)
                     .allowsHitTesting(false)
             }
         }
@@ -41,13 +48,19 @@ struct ShelfSection: View {
                 .lineLimit(1)
             Spacer(minLength: 8)
             sortMenu
-            Button(model.isWholeShelfSelected ? "Deselect" : "Select All") {
+            Button {
                 model.toggleSelectWholeShelf()
+            } label: {
+                // The wider label holds the width, so the sort menu beside it never moves.
+                Text("Select All").hidden()
+                    .overlay(alignment: .trailing) {
+                        Text(model.isWholeShelfSelected ? "Deselect" : "Select All").fixedSize()
+                    }
             }
             .buttonStyle(ShelfTextButtonStyle())
             Button("Clear") { model.clearShelf() }
                 .buttonStyle(ShelfTextButtonStyle())
-                .help("Take every file off the shelf. The files stay where they are.")
+                .panelHint("Take every file off the shelf. The files stay where they are.")
         }
         .padding(.horizontal, 8)
     }
@@ -90,7 +103,6 @@ struct ShelfSection: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Sort the shelf")
         .accessibilityLabel("Sort by \(model.shelf.sort.title)")
     }
 }
@@ -102,6 +114,9 @@ private struct ShelfRow: View {
     let item: ShelfItem
     let facts: ShelfFileFacts
     @State private var isHovered = false
+
+    /// Shared by the label and the name field, so opening Rename moves no row.
+    static let contentHeight: CGFloat = 32
 
     private var isSelected: Bool { model.shelfSelection.contains(item.id) }
     private var isRenaming: Bool { model.shelfRenamingID == item.id }
@@ -128,6 +143,15 @@ private struct ShelfRow: View {
                     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
                     .accessibilityHint("Selects the file. Drag to copy it out of the shelf.")
                     .accessibilityAction { model.toggleShelfSelection(item.id) }
+                    // The buttons beside it are hidden from VoiceOver until the row is hovered.
+                    .accessibilityActions {
+                        if facts.exists {
+                            Button("Quick Look") { model.previewShelf(startingAt: item) }
+                            Button("Rename") { model.beginRenamingShelfItem(item.id) }
+                        }
+                        Button("Remove from Shelf") { model.removeFromShelf([item.id]) }
+                    }
+                    .panelHint(item.url.path)
             }
             if let size = facts.size {
                 Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
@@ -175,21 +199,24 @@ private struct ShelfRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(height: Self.contentHeight)
         .contentShape(Rectangle())
-        .help(item.url.path)
     }
 
     private var actions: some View {
         HStack(spacing: 0) {
-            ShelfIconButton(symbol: "eye", label: "Quick Look \(item.name)") {
+            ShelfIconButton(symbol: "eye", hint: "Quick Look", label: "Quick Look \(item.name)") {
                 model.previewShelf(startingAt: item)
             }
             .disabled(!facts.exists)
-            ShelfIconButton(symbol: "pencil", label: "Rename \(item.name)") {
+            ShelfIconButton(symbol: "pencil", hint: "Rename", label: "Rename \(item.name)") {
                 model.beginRenamingShelfItem(item.id)
             }
             .disabled(!facts.exists || isRenaming)
-            ShelfIconButton(symbol: "xmark", label: "Remove \(item.name) from the shelf") {
+            ShelfIconButton(
+                symbol: "xmark", hint: "Remove from shelf",
+                label: "Remove \(item.name) from the shelf"
+            ) {
                 model.removeFromShelf([item.id])
             }
         }
@@ -218,12 +245,12 @@ private struct ShelfRenameField: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1) {
             TextField("Name", text: $draft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 4)
-                .padding(.vertical, 2)
+                .padding(.vertical, 1)
                 .background(
                     RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Theme.surfaceCode))
                 .overlay(
@@ -237,6 +264,7 @@ private struct ShelfRenameField: View {
                 .font(.system(size: 10))
                 .foregroundStyle(Theme.textTertiary)
         }
+        .frame(height: ShelfRow.contentHeight)
         .task { focused = true }
     }
 }
@@ -280,6 +308,7 @@ struct ShelfThumbnail: View {
 
 private struct ShelfIconButton: View {
     let symbol: String
+    let hint: String
     let label: String
     let action: () -> Void
     @State private var isHovered = false
@@ -299,17 +328,30 @@ private struct ShelfIconButton: View {
         }
         .buttonStyle(PressScaleStyle())
         .onHover { isHovered = $0 }
-        .help(label)
+        .panelHint(hint)
         .accessibilityLabel(label)
     }
 }
 
 private struct ShelfTextButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
+        ShelfTextButtonBody(configuration: configuration)
+    }
+}
+
+private struct ShelfTextButtonBody: View {
+    let configuration: ButtonStyle.Configuration
+    @State private var isHovered = false
+
+    var body: some View {
         configuration.label
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(configuration.isPressed ? Theme.textPrimary : Theme.textSecondary)
+            .foregroundStyle(
+                isHovered || configuration.isPressed ? Theme.textPrimary : Theme.textSecondary)
+            .padding(.vertical, 6)
             .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .padding(.vertical, -6)
     }
 }
 
@@ -342,7 +384,7 @@ private struct ShelfEmptyState: View {
     }
 }
 
-private struct ShelfNoticeView: View {
+struct ShelfNoticeView: View {
     let notice: ShelfNotice
     let model: AppModel
 
@@ -353,7 +395,7 @@ private struct ShelfNoticeView: View {
                 .foregroundStyle(Theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let undo = notice.undo {
-                Button("Undo") { model.undoShelfRename(undo) }
+                Button("Undo") { model.undoShelf(undo) }
                     .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
             }
             DismissButton { model.shelfNotice = nil }
@@ -363,6 +405,9 @@ private struct ShelfNoticeView: View {
         .padding(.trailing, 4)
         .padding(.vertical, 4)
         .background(CardBackground())
+        .onChange(of: notice.id, initial: true) {
+            AccessibilityNotification.Announcement(notice.text).post()
+        }
     }
 }
 
@@ -377,26 +422,32 @@ struct ShelfFooter: View {
     var body: some View {
         HStack(spacing: 10) {
             dragStack
+                .disabled(dragItems.isEmpty)
+                .opacity(dragItems.isEmpty ? 0.4 : 1)
             Spacer(minLength: 8)
-            ShelfFooterButton(symbol: "eye", title: "Quick Look") {
-                model.previewShelf(startingAt: dragItems.first)
-            }
-            ShelfFooterButton(symbol: "folder", title: "Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(dragItems.map(\.url))
-            }
+            // First, so the two buttons that are always here never move when it appears.
             if hasSelection {
                 ShelfFooterButton(symbol: "xmark.circle", title: "Remove") {
                     model.removeFromShelf(model.shelfSelection)
                 }
             }
+            Group {
+                ShelfFooterButton(symbol: "eye", title: "Quick Look") {
+                    model.previewShelf(startingAt: dragItems.first)
+                }
+                ShelfFooterButton(symbol: "folder", title: "Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting(dragItems.map(\.url))
+                }
+            }
+            .disabled(dragItems.isEmpty)
         }
-        .disabled(dragItems.isEmpty)
         .padding(.top, 10)
         .overlay(alignment: .top) { Theme.separator.frame(height: 1) }
     }
 
     private var title: String {
         let count = dragItems.count
+        if count == 0 { return "Nothing to drag" }
         if hasSelection { return "Drag \(count) selected" }
         return count == 1 ? "Drag 1 file" : "Drag \(count) files"
     }
@@ -415,7 +466,7 @@ struct ShelfFooter: View {
                 Text(title)
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.statusAttention)
-                Text("into any app at once")
+                Text(dragItems.isEmpty ? "Not on disk anymore" : "into any app at once")
                     .font(.system(size: 10))
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -432,7 +483,6 @@ struct ShelfFooter: View {
                 urls: { model.shelfDragItems.map(\.url) },
                 onClick: { model.previewShelf(startingAt: model.shelfDragItems.first) })
         }
-        .help("Drag into Mail, Slack, Finder or any app to drop every file at once")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isButton)
@@ -447,14 +497,18 @@ private struct ShelfFooterButton: View {
     let title: String
     let action: () -> Void
     @State private var isHovered = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(height: 16)
                 Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(1)
             }
             .foregroundStyle(isHovered ? Theme.textPrimary : Theme.textSecondary)
+            .opacity(isEnabled ? 1 : 0.4)
             .frame(minWidth: 64, minHeight: 44)
             .padding(.horizontal, 4)
             .background(
