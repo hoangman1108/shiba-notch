@@ -58,6 +58,8 @@ final class AppModel {
     var replyDrafts: [String: String] = [:]
     /// Images and files waiting in each session's message field, in the order added.
     var replyAttachments: [String: [ReplyAttachment]] = [:]
+    /// Why files were refused, or a reply not sent, shown under each session's message field.
+    var replyNotices: [String: String] = [:]
     var agentFileCards = AgentFilesCards()
     /// Off: files agents send are deleted when their session ends or their card is closed,
     /// and leftovers at launch.
@@ -613,6 +615,7 @@ final class AppModel {
         for id in dropped {
             replyDrafts[id] = nil
             replyAttachments[id] = nil
+            replyNotices[id] = nil
         }
         pruneGitContexts()
     }
