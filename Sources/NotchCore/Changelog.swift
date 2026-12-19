@@ -36,7 +36,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
-        Release(version: nil, entries: [
+        Release(version: "0.3.0", entries: [
             Entry("See your plan limits before you hit them. From 70% used, a ring around the "
                 + "notch's avatar fills up; the Sessions tab lists Claude's and Codex's 5-hour "
                 + "and weekly limits and the tokens each session used; a banner warns at 90% and "
