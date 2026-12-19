@@ -9,6 +9,7 @@ struct GeneralSettingsView: View {
     var body: some View {
         Form {
             loginSection
+            UpdatesSettingsSection(model: model)
             Section("Completion alerts") {
                 Toggle("Show a banner when a turn of 20 s or more finishes", isOn: Binding(
                     get: { model.alertsEnabled },

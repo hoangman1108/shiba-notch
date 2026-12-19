@@ -41,6 +41,10 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-20", entries: [
+            Entry("ShibaNotch updates itself: a banner offers each new version, and one click "
+                + "downloads it and restarts. Settings → General checks on demand. The first-open "
+                + "banner now has a beer that drains to the last drop.",
+                  pullRequest: 52, media: .screenshot("banner-update.png")),
             Entry("The first time you open ShibaNotch, confetti bursts out of the notch and a "
                 + "banner offers to connect Claude Code or Codex.",
                   pullRequest: 50, media: .screenshot("banner-welcome.png")),

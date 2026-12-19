@@ -136,6 +136,8 @@ public final class ChatRunner {
 
     public func isAnswering(_ id: UUID) -> Bool { activities[id] != nil }
 
+    public var isAnsweringAny: Bool { !activities.isEmpty }
+
     /// Starts a chat with its first message. Returns `nil` for a message with no text or files.
     @discardableResult
     public func startChat(
