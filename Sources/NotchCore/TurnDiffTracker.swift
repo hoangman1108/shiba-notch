@@ -180,7 +180,7 @@ struct TreeSnapshotter: Sendable {
         "-r", "-z", "--no-renames", "--no-color", "--no-ext-diff", "--ignore-submodules=all",
     ]
 
-    private func locate(_ cwd: String) async throws -> WorktreeLocation? {
+    func locate(_ cwd: String) async throws -> WorktreeLocation? {
         let output: Data
         do {
             output = try await git.run(in: cwd, [
@@ -261,7 +261,7 @@ public actor TurnDiffTracker {
     /// socket: a debug run or a test shares the folder with the installed app, whose turns
     /// would lose their objects.
     public nonisolated func removeLeftovers() {
-        try? FileManager.default.removeItem(at: objectsRoot)
+        LeftoverFolder.discard(objectsRoot)
     }
 
     /// Returns once the snapshot is written. The hook server answers a hook only after its
@@ -334,8 +334,15 @@ public actor TurnDiffTracker {
 
     private func diffSinceSnapshot(_ turn: PendingTurn) async throws -> TurnDiff? {
         guard let base = try await turn.task.value.get(), base.location.exists else { return nil }
-        let head = try await snapshotter.snapshot(
-            base.location, objectDirectory: base.objects.directory)
+        let head: TreeSnapshot
+        do {
+            head = try await snapshotter.snapshot(
+                base.location, objectDirectory: base.objects.directory)
+        } catch let error as ProcessRunnerError {
+            // A linked worktree keeps its `.git` file when its main checkout goes away.
+            guard try await snapshotter.locate(base.location.root) != nil else { return nil }
+            throw error
+        }
         return try await snapshotter.diff(from: base, to: head)
     }
 

@@ -219,10 +219,14 @@ import Testing
         let repo = try await makeRepo()
         let linked = root + "/wt"
         try await git(repo, "worktree", "add", "-q", "-b", "feat", linked)
+        // The git the sandbox allows: it would stop any other by itself.
+        let execPath = try await git(repo, "--exec-path")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let allowedGit = GitCommand.resolved(execPath + "/../../bin/git")
         for (key, value) in [
             ("core.repositoryformatversion", "1"), ("extensions.partialClone", "origin"),
             ("remote.origin.promisor", "true"), ("protocol.ext.allow", "always"),
-            ("remote.origin.url", "ext::/usr/bin/git config --file \(marker) lazy.fetch ran"),
+            ("remote.origin.url", "ext::\(allowedGit) config --file \(marker) lazy.fetch ran"),
         ] {
             try await git(repo, "config", key, value)
         }

@@ -24,7 +24,7 @@ enum PerfReplay {
         let layout = NotchLayout()
         layout.mode = mode == "open" ? .expanded : .collapsed
         let root = NotchRootView(
-            model: model, layout: layout, onCollapse: {}, onOpenApprovals: {},
+            model: model, layout: layout, onCollapse: {}, onOpenApprovals: {}, onOpenSessions: {},
             onShowChanges: { _ in })
         let panel = PerfProbe.show(root) { layout.geometry = $0 }
         let server: HookServer

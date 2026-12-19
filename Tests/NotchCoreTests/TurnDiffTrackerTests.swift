@@ -95,6 +95,17 @@ import Testing
         #expect(diff == nil)
     }
 
+    @Test func mainCheckoutMovedMidTurnEndsWithoutADiffOrError() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let linked = root.appendingPathComponent("linked").path
+        try await git("worktree", "add", "-q", "-b", "feat", linked)
+        let diff = try await turn(cwd: linked) {
+            try FileManager.default.moveItem(atPath: repo, toPath: repo + "-moved")
+        }
+        #expect(diff == nil)
+    }
+
     @Test func anotherCopyStartingMidTurnKeepsTheSnapshot() async throws {
         defer { cleanUp() }
         try await initRepo()
@@ -112,6 +123,16 @@ import Testing
         let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
         TurnDiffTracker(temporaryDirectory: root).removeLeftovers()
         #expect(!FileManager.default.fileExists(atPath: objects))
+    }
+
+    @Test func leftoversOfACutShortDeletionGoAndOtherFoldersStay() throws {
+        defer { cleanUp() }
+        try write("x", "x", in: root.path + "/objects-old-1")
+        try write("x", "x", in: root.path + "/objects-old-2")
+        try write("x", "x", in: root.path + "/objects")
+        LeftoverFolder.deleteAll(in: root, prefix: "objects-old-")
+        let left = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        #expect(left.sorted() == ["objects", "repo"])
     }
 
     @Test func modifiedAddedAndDeletedFilesAreCounted() async throws {
@@ -582,7 +603,6 @@ import Testing
     }
 }
 
-/// Holds the next command once armed, so a test can act while git is mid-run.
 /// Runs git and notes its subcommands.
 private final class CountingRunner: CommandRunner {
     let commands = Mutex<[String]>([])
@@ -598,6 +618,7 @@ private final class CountingRunner: CommandRunner {
     }
 }
 
+/// Holds the next command once armed, so a test can act while git is mid-run.
 private actor Gate {
     private var armed = false
     private var held: CheckedContinuation<Void, Never>?

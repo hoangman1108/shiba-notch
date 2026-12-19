@@ -18,7 +18,7 @@ cd "$root"
 "${build[@]}" >&2
 # Under another name, since a ShibaNotch launched meanwhile quits older processes of that name.
 built="$("${build[@]}" --show-bin-path)/ShibaNotch"
-binary="${built}Replay"
+binary="${built}Replay-$$"
 cp -f "$built" "$binary"
 work="$(mktemp -d "${TMPDIR:-/tmp}/notch-replay.XXXXXX")"
 app=""
@@ -26,7 +26,7 @@ results=""
 
 cleanup() {
 	if [[ -n "$app" ]]; then kill -KILL "$app" 2>/dev/null || true; fi
-	find "$work" -delete
+	find "$work" "$binary" -delete
 	if [[ -n "$results" ]]; then find "$results" -delete; fi
 }
 trap cleanup EXIT
