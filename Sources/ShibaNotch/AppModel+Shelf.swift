@@ -89,12 +89,12 @@ extension AppModel {
             urls, to: shelfID.map(board.landingID) ?? board.addShelf())
         shelves = board
         if added.isEmpty {
-            shelfNotice = ShelfNotice(
+            showShelfNews(ShelfNotice(
                 text: urls.count == 1
                     ? "That file is already on the shelf."
-                    : "Those files are already on the shelf.")
+                    : "Those files are already on the shelf."))
         } else {
-            shelfNotice = nil
+            showShelfNews(nil)
         }
     }
 
@@ -258,10 +258,10 @@ extension AppModel {
             var board = shelves
             board.add(files, to: board.addShelf(named: "Clipboard"))
             shelves = board
-            shelfNotice = nil
+            showShelfNews(nil)
         } catch {
-            shelfNotice = ShelfNotice(
-                text: "Couldn't save what is copied: \(error.localizedDescription)")
+            showShelfNews(ShelfNotice(
+                text: "Couldn't save what is copied: \(error.localizedDescription)"))
         }
     }
 
@@ -285,11 +285,11 @@ extension AppModel {
         case .image(let png):
             return [try clipboard.save(png, name: "Copied image.png")]
         case .concealed:
-            shelfNotice = ShelfNotice(
-                text: "What is copied is marked as a password, so it was not saved.")
+            showShelfNews(ShelfNotice(
+                text: "What is copied is marked as a password, so it was not saved."))
         case .nothing:
-            shelfNotice = ShelfNotice(
-                text: "Nothing to add. Copy files, an image or text first.")
+            showShelfNews(ShelfNotice(
+                text: "Nothing to add. Copy files, an image or text first."))
         }
         return nil
     }
@@ -315,9 +315,12 @@ extension AppModel {
     func deleteShelf(_ id: UUID) {
         guard let deleted = shelves.shelves.first(where: { $0.id == id }) else { return }
         // Before the deletion, as in `removeFromShelf`.
-        shelfNotice = deleted.isEmpty
-            ? nil
-            : ShelfNotice(text: "Deleted “\(deleted.name)”.", undo: .removal(deleted))
+        if deleted.isEmpty {
+            showShelfNews(nil)
+        } else {
+            shelfNotice = ShelfNotice(
+                text: "Deleted “\(deleted.name)”.", undo: .removal(deleted))
+        }
         shelves.delete(id)
     }
 
@@ -365,7 +368,8 @@ extension AppModel {
         guard !present.isEmpty else { return }
         let start = item.flatMap { item in present.firstIndex { $0.id == item.id } }
         if let item, start == nil {
-            shelfNotice = ShelfNotice(text: "\(item.name) is no longer at \(item.folder()).")
+            showShelfNews(
+                ShelfNotice(text: "\(item.name) is no longer at \(item.folder())."))
             return
         }
         onPinForTyping?()
@@ -397,19 +401,19 @@ extension AppModel {
         }
         switch result {
         case .failure(let problem):
-            shelfNotice = ShelfNotice(text: problem.message)
+            showShelfNews(ShelfNotice(text: problem.message))
         case .success(let target):
             shelfRenamingID = nil
             guard target != item.url else { return }
             do {
                 try Self.moveFile(from: item.url, to: target)
                 relocateShelfFiles([ShelfMove(from: source, to: target)])
-                shelfNotice = ShelfNotice(
+                showShelfNews(ShelfNotice(
                     text: "Renamed to “\(target.lastPathComponent)”.",
-                    undo: .rename(ShelfRenameUndo(id: id, from: item.url, to: target)))
+                    undo: .rename(ShelfRenameUndo(id: id, from: item.url, to: target))))
             } catch {
-                shelfNotice = ShelfNotice(
-                    text: "Couldn't rename \(item.name): \(error.localizedDescription)")
+                showShelfNews(ShelfNotice(
+                    text: "Couldn't rename \(item.name): \(error.localizedDescription)"))
             }
         }
     }
@@ -418,10 +422,11 @@ extension AppModel {
         do {
             try Self.moveFile(from: undo.to, to: undo.from)
             relocateShelfFiles([ShelfMove(from: undo.to, to: undo.from)])
-            shelfNotice = ShelfNotice(text: "Renamed back to “\(undo.from.lastPathComponent)”.")
+            showShelfNews(
+                ShelfNotice(text: "Renamed back to “\(undo.from.lastPathComponent)”."))
         } catch {
-            shelfNotice = ShelfNotice(
-                text: "Couldn't undo the rename: \(error.localizedDescription)")
+            showShelfNews(ShelfNotice(
+                text: "Couldn't undo the rename: \(error.localizedDescription)"))
         }
     }
 

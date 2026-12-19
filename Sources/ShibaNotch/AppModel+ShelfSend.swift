@@ -44,16 +44,17 @@ extension AppModel {
         let files = shelfActionFiles(from: item)
         // The menu may have been open while the chat was deleted or the session ended.
         guard isAvailable(target) else {
-            shelfNotice = ShelfNotice(text: "That chat or session can't take files any more.")
+            showShelfNews(
+                ShelfNotice(text: "That chat or session can't take files any more."))
             return
         }
         let facts = Self.shelfSendFacts(files.urls, staged: hasStagedShelf)
         let plan = shelfSendPlan(facts, to: target)
         let refusals = plan.refused.map(\.reason.message)
         guard !plan.going.isEmpty else {
-            shelfNotice = AttachNotice.text(
+            showShelfNews(AttachNotice.text(
                 attached: 0, reasons: refusals, note: files.missingNote
-            ).map { ShelfNotice(text: $0) }
+            ).map { ShelfNotice(text: $0) })
             return
         }
         onPinForTyping?()
