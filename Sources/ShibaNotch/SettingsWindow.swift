@@ -80,7 +80,7 @@ struct SettingsView: View {
                 Label(tab.title, systemImage: tab.symbol)
             }
             .toolbar(removing: .sidebarToggle)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 200, max: 200)
+            .navigationSplitViewColumnWidth(min: 160, ideal: 160, max: 160)
         } detail: {
             page
                 // A toolbar of SwiftUI's own runs the sidebar up behind the traffic lights. An
