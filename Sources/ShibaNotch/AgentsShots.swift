@@ -3,7 +3,7 @@ import AppKit
 import NotchCore
 import SwiftUI
 
-/// Renders Settings → Agents in each hook status, Settings → What's new, and the Inbox's
+/// Renders Settings → Agents in each hook status, the other Settings pages, and the Inbox's
 /// first-run link, from settings files it writes under the output folder. Never reads or writes
 /// `~/.claude/settings.json` or `~/.codex/hooks.json`.
 @MainActor
@@ -20,7 +20,7 @@ enum AgentsShots {
             try FileManager.default.createDirectory(at: fixtures, withIntermediateDirectories: true)
             for scene in try scenes(in: fixtures) {
                 let url = outputDirectory.appendingPathComponent("\(scene.name).png")
-                try ReadmeShots.capture(scene.view, size: scene.size).write(to: url)
+                try scene.capture().write(to: url)
                 print("wrote \(url.path)")
             }
         } catch {
@@ -31,8 +31,7 @@ enum AgentsShots {
 
     private struct Scene {
         let name: String
-        let size: CGSize
-        let view: AnyView
+        let capture: @MainActor () throws -> Data
     }
 
     private static func scenes(in fixtures: URL) throws -> [Scene] {
@@ -52,10 +51,9 @@ enum AgentsShots {
             model.codexHooks = AgentHooksModel(installer: codex, connectBlocker: blocker)
             let selection = SettingsSelection()
             selection.tab = .agents
-            let view = SettingsView(model: model, selection: selection)
-                .background(Color(nsColor: .windowBackgroundColor))
-            return Scene(name: "agents-\(name)", size: CGSize(width: 480, height: 720),
-                         view: AnyView(view))
+            return Scene(name: "agents-\(name)") {
+                try captureSettings(model: model, selection: selection)
+            }
         }
         return [
             try settings("not-connected") { _ in },
@@ -77,8 +75,7 @@ enum AgentsShots {
                             + "from the installed copy, so hooks never point at a build folder."
             ) { _ in },
             inbox(settingsURL: fixtures.appendingPathComponent("inbox/settings.json")),
-            whatsNew(),
-        ]
+        ] + SettingsTab.allCases.filter { $0 != .agents }.map(page)
     }
 
     private static func removeEvents(_ events: [String], from url: URL) throws {
@@ -89,14 +86,34 @@ enum AgentsShots {
         try Data(settings.formatted().utf8).write(to: url)
     }
 
-    /// Screenshots show only when the binary runs inside a bundle with Resources/WhatsNew.
-    private static func whatsNew() -> Scene {
+    /// What's new pictures show only when the binary runs inside a bundle with Resources/WhatsNew.
+    private static func page(_ tab: SettingsTab) -> Scene {
         let selection = SettingsSelection()
-        selection.tab = .whatsNew
-        let view = SettingsView(model: AppModel(), selection: selection)
-            .background(Color(nsColor: .windowBackgroundColor))
-        return Scene(name: "settings-whats-new", size: CGSize(width: 480, height: 640),
-                     view: AnyView(view))
+        selection.tab = tab
+        return Scene(name: "settings-\(tab.rawValue)") {
+            try captureSettings(model: AppModel(), selection: selection)
+        }
+    }
+
+    /// The real window through the window server, because `cacheDisplay` leaves the sidebar's
+    /// glass blank. Opens behind other windows; needs the Screen Recording permission.
+    private static func captureSettings(
+        model: AppModel, selection: SettingsSelection
+    ) throws -> Data {
+        let window = SettingsWindowController.makeWindow(model: model, selection: selection)
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("settings-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let capture = try Process.run(
+            URL(filePath: "/usr/sbin/screencapture"),
+            arguments: ["-x", "-o", "-l", "\(window.windowNumber)", url.path])
+        capture.waitUntilExit()
+        guard capture.terminationStatus == 0 else { throw ShotError.noPNG(SettingsView.size) }
+        return try Data(contentsOf: url)
     }
 
     private static func inbox(settingsURL: URL) -> Scene {
@@ -109,8 +126,9 @@ enum AgentsShots {
             .frame(width: 420)
             .background(Theme.notchBackground)
             .environment(\.colorScheme, .dark)
-        return Scene(name: "inbox-first-run", size: CGSize(width: 420, height: 170),
-                     view: AnyView(view))
+        return Scene(name: "inbox-first-run") {
+            try ReadmeShots.capture(view, size: CGSize(width: 420, height: 170))
+        }
     }
 }
 #endif

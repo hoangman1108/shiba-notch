@@ -97,7 +97,7 @@ final class AgentHooksModel {
             return "This copy has no notch-hook.sh in its Resources. Install the app with "
                 + "scripts/install.sh and connect from there."
         }
-        guard SettingsView.isInstalled else {
+        guard GeneralSettingsView.isInstalled else {
             return "Running from \(Bundle.main.bundlePath). Install with scripts/install.sh "
                 + "and connect from the installed copy, so hooks never point at a build folder."
         }

@@ -172,7 +172,7 @@ runs; without it the app picks the live session whose folder holds the current d
 Images are PNG, JPEG or HEIC (`send` also takes PDF), at most 25 MB each. The CLI checks the
 extension and the app checks the first bytes. The app copies each file into
 `~/Library/Application Support/ShibaNotch/agent-files` (0700) and never reads the original
-again. With Settings › Agent files › Keep agent screenshots off (the default), copies are
+again. With Settings → Agents › Keep agent screenshots off (the default), copies are
 deleted when their session ends or their card is closed, and leftovers at the next launch.
 
 `shiba` exits 3 when ShibaNotch is not running, 2 on bad arguments and 1 when the app refuses

@@ -41,6 +41,9 @@ public enum Changelog {
 
     public static let days: [Day] = [
         Day(isoDate: "2026-12-19", entries: [
+            Entry("Settings has a sidebar with General, Appearance, Agents and What's new. "
+                + "Avatars, the menu bar icon and the header drink moved to Appearance, and "
+                + "agent files moved to Agents.", pullRequest: 48),
             Entry("A new Shelf tab collects files from any folder. Drag files onto the notch to "
                 + "add them, preview, rename, sort or remove them there, then drag them all out "
                 + "into any app at once. While files wait, the notch shows a tray.", pullRequest: 47,
