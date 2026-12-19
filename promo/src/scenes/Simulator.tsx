@@ -184,16 +184,6 @@ const SidePanel: React.FC<{frame: number; pressed: number}> = ({frame, pressed})
   </div>
 );
 
-const TabIcons: React.FC<{recording: boolean}> = ({recording}) => (
-  <div style={{position: 'absolute', top: 76, right: 34, height: 58, display: 'flex', alignItems: 'center', gap: 18, fontSize: 26, color: '#ccc'}}>
-    <span>⛁</span>
-    <span style={{position: 'relative', background: '#2b2b2b', borderRadius: 999, width: 54, height: 54, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-      ▯
-      <span style={{position: 'absolute', top: 8, right: 10, width: 12, height: 12, borderRadius: 999, background: recording ? UI.red : UI.greenDot}} />
-    </span>
-  </div>
-);
-
 export const Simulator: React.FC = () => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -216,8 +206,7 @@ export const Simulator: React.FC = () => {
       >
         <div style={{position: 'absolute', top: 0, left: 0, width: PANEL.width, height: PANEL.height, opacity: open}}>
           <NotchHeader text="2 need you" />
-          <Tabs tabs={PANEL_TABS} position={0} pill={false} />
-          <TabIcons recording={recording} />
+          <Tabs tabs={PANEL_TABS} icon="phone" phoneDot={recording ? UI.red : UI.greenDot} />
           <Phone navigate={navigate} recording={recording} />
           <ControlsBar recording={recording} />
           <SidePanel frame={frame} pressed={pressedOpen ? 1 : 0} />

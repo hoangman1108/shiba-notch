@@ -4,7 +4,7 @@ import {PixelSprite} from './PixelSprite';
 import {SPRITES} from './sprites';
 import {MONO} from './theme';
 
-export const SessionsView: React.FC<{at: number}> = ({at}) => {
+export const SessionsView: React.FC<{at: number; webappFinished?: boolean}> = ({at, webappFinished = false}) => {
   const frame = useCurrentFrame();
   return (
     <div style={{paddingTop: 12}}>
@@ -34,6 +34,19 @@ export const SessionsView: React.FC<{at: number}> = ({at}) => {
       </SlideIn>
       <SlideIn at={at + 8}>
         <AgentRow
+          sprite={webappFinished ? SPRITES.otterSleep : SPRITES.rabbitRun}
+          name="webapp"
+          {...(webappFinished ? {} : {tool: 'Edit'})}
+          branch="feat/dark-mode"
+          line={webappFinished ? 'Dark mode is in. All 214 tests pass.' : 'Editing ThemeToggle.tsx'}
+          pr={{number: 482, ok: true}}
+          status={webappFinished ? 'Idle' : 'Working'}
+          statusColor={webappFinished ? UI.dim : UI.blue}
+          time="now"
+        />
+      </SlideIn>
+      <SlideIn at={at + 12}>
+        <AgentRow
           sprite={SPRITES.catPlead}
           name="api"
           branch="backfill-invoices"
@@ -44,13 +57,14 @@ export const SessionsView: React.FC<{at: number}> = ({at}) => {
           time="now"
         />
       </SlideIn>
-      <SlideIn at={at + 12}>
+      <SlideIn at={at + 16}>
         <AgentRow
           sprite={SPRITES.rabbitRun}
           name="mobile"
+          codex
           tool="Bash"
           branch="fix/flaky-checkout"
-          line={typed('Running pnpm test --filter checkout', frame, at + 14) || ' '}
+          line={typed('Running pnpm test --filter checkout', frame, at + 18) || ' '}
           pr={{number: 1207, ok: false, threads: 2}}
           status="Working"
           statusColor={UI.blue}
@@ -143,7 +157,7 @@ export const InboxView: React.FC<{at: number}> = ({at}) => (
     </SlideIn>
     <SlideIn at={at + 13} dx={60}>
       <OpenRow
-        icon={<span style={{color: UI.red, fontSize: 34, fontWeight: 700}}>✕</span>}
+        icon={<PixelSprite sprite={SPRITES.chiliPepper} size={48} />}
         title="CI failing"
         meta="acme/mobile#1207 · 22m"
         line="Stop the checkout tests from flaking"
@@ -152,13 +166,12 @@ export const InboxView: React.FC<{at: number}> = ({at}) => (
   </div>
 );
 
-type PrState = 'ready' | 'waiting' | 'failing' | 'draft';
+type PrState = 'ready' | 'waiting' | 'failing';
 
 const PR_COLORS: Record<PrState, string> = {
   ready: UI.greenDot,
   waiting: UI.greenDot,
   failing: UI.red,
-  draft: UI.dim,
 };
 
 const PrIcon: React.FC<{state: PrState; size?: number}> = ({state, size = 26}) => {
@@ -198,11 +211,12 @@ const PrRow: React.FC<{pr: Pr}> = ({pr}) => {
   );
 };
 
-const Section: React.FC<{label: string; count: number; failing: number}> = ({label, count, failing}) => (
+const Section: React.FC<{label: string; count: number; failing: number; folded?: boolean}> = ({label, count, failing, folded}) => (
   <div style={{display: 'flex', alignItems: 'center', gap: 10, fontSize: 25, fontWeight: 600, color: '#ccc', marginTop: 18}}>
     {label} <span style={{color: UI.dim, fontWeight: 400}}>{count} ·</span>
     <CiIcon ok={false} size={22} />
     <span style={{color: UI.red}}>{failing} failing</span>
+    {folded ? <span style={{color: UI.dim, marginLeft: 4}}>›</span> : null}
   </div>
 );
 
@@ -210,7 +224,6 @@ const LEGEND: [PrState, string][] = [
   ['ready', 'Ready to merge'],
   ['waiting', 'Waiting to merge'],
   ['failing', 'CI failing or conflict'],
-  ['draft', 'Draft'],
 ];
 
 const RefreshButton: React.FC<{at: number}> = ({at}) => {
@@ -251,8 +264,7 @@ export const PrsView: React.FC<{at: number}> = ({at}) => (
       <PrRow pr={{title: 'Stop the checkout tests from flaking', number: 1207, repo: 'mobile', state: 'failing'}} />
     </SlideIn>
     <SlideIn at={at + 8}>
-      <Section label="Draft" count={1} failing={1} />
-      <PrRow pr={{title: 'Rename spacing tokens', number: 88, repo: 'design-system', state: 'draft'}} />
+      <Section label="Draft" count={1} failing={1} folded />
     </SlideIn>
     <SlideIn at={at + 14}>
       <div style={{display: 'flex', gap: 34, marginTop: 18, paddingTop: 20, borderTop: '2px solid #222', fontSize: 23, color: UI.dim}}>
