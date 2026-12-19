@@ -162,6 +162,7 @@ The label always repeats the state, so color and motion are never the only signa
 
 A finished turn gets a drink of its own. **Dark** (the default) is a martini with bobbing
 olives; **Bright** is a pink lily swaying on its stem. A failing CI run gets a glinting chili.
+The first-open banner pours a beer that sways and drains to the last drop.
 Up in the header, the dachshund chases an iced matcha by day and a beer from 4 pm to 9 am;
 Settings → **Appearance** changes both hours.
 
@@ -170,6 +171,7 @@ Settings → **Appearance** changes both hours.
     <td align="center"><img src="docs/images/sprite-martini-olive.gif" height="64" alt=""><br><sub>Finished, Dark</sub></td>
     <td align="center"><img src="docs/images/sprite-lily-bloom.gif" height="64" alt=""><br><sub>Finished, Bright</sub></td>
     <td align="center"><img src="docs/images/sprite-chili-pepper.gif" height="64" alt=""><br><sub>CI failing</sub></td>
+    <td align="center"><img src="docs/images/sprite-beer-drink.gif" height="64" alt=""><br><sub>First open</sub></td>
     <td align="center"><img src="docs/images/sprite-matcha-cup.png" height="64" alt=""><br><sub>Day</sub></td>
     <td align="center"><img src="docs/images/sprite-beer-mug.png" height="64" alt=""><br><sub>Evening</sub></td>
   </tr>
@@ -200,15 +202,26 @@ the lily and the chili draw as a halftone. Reduce Motion keeps every avatar stil
 3. Confetti bursts out of the notch, and a banner offers to connect Claude Code or Codex.
 
 <p align="center">
-  <img src="docs/images/banner-welcome.png" width="960" alt="The first-open banner under the notch, with pixel confetti flying out from both sides: ShibaNotch is in your notch, Connect Claude Code or Codex, Not now and Connect.">
+  <img src="docs/images/banner-welcome.png" width="960" alt="The first-open banner under the notch, with pixel confetti flying out from both sides: a mug of beer, ShibaNotch is in your notch, Connect Claude Code or Codex, Not now and Connect.">
 </p>
 
-To update, quit ShibaNotch from the paw menu, drag the new copy to Applications and click
-**Replace**. Your settings and connected agents stay. macOS may ask for Open Anyway again.
+ShibaNotch looks for a new version once a day. When there is one, a banner offers it after every
+other banner has had its turn. Click **Update**: it downloads the new version, checks its
+signature, and restarts once your approvals, chats and simulator recordings are done. **Not now**
+puts it off until the next daily check. Your settings and connected agents stay.
 
-To make the disk image, run `scripts/make-dmg.sh` (it needs [`uv`](https://docs.astral.sh/uv/))
-and send people `build/ShibaNotch.dmg`. It runs on the kind of Mac that built it: one made on
-Apple silicon does not open on an Intel Mac.
+<p align="center">
+  <img src="docs/images/banner-update.png" width="760" alt="A banner under the notch with the dachshund facing the text: ShibaNotch 0.2.0 is out. You have 0.1.0. It restarts when done. Not now and Update.">
+</p>
+
+Settings → **General** shows your version, checks on demand with **Check for Updates**, and turns
+the daily check off. Updates need ShibaNotch in an Applications folder. A copy from before
+updates existed has to be replaced by hand once: quit it from the paw menu, drag the new one to
+Applications and click **Replace**.
+
+To make a disk image without releasing it, run `scripts/make-dmg.sh` (it needs
+[`uv`](https://docs.astral.sh/uv/)) and send people `build/ShibaNotch.dmg`. It runs on the kind of
+Mac that built it: one made on Apple silicon does not open on an Intel Mac.
 
 ### From source
 
@@ -319,6 +332,34 @@ the grants.
 ```bash
 swift test
 ```
+
+<details>
+<summary><b>Release a version</b></summary>
+
+Updates use [Sparkle](https://sparkle-project.org) and a GitHub Release, so they cost nothing.
+An installed copy takes an update only if it is signed with the update key or with the same
+`ShibaNotch Local` certificate (see Stable code signing).
+
+Once, on the Mac that releases:
+
+1. Run `swift build`, then `.build/artifacts/sparkle/Sparkle/bin/generate_keys`. It keeps the
+   private key in your login keychain and prints the public one.
+2. Put the public key in `update_key` in `scripts/bundle-app.sh`.
+3. Back up the private key: `generate_keys -x <file>` writes it out. Store that file and an export
+   of the certificate somewhere safe, outside the repo. Anyone who has either can ship an update
+   to every copy. If you lose one, the other can still sign a release that replaces it. If you
+   lose both, everyone has to reinstall by hand.
+
+For each release:
+
+1. Raise the number in `VERSION` and merge that to `master`.
+2. Run `scripts/release.sh`. It builds `build/release/ShibaNotch.dmg`, signed with the update key,
+   and the feed `appcast.xml` that lists it, and publishes nothing.
+3. Run `scripts/release.sh --publish` from an up-to-date `master`. It builds them again, asks you
+   to type the version, then creates the GitHub Release. Installed copies offer it at their next
+   daily check.
+
+</details>
 
 - `scripts/mock-hooks.sh single|queue|short|approval|diff|all` sends fake hook events to the
   running app, to check banners by eye.

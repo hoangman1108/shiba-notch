@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.panel = panel
         statusItem = StatusItemController(model: model, panel: panel)
         model.welcomeOnFirstOpen()
+        model.startUpdates()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
