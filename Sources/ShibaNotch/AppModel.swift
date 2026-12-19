@@ -280,6 +280,8 @@ final class AppModel {
             simulatorRoute: makeSimulatorRoute()
         )
         try server.start()
+        turnDiffs.removeLeftovers()
+        turnCaptures.removeLeftovers()
         let store = attachmentStore
         let cutoff = Date().addingTimeInterval(-Self.attachmentLifetime)
         Task.detached(priority: .utility) { store.removeStale(olderThan: cutoff) }

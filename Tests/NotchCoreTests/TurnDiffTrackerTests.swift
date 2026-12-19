@@ -70,6 +70,25 @@ import Testing
         #expect(diff.baseTree == headTree.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    @Test func anotherCopyStartingMidTurnKeepsTheSnapshot() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        let diff = try await turn {
+            _ = TurnDiffTracker(temporaryDirectory: root)
+            try write("b.txt", "b\n")
+        }
+        #expect(diff?.files.map(\.path) == ["b.txt"])
+    }
+
+    @Test func removeLeftoversDeletesAnEarlierRunsObjects() async throws {
+        defer { cleanUp() }
+        try await initRepo()
+        _ = try await turn { try write("b.txt", "b\n") }
+        let objects = root.appendingPathComponent("shiba-notch-turn-objects").path
+        TurnDiffTracker(temporaryDirectory: root).removeLeftovers()
+        #expect(!FileManager.default.fileExists(atPath: objects))
+    }
+
     @Test func modifiedAddedAndDeletedFilesAreCounted() async throws {
         defer { cleanUp() }
         try await initRepo()

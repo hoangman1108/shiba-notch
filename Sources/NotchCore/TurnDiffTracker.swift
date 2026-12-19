@@ -234,7 +234,12 @@ public actor TurnDiffTracker {
             git: GitCommand(runner: runner, gitPath: gitPath),
             temporaryDirectory: temporaryDirectory)
         objectsRoot = temporaryDirectory.appendingPathComponent("shiba-notch-turn-objects")
-        // Left over when the app quit or crashed mid-session; nothing refers to them now.
+    }
+
+    /// Deletes what a quit or crash mid-session left over. Only for the copy that owns the hook
+    /// socket: a debug run or a test shares the folder with the installed app, whose turns
+    /// would lose their objects.
+    public nonisolated func removeLeftovers() {
         try? FileManager.default.removeItem(at: objectsRoot)
     }
 

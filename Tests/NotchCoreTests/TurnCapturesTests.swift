@@ -137,10 +137,12 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: oldest.path))
     }
 
-    @Test func launchWipesFilesFromAnEarlierRun() throws {
+    @Test func onlyRemoveLeftoversWipesFilesFromAnEarlierRun() throws {
         var first = TurnCaptures(temporaryDirectory: temp)
         _ = try fullTurn(&first)
-        _ = TurnCaptures(temporaryDirectory: temp)
+        let second = TurnCaptures(temporaryDirectory: temp)
+        #expect(FileManager.default.fileExists(atPath: first.root.path))
+        second.removeLeftovers()
         #expect(!FileManager.default.fileExists(atPath: first.root.path))
     }
 
