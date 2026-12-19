@@ -130,6 +130,28 @@ extension AppModel {
         shelves.remove(ids)
     }
 
+    func shelfClearDate(_ shelf: Shelf) -> Date? {
+        shelf.clearDate(lifetime: shelfLifetime.interval, emptyLifetime: emptyShelfLifetime)
+    }
+
+    private var emptyShelfLifetime: TimeInterval? {
+        removesEmptyShelves ? ShelfLifetime.day.interval : nil
+    }
+
+    /// Runs when the panel opens and once a minute; changes nothing unless a shelf is due.
+    func clearExpiredShelves(now: Date = Date()) {
+        let lifetime = shelfLifetime.interval
+        guard !shelves.expired(
+            now: now, lifetime: lifetime, emptyLifetime: emptyShelfLifetime).isEmpty
+        else { return }
+        shelves.clearExpired(now: now, lifetime: lifetime, emptyLifetime: emptyShelfLifetime)
+    }
+
+    func restartExpiredShelves(now: Date = Date()) {
+        shelves.restartExpired(
+            now: now, lifetime: shelfLifetime.interval, emptyLifetime: emptyShelfLifetime)
+    }
+
     func clearShelf() {
         removeFromShelf(Set(shelf.items.map(\.id)))
     }

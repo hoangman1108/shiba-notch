@@ -165,8 +165,43 @@ public struct Shelf: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    /// When auto-clear is due; nil when it never is. A shelf with files waits out `lifetime`, an
+    /// empty one `emptyLifetime`, and a nil interval means that kind is never cleared.
+    public func clearDate(lifetime: TimeInterval?, emptyLifetime: TimeInterval?) -> Date? {
+        guard !pinned, let interval = isEmpty ? emptyLifetime : lifetime else { return nil }
+        return clockStartedAt.addingTimeInterval(interval)
+    }
+
     fileprivate static func key(_ url: URL) -> String {
         url.standardizedFileURL.resolvingSymlinksInPath().path
+    }
+}
+
+/// How long files stay on a shelf that is not pinned.
+public enum ShelfLifetime: String, CaseIterable, Sendable {
+    case hour
+    case day
+    case week
+    case never
+
+    public static let defaultsKey = "shelfLifetime"
+
+    public var interval: TimeInterval? {
+        switch self {
+        case .hour: 60 * 60
+        case .day: 24 * 60 * 60
+        case .week: 7 * 24 * 60 * 60
+        case .never: nil
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .hour: "After 1 hour"
+        case .day: "After 24 hours"
+        case .week: "After 7 days"
+        case .never: "Never"
+        }
     }
 }
 
@@ -295,6 +330,42 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
     /// After a rename on disk: the file may sit on more than one shelf.
     public mutating func relocate(from old: URL, to new: URL) {
         for index in shelves.indices { shelves[index].relocate(from: old, to: new) }
+    }
+
+    /// The shelves auto-clear has something to do for. The only shelf is kept, so once it is
+    /// empty it is never due.
+    public func expired(
+        now: Date, lifetime: TimeInterval?, emptyLifetime: TimeInterval?
+    ) -> [Shelf] {
+        shelves.filter { shelf in
+            guard shelves.count > 1 || !shelf.isEmpty,
+                  let due = shelf.clearDate(lifetime: lifetime, emptyLifetime: emptyLifetime)
+            else { return false }
+            return due <= now
+        }
+    }
+
+    /// Removes the shelves that are due. If that is all of them, the active one stays, empty.
+    public mutating func clearExpired(
+        now: Date, lifetime: TimeInterval?, emptyLifetime: TimeInterval?
+    ) {
+        var due = expired(now: now, lifetime: lifetime, emptyLifetime: emptyLifetime).map(\.id)
+        if due.count == shelves.count {
+            clear(activeID, now: now)
+            due.removeAll { $0 == activeID }
+        }
+        for id in due { delete(id, now: now) }
+    }
+
+    /// For a changed setting: shelves it would clear at once wait out the new time from now.
+    public mutating func restartExpired(
+        now: Date, lifetime: TimeInterval?, emptyLifetime: TimeInterval?
+    ) {
+        let due = expired(now: now, lifetime: lifetime, emptyLifetime: emptyLifetime).map(\.id)
+        for id in due {
+            guard let index = index(of: id) else { continue }
+            shelves[index].clockStartedAt = now
+        }
     }
 
     private func index(of id: UUID) -> Int? {

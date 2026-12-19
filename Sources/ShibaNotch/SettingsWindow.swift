@@ -194,6 +194,25 @@ struct SettingsView: View {
                     set: { model.setAlertsEnabled($0) }
                 ))
             }
+            Section("Shelf") {
+                Picker("Clear unpinned shelves", selection: Binding(
+                    get: { model.shelfLifetime },
+                    set: { model.shelfLifetime = $0 }
+                )) {
+                    ForEach(ShelfLifetime.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Remove empty shelves", selection: Binding(
+                    get: { model.removesEmptyShelves },
+                    set: { model.removesEmptyShelves = $0 }
+                )) {
+                    Text("After 24 hours").tag(true)
+                    Text("Only when I delete them").tag(false)
+                }
+                Text("The time starts again when files are added or a shelf is unpinned. "
+                    + "Pinned shelves are never cleared, and clearing never touches your files.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("Agent files") {
                 Toggle("Keep agent screenshots", isOn: Binding(
                     get: { model.keepAgentFiles },

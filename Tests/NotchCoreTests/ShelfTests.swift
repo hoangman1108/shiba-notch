@@ -329,6 +329,90 @@ struct ShelfBoardTests {
     }
 }
 
+struct ShelfAutoClearTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+    private let day: TimeInterval = 24 * 60 * 60
+
+    private func after(_ interval: TimeInterval) -> Date { start.addingTimeInterval(interval) }
+    private func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
+
+    /// "Kept" is pinned, "Old" has a file and "Empty" none; all start their clock at `start`.
+    private func board() -> ShelfBoard {
+        let kept = Shelf(
+            name: "Kept", pinned: true, createdAt: start, items: [ShelfItem(url: url("/k"))])
+        let old = Shelf(name: "Old", createdAt: start, items: [ShelfItem(url: url("/o"))])
+        return ShelfBoard(shelves: [kept, old, Shelf(name: "Empty", createdAt: start)])
+    }
+
+    private func due(
+        _ board: ShelfBoard, at now: Date, lifetime: TimeInterval?, empty: TimeInterval?
+    ) -> [String] {
+        board.expired(now: now, lifetime: lifetime, emptyLifetime: empty).map(\.name)
+    }
+
+    @Test func nothingIsDueBeforeTheLifetimeEnds() {
+        #expect(due(board(), at: after(day - 1), lifetime: day, empty: day).isEmpty)
+        #expect(due(board(), at: after(day), lifetime: day, empty: day) == ["Old", "Empty"])
+    }
+
+    @Test func filesAndEmptyShelvesHaveTheirOwnLifetimes() {
+        let now = after(2 * day)
+        #expect(due(board(), at: now, lifetime: 7 * day, empty: day) == ["Empty"])
+        #expect(due(board(), at: now, lifetime: day, empty: nil) == ["Old"])
+        #expect(due(board(), at: now, lifetime: nil, empty: nil).isEmpty)
+    }
+
+    @Test func removesDueShelvesAndNeverAPinnedOne() {
+        var board = board()
+        board.select(board.shelves[1].id)
+        board.clearExpired(now: after(100 * day), lifetime: day, emptyLifetime: day)
+        #expect(board.shelves.map(\.name) == ["Kept"])
+        #expect(board.active.name == "Kept")
+        #expect(board.active.items.count == 1)
+    }
+
+    @Test func aShorterLifetimeWaitsFromWhenItWasChosen() {
+        var board = board()
+        let chosen = after(3 * day)
+        board.restartExpired(now: chosen, lifetime: day, emptyLifetime: day)
+        #expect(due(board, at: chosen, lifetime: day, empty: day).isEmpty)
+        #expect(due(board, at: chosen.addingTimeInterval(day), lifetime: day, empty: day)
+            == ["Old", "Empty"])
+    }
+
+    @Test func theLastShelfIsEmptiedButKept() {
+        var board = ShelfBoard(shelves: [Shelf(name: "Only", createdAt: start)])
+        let id = board.activeID
+        board.add([url("/a")], now: start)
+        board.clearExpired(now: after(day), lifetime: day, emptyLifetime: day)
+        #expect(board.activeID == id)
+        #expect(board.active.isEmpty)
+        #expect(due(board, at: after(9 * day), lifetime: day, empty: day).isEmpty)
+    }
+
+    @Test func whenEveryShelfIsDueTheActiveOneStays() {
+        var board = ShelfBoard(shelves: [
+            Shelf(name: "A", createdAt: start, items: [ShelfItem(url: url("/a"))]),
+            Shelf(name: "B", createdAt: start, items: [ShelfItem(url: url("/b"))]),
+        ])
+        board.select(board.shelves[1].id)
+        board.clearExpired(now: after(day), lifetime: day, emptyLifetime: day)
+        #expect(board.shelves.map(\.name) == ["B"])
+        #expect(board.active.isEmpty)
+    }
+
+    @Test func addingMovingInAndUnpinningGiveAFullNewLifetime() {
+        var board = board()
+        let kept = board.shelves[0], old = board.shelves[1]
+        board.add([url("/new")], to: old.id, now: after(day / 2))
+        board.move([kept.items[0].id], to: board.shelves[2].id, now: after(day / 2))
+        board.setPinned(false, kept.id, now: after(day / 2))
+        #expect(due(board, at: after(day), lifetime: day, empty: day).isEmpty)
+        #expect(due(board, at: after(day * 1.5), lifetime: day, empty: day)
+            == ["Kept", "Old", "Empty"])
+    }
+}
+
 struct ShelfRenameTests {
     private let file = URL(fileURLWithPath: "/f/Report.pdf")
 

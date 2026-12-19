@@ -64,6 +64,7 @@ extension AppModel {
     func panelWillExpand() {
         selectedAgentID = nil
         clearFreedWorktrees()
+        clearExpiredShelves()
         if !approvals.isEmpty { panelTab = .inbox }
         if !panelTab.isShipped { panelTab = .sessions }
         if panelTab != .device, simulator.wasOpened {

@@ -72,7 +72,17 @@ struct ShelfSection: View {
         .padding(.horizontal, 8)
     }
 
-    /// "5 files from 3 folders · 54.7 MB"; the size counts only files it could read.
+    /// "Pinned" or "Clears in 24 h"; nil when auto-clear is off.
+    private var lifetime: String? {
+        if model.shelf.pinned { return "Pinned" }
+        guard let date = model.shelfClearDate(model.shelf) else { return nil }
+        let minutes = max(1, Int((date.timeIntervalSinceNow / 60).rounded(.up)))
+        if minutes < 60 { return "Clears in \(minutes) min" }
+        let hours = Int((Double(minutes) / 60).rounded())
+        return hours <= 48 ? "Clears in \(hours) h" : "Clears in \(hours / 24) days"
+    }
+
+    /// "Pinned · 5 files from 3 folders · 54.7 MB"; the size counts only files it could read.
     private var summary: String {
         let items = model.shelf.items
         let folders = Set(items.map { $0.url.deletingLastPathComponent().path }).count
@@ -81,7 +91,8 @@ struct ShelfSection: View {
         let bytes = items.compactMap { model.shelfFacts(for: $0).size }.reduce(0, +)
         let size = bytes > 0
             ? " · " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) : ""
-        return "\(files) from \(from)\(size)"
+        let life = lifetime.map { "\($0) · " } ?? ""
+        return "\(life)\(files) from \(from)\(size)"
     }
 
     private var sortMenu: some View {
