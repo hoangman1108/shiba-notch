@@ -80,11 +80,13 @@ extension AppModel {
         if let renaming = shelfRenamingID, !shown.contains(renaming) { shelfRenamingID = nil }
     }
 
-    /// Nil makes a new shelf for the files.
+    /// Nil makes a new shelf for the files. A shelf deleted while they loaded is replaced by the
+    /// active one.
     func addToShelf(_ urls: [URL], shelfID: UUID?) {
         guard !urls.isEmpty else { return }
         var board = shelves
-        let added = board.add(urls, to: shelfID ?? board.addShelf())
+        let added = board.add(
+            urls, to: shelfID.map(board.landingID) ?? board.addShelf())
         shelves = board
         if added.isEmpty {
             shelfNotice = ShelfNotice(

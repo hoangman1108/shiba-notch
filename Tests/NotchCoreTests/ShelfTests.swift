@@ -193,6 +193,18 @@ struct ShelfBoardTests {
         #expect(board.fileCount == 2)
     }
 
+    @Test func filesForADeletedShelfLandOnTheActiveOne() {
+        var board = ShelfBoard()
+        let first = board.activeID
+        let second = board.addShelf()
+        #expect(board.landingID(for: first) == first)
+        board.delete(second)
+        #expect(board.landingID(for: second) == first)
+
+        #expect(board.add([url("/a")], to: board.landingID(for: second)).count == 1)
+        #expect(board.active.items.map(\.name) == ["a"])
+    }
+
     @Test func newShelvesGetNamesNotInUse() {
         var board = ShelfBoard()
         board.addShelf()

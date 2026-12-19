@@ -268,6 +268,11 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
         return shelf.id
     }
 
+    /// The shelf files meant for `id` go on: the active one when that shelf is gone by now.
+    public func landingID(for id: UUID) -> UUID {
+        index(of: id) == nil ? activeID : id
+    }
+
     /// Adds files to one shelf, or to the active one. Returns the items it added.
     @discardableResult
     public mutating func add(
