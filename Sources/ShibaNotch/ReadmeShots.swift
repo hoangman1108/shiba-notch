@@ -74,6 +74,7 @@ enum ShotScene: String, CaseIterable {
     case approval = "banner-approval"
     case finished = "banner-finished"
     case simulatorShutdown = "banner-simulator-shutdown"
+    case welcome = "banner-welcome"
     case wings = "notch-wings"
 
     /// Each height leaves a 32pt strip of wallpaper under the notch's measured bottom edge.
@@ -85,12 +86,17 @@ enum ShotScene: String, CaseIterable {
         case .simulator: CGSize(width: 960, height: 640)
         case .shelf: CGSize(width: 960, height: 460)
         case .approval, .finished, .simulatorShutdown: CGSize(width: 760, height: 120)
+        case .welcome: CGSize(width: 960, height: 220)
         case .wings: CGSize(width: 760, height: 72)
         }
     }
 
     var view: some View {
-        ShotBackdrop(size: canvasSize) { notchView() }
+        ShotBackdrop(size: canvasSize) {
+            notchView().background(alignment: .top) {
+                if self == .welcome { WelcomeShot.confetti(size: canvasSize) }
+            }
+        }
     }
 
     /// The staged notch alone, without the made-up desktop behind it.
@@ -100,7 +106,10 @@ enum ShotScene: String, CaseIterable {
     ) -> some View {
         let model = AppModel()
         let now = Date()
-        model.stage(StagedFixtures.state(for: self, now: now), now: now)
+        // A first open has no sessions yet.
+        if self != .welcome {
+            model.stage(StagedFixtures.state(for: self, now: now), now: now)
+        }
         let layout = NotchLayout()
         switch self {
         case .agents: model.panelTab = .sessions
@@ -117,6 +126,8 @@ enum ShotScene: String, CaseIterable {
                 booted: [SimDevice(
                     udid: "SHOT", name: "iPhone 17 Pro", runtime: "iOS 26.5", isBooted: true)],
                 now: now)
+        case .welcome:
+            model.welcome = Welcome(isInstalled: true, alreadyShown: false, isConnected: false)
         case .approval, .finished, .wings: break
         }
         layout.mode = mode
@@ -132,9 +143,31 @@ enum ShotScene: String, CaseIterable {
     private var mode: NotchMode {
         switch self {
         case .agents, .inbox, .prs, .simulator, .shelf: .expanded
-        case .approval, .finished, .simulatorShutdown: .banner
+        case .approval, .finished, .simulatorShutdown, .welcome: .banner
         case .wings: .collapsed
         }
+    }
+}
+
+/// The first-open confetti, held still with the same pieces on every run.
+@MainActor
+private enum WelcomeShot {
+    private struct FixedGenerator: RandomNumberGenerator {
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return state
+        }
+    }
+
+    static func confetti(size: CGSize) -> some View {
+        var generator = FixedGenerator(state: 7)
+        let geometry = NotchGeometry.placeholder
+        return ConfettiFrame(
+            burst: ConfettiBurst(using: &generator), time: 1.1,
+            notchWidth: geometry.bannerWidth, notchBottom: geometry.collapsedHeight)
+            .frame(width: size.width, height: size.height)
     }
 }
 

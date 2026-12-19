@@ -70,8 +70,8 @@ struct GeneralSettingsView: View {
             if !Self.isInstalled {
                 // SMAppService registers whichever bundle is running, so a build/ copy would
                 // tie the login item to a worktree that may be trashed later.
-                Text("Running from \(Bundle.main.bundlePath). Install with scripts/install.sh "
-                    + "before turning this on.")
+                Text("Running from \(Bundle.main.bundlePath). Move ShibaNotch to "
+                    + "Applications and open it there before turning this on.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

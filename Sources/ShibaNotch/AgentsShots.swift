@@ -71,8 +71,8 @@ enum AgentsShots {
             },
             try settings("from-build-folder",
                          blocker: "Running from /Users/you/code/shiba-notch/build/"
-                            + "ShibaNotch.app. Install with scripts/install.sh and connect "
-                            + "from the installed copy, so hooks never point at a build folder."
+                            + "ShibaNotch.app. Move ShibaNotch to Applications and open it "
+                            + "there to connect, so hooks point at a copy that stays."
             ) { _ in },
             inbox(settingsURL: fixtures.appendingPathComponent("inbox/settings.json")),
         ] + SettingsTab.allCases.filter { $0 != .agents }.map(page)

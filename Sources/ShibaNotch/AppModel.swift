@@ -153,6 +153,8 @@ final class AppModel {
     @ObservationIgnored var completionExpiryTask: Task<Void, Never>?
     var simulatorOffer: SimulatorShutdownOffer?
     @ObservationIgnored var simulatorOfferTask: Task<Void, Never>?
+    var welcome: Welcome?
+    @ObservationIgnored var welcomeTask: Task<Void, Never>?
     @ObservationIgnored var simulatorAppObservers: [NSObjectProtocol] = []
     @ObservationIgnored var onFocused: (() -> Void)?
     @ObservationIgnored var onOpenSettings: ((SettingsTab) -> Void)?
@@ -223,7 +225,7 @@ final class AppModel {
     var banner: NotchBanner? {
         NotchBanner.current(
             approvals: approvals, completions: completions, alertsEnabled: alertsEnabled,
-            simulatorOffer: simulatorOffer)
+            simulatorOffer: simulatorOffer, welcome: welcome)
     }
 
     /// Throws when the hook server cannot bind its socket (usually another instance is running).

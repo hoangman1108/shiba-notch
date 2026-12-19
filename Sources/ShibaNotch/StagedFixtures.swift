@@ -26,7 +26,7 @@ enum StagedFixtures {
             state.inboxCompletions = [docsDone(now: now), webappDone(now: now)]
         case .finished:
             state.completions = [docsDone(now: now), webappDone(now: now)]
-        case .simulatorShutdown:
+        case .simulatorShutdown, .welcome:
             break
         }
         return state
