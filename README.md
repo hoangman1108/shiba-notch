@@ -162,7 +162,7 @@ The label always repeats the state, so color and motion are never the only signa
 A finished turn gets a drink of its own. **Dark** (the default) is a martini with bobbing
 olives; **Bright** is a pink lily swaying on its stem. A failing CI run gets a glinting chili.
 Up in the header, the dachshund chases an iced matcha by day and a beer from 4 pm to 9 am;
-Settings › Header drink changes both hours.
+Settings → **Appearance** changes both hours.
 
 <table align="center">
   <tr>
@@ -174,9 +174,10 @@ Settings › Header drink changes both hours.
   </tr>
 </table>
 
-Settings (<kbd>⌘</kbd><kbd>,</kbd> from the paw menu) switch the avatars between **Pixel** and
-**Dots** and the Finished mood between **Dark** and **Bright**. In Dots, the martini, the lily
-and the chili draw as a halftone. Reduce Motion keeps every avatar still.
+Settings (<kbd>⌘</kbd><kbd>,</kbd> from the paw menu) has a sidebar with General, Appearance,
+Agents and What's new. **Appearance** switches the avatars between **Pixel** and **Dots** and the
+Finished mood between **Dark** and **Bright**, and picks the menu bar icon. In Dots, the martini,
+the lily and the chili draw as a halftone. Reduce Motion keeps every avatar still.
 
 ## Requirements
 
@@ -221,10 +222,9 @@ PATH; see [the `shiba` command](hooks/README.md#the-shiba-command), which also h
 While ShibaNotch is quitting, hooks get no answer and Claude Code falls back to its own
 permission prompts.
 
-To start ShibaNotch at login, open Settings (<kbd>⌘</kbd><kbd>,</kbd> from the paw menu) and turn
-on **Open at login**. If the status reads "Waiting for approval", click **Open Login Items
-Settings…** and allow it there. Turn it on from the installed copy: macOS registers whichever
-bundle is running.
+To start ShibaNotch at login, open Settings → **General** and turn on **Open at login**. If the
+status reads "Waiting for approval", click **Open Login Items Settings…** and allow it there. Turn
+it on from the installed copy: macOS registers whichever bundle is running.
 
 ## Configure
 
@@ -283,8 +283,8 @@ the grants.
 
 1. Click **Disconnect** for each agent in Settings → Agents, or later remove the
    `notch-hook.sh` entries from `~/.claude/settings.json` and `~/.codex/hooks.json` by hand.
-2. Turn off **Open at login** in Settings, or remove ShibaNotch in System Settings › General ›
-   Login Items.
+2. Turn off **Open at login** in Settings → General, or remove ShibaNotch in System
+   Settings › General › Login Items.
 3. Quit ShibaNotch from the paw menu.
 4. `trash ~/Applications/ShibaNotch.app`
 5. Optional: `trash ~/.config/shiba-notch "$HOME/Library/Application Support/ShibaNotch"`
