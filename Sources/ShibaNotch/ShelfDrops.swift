@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 enum ShelfDropTarget: Equatable {
     case active
     case newShelf
-    /// Another shelf's chip, for rows dragged off this one.
+    /// A shelf's chip.
     case shelf(UUID)
 }
 
@@ -43,8 +43,8 @@ final class ShelfItemWriter: NSObject, NSPasteboardWriting {
     }
 }
 
-/// Files from outside land on the active shelf or a new one. Rows of a shelf can only be
-/// dropped on another shelf's chip, which moves them there.
+/// Files from outside land where they are dropped: a chip's shelf, a new one, or the active one.
+/// Rows of a shelf can only be dropped on another shelf's chip, which moves them there.
 struct ShelfDropDelegate: DropDelegate {
     let model: AppModel
     let target: ShelfDropTarget
@@ -55,8 +55,8 @@ struct ShelfDropDelegate: DropDelegate {
 
     /// Nil when the drag can't be dropped here.
     private func landing(for moving: Set<UUID>) -> ShelfDropTarget? {
-        guard case .shelf(let id) = target else { return moving.isEmpty ? target : nil }
-        if moving.isEmpty { return .active }
+        if moving.isEmpty { return target }
+        guard case .shelf(let id) = target else { return nil }
         let shelf = model.shelves.shelves.first { $0.id == id }
         return moving.isSubset(of: (shelf?.items ?? []).map(\.id)) ? nil : target
     }
@@ -82,12 +82,11 @@ struct ShelfDropDelegate: DropDelegate {
         let moving = movingIDs
         model.shelfDropTarget = nil
         guard let landing = landing(for: moving) else { return false }
-        if case .shelf(let id) = landing {
+        if !moving.isEmpty, case .shelf(let id) = landing {
             model.shelves.move(moving, to: id)
             return true
         }
-        return model.dropOnShelf(
-            info.itemProviders(for: [.fileURL]), onNewShelf: landing == .newShelf)
+        return model.dropOnShelf(info.itemProviders(for: [.fileURL]), target: landing)
     }
 }
 

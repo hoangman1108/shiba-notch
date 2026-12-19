@@ -82,9 +82,9 @@ extension AppModel {
         }
     }
 
-    /// Files dropped anywhere on the open panel land on the shelf, and the panel shows it.
+    /// Files dropped anywhere on the open panel land on a shelf, and the panel shows its tab.
     /// Returns false when the drag holds no files, so the drop is refused.
-    func dropOnShelf(_ providers: [NSItemProvider], onNewShelf: Bool = false) -> Bool {
+    func dropOnShelf(_ providers: [NSItemProvider], target: ShelfDropTarget) -> Bool {
         let files = providers.filter {
             $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
         }
@@ -92,7 +92,11 @@ extension AppModel {
         showShelfForDrop()
         shelfOffersDropZones = false
         // Read now: the files load in the background, and the user may switch shelves meanwhile.
-        let shelfID = onNewShelf ? nil : shelves.activeID
+        let shelfID: UUID? = switch target {
+        case .active: shelves.activeID
+        case .newShelf: nil
+        case .shelf(let id): id
+        }
         Task {
             var urls: [URL] = []
             for provider in files {
