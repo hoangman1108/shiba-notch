@@ -330,10 +330,12 @@ public struct ShelfStore: Sendable {
     /// The single shelf the first version of the Shelf tab saved. Read only until `fileURL`
     /// exists, and left on disk.
     private let singleShelfURL: URL
+    public let clipboard: ShelfClipboard
 
     public init(folder: URL = NotchPaths.shelfFolder) {
         fileURL = folder.appendingPathComponent("Shelves.json")
         singleShelfURL = folder.appendingPathComponent("Shelf.json")
+        clipboard = ShelfClipboard(folder: folder.appendingPathComponent("Clipboard"))
     }
 
     /// No file, or one that does not parse, gives one empty shelf: losing a list of references

@@ -107,7 +107,7 @@ final class AppModel {
     var shelves = ShelfBoard() {
         didSet {
             guard shelves != oldValue else { return }
-            shelvesChanged()
+            shelvesChanged(from: oldValue)
             refreshCollapsedNotch()
         }
     }
@@ -117,7 +117,11 @@ final class AppModel {
     var shelfRenamingID: UUID?
     /// The chip whose name field is open.
     var shelfRenamingShelfID: UUID?
-    var shelfNotice: ShelfNotice?
+    var shelfNotice: ShelfNotice? {
+        didSet { deleteUnlistedClipboardFiles() }
+    }
+    /// Saved clipboard files no shelf lists, kept only while the notice can undo their removal.
+    @ObservationIgnored var unlistedClipboardFiles: [URL] = []
     /// Where the file drag over the open panel would land; nil with none over it.
     var shelfDropTarget: ShelfDropTarget?
     /// The notch opened for a file drag that is still going, so the Shelf tab offers a new shelf.
@@ -240,6 +244,7 @@ final class AppModel {
     }
 
     func shutdown() async {
+        shelfNotice = nil
         approvalTask?.cancel()
         prTask?.cancel()
         pruneTask?.cancel()

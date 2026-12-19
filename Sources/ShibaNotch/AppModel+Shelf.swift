@@ -51,13 +51,16 @@ extension AppModel {
             size: bytes.map(Int64.init))
     }
 
-    /// Saves the board, and drops a selection or an open name field whose row left the screen.
-    func shelvesChanged() {
+    /// Saves the board, lets go of the clipboard files no shelf lists any more, and drops a
+    /// selection or an open name field whose row left the screen.
+    func shelvesChanged(from old: ShelfBoard) {
         do {
             try shelfStore.save(shelves)
         } catch {
             Self.shelfLog.error("could not save the shelves: \(error.localizedDescription)")
         }
+        unlistedClipboardFiles += shelfStore.clipboard.dropped(from: old, to: shelves)
+        deleteUnlistedClipboardFiles()
         let shown = Set(shelf.items.map(\.id))
         if !shelfSelection.isSubset(of: shown) { shelfSelection.formIntersection(shown) }
         if let renaming = shelfRenamingID, !shown.contains(renaming) { shelfRenamingID = nil }
@@ -119,6 +122,7 @@ extension AppModel {
     func removeFromShelf(_ ids: Set<UUID>) {
         let count = shelf.items.count { ids.contains($0.id) }
         guard count > 0 else { return }
+        // Before the removal, so a clipboard file is not deleted while Undo can bring it back.
         shelfNotice = ShelfNotice(
             text: count == 1
                 ? "Took 1 file off the shelf." : "Took \(count) files off the shelf.",
@@ -138,6 +142,74 @@ extension AppModel {
             shelves.restore(previous.items, to: previous.id)
             shelfNotice = nil
         }
+    }
+
+    /// Deletes the saved clipboard files that left every shelf, except those the notice's Undo
+    /// can still put back.
+    func deleteUnlistedClipboardFiles() {
+        unlistedClipboardFiles = ShelfClipboard.files(
+            unlistedClipboardFiles, notIn: shelves.items)
+        guard !unlistedClipboardFiles.isEmpty else { return }
+        var restorable: [ShelfItem] = []
+        if case .removal(let shelf) = shelfNotice?.undo { restorable = shelf.items }
+        for file in ShelfClipboard.files(unlistedClipboardFiles, notIn: restorable) {
+            unlistedClipboardFiles.removeAll { $0 == file }
+            do {
+                try shelfStore.clipboard.delete(file)
+            } catch {
+                Self.shelfLog.error("could not delete a saved clipboard file: \(error)")
+            }
+        }
+    }
+
+    /// Makes a shelf from what is copied: files stay where they are, an image or text is written
+    /// to a file of its own first.
+    func addShelfFromClipboard() {
+        do {
+            guard let files = try clipboardFiles() else { return }
+            var board = shelves
+            board.add(files, to: board.addShelf(named: "Clipboard"))
+            shelves = board
+            shelfNotice = nil
+        } catch {
+            shelfNotice = ShelfNotice(
+                text: "Couldn't save what is copied: \(error.localizedDescription)")
+        }
+    }
+
+    /// Nil, with a notice, when nothing copied can go on a shelf.
+    private func clipboardFiles() throws -> [URL]? {
+        let pasteboard = NSPasteboard.general
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        let content = ShelfClipboard.content(
+            types: Set((pasteboard.types ?? []).map(\.rawValue)),
+            files: pasteboard.readObjects(forClasses: [NSURL.self], options: options)
+                as? [URL] ?? [],
+            text: pasteboard.string(forType: .string),
+            image: { Self.pngData(in: pasteboard) })
+        let clipboard = shelfStore.clipboard
+        switch content {
+        case .files(let urls):
+            return urls
+        case .text(let text):
+            return [try clipboard.save(
+                Data(text.utf8), name: "Copied text", fileExtension: "txt")]
+        case .image(let png):
+            return [try clipboard.save(png, name: "Copied image", fileExtension: "png")]
+        case .concealed:
+            shelfNotice = ShelfNotice(
+                text: "What is copied is marked as a password, so it was not saved.")
+        case .nothing:
+            shelfNotice = ShelfNotice(
+                text: "Nothing to add. Copy files, an image or text first.")
+        }
+        return nil
+    }
+
+    private static func pngData(in pasteboard: NSPasteboard) -> Data? {
+        if let png = pasteboard.data(forType: .png) { return png }
+        guard let tiff = pasteboard.data(forType: .tiff) else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
     }
 
     /// The name field takes typing, so the panel is pinned while it is open.

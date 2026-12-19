@@ -118,23 +118,41 @@ private struct ShelfNameField: View {
     }
 }
 
+/// "+" makes an empty shelf; the arrow beside it opens the menu of other ways to make one.
 private struct ShelfAddButton: View {
     let model: AppModel
     @State private var isHovered = false
 
     var body: some View {
-        Button { model.shelves.addShelf() } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.textSecondary)
-                .frame(width: 26, height: 22)
-                .background(Capsule().fill(tabFill(isSelected: false, isHovered: isHovered)))
-                .contentShape(Capsule())
+        HStack(spacing: 0) {
+            Button { model.shelves.addShelf() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 26, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .panelHint("New shelf")
+            .accessibilityLabel("New shelf")
+            Menu {
+                Button("New Shelf") { model.shelves.addShelf() }
+                Button("Shelf from Clipboard") { model.addShelfFromClipboard() }
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .frame(width: 18, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .panelHint("More ways to make a shelf")
+            .accessibilityLabel("More ways to make a shelf")
         }
-        .buttonStyle(PressScaleStyle())
+        .foregroundStyle(Theme.textSecondary)
+        .background(Capsule().fill(tabFill(isSelected: false, isHovered: isHovered)))
         .onHover { isHovered = $0 }
-        .panelHint("New shelf")
-        .accessibilityLabel("New shelf")
     }
 }
 
