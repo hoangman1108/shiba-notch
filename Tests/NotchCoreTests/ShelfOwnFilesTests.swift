@@ -132,6 +132,50 @@ struct ShelfOwnFilesTests {
         #expect(!exists(copied))
     }
 
+    @Test func leftoversGoOnlyWhenOldUnlistedAndTheApps() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let listed = try store.made.adopt(finished("listed.zip"))
+        let leftover = try store.made.adopt(finished("leftover.zip"))
+        let copied = try clipboard.save(Data("x".utf8), name: "Copied text.txt")
+        let mine = store.made.folder.appendingPathComponent("mine.zip")
+        try Data("mine".utf8).write(to: mine)
+        var board = ShelfBoard()
+        let items = board.add([listed])
+
+        try store.removeLeftovers(listed: items, olderThan: Date().addingTimeInterval(-60))
+        #expect([listed, leftover, copied, mine].allSatisfy(exists))
+
+        try store.removeLeftovers(listed: items, olderThan: Date().addingTimeInterval(60))
+        #expect(exists(listed) && exists(mine))
+        #expect(!exists(leftover) && !exists(copied))
+    }
+
+    @Test func leftoversStayWhileAnUnreadableListIsSetAside() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let zip = try store.made.adopt(finished("a.zip"))
+        try Data("broken".utf8).write(to: store.fileURL)
+        try store.setAsideUnreadable()
+
+        try store.removeLeftovers(listed: [], olderThan: Date().addingTimeInterval(60))
+        #expect(exists(zip))
+    }
+
+    @Test func aFirstLaunchHasNoLeftovers() throws {
+        try store.removeLeftovers(listed: [], olderThan: Date())
+    }
+
+    @Test func aKeptFileStartsItsClockAgain() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let zip = try store.made.adopt(finished("a.zip"))
+        Thread.sleep(forTimeInterval: 0.05)
+        let left = Date()
+        try store.noteKept(zip)
+
+        try store.removeLeftovers(listed: [], olderThan: left)
+        #expect(exists(zip))
+        #expect(store.made.owns(zip))
+    }
+
     @Test func aMadeFileMovedOutIsTheUsers() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let zip = try store.made.adopt(finished("a.zip"))

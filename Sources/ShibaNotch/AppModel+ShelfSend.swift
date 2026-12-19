@@ -86,8 +86,7 @@ extension AppModel {
         let waiting = replyAttachments.values.joined().compactMap { attachment -> URL? in
             if case .file(let url) = attachment.content { url } else { nil }
         }
-        let sent = sessions.flatMap { outbox.items(for: $0.id) }.flatMap(\.attachments)
-        return waiting + sent.filter { $0.kind == .file }.map { URL(fileURLWithPath: $0.path) }
+        return waiting + outbox.filesInUse(now: Date(), lifetime: Self.attachmentLifetime)
     }
 
     /// A chat moved to Claude Desktop has no field here.

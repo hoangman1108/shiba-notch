@@ -222,3 +222,64 @@ import Testing
         #expect(outbox.items(for: "s").map(\.text) == ["a"])
     }
 }
+
+@Suite struct OutboxFileTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+    private let zip = URL(fileURLWithPath: "/Users/acme/report.zip")
+    private let week: TimeInterval = 7 * 24 * 60 * 60
+
+    private func outbox(sendAt: Date? = nil) -> Outbox {
+        var outbox = Outbox()
+        outbox.enqueue(
+            "look",
+            attachments: [
+                SentAttachment(kind: .file, path: zip.path),
+                SentAttachment(kind: .image, path: "/private/copy.png"),
+            ], to: "s", sendAt: sendAt ?? start, now: start)
+        return outbox
+    }
+
+    @Test func aSentFileIsInUseUntilItsSessionEnds() {
+        var outbox = outbox()
+        for item in outbox.takeDue(now: start) { outbox.markDelivered(item.id, at: start) }
+        outbox.notePrompt(
+            "look File: \(zip.path) Image: /private/copy.png", sessionId: "s", at: start)
+        let hourLater = start.addingTimeInterval(3_600)
+        #expect(outbox.filesInUse(now: hourLater, lifetime: week) == [zip])
+
+        outbox.sessionEnded("other")
+        #expect(outbox.filesInUse(now: hourLater, lifetime: week) == [zip])
+        outbox.sessionEnded("s")
+        #expect(outbox.filesInUse(now: hourLater, lifetime: week).isEmpty)
+    }
+
+    @Test func aSessionThatNeverEndsLetsGoAfterTheLifetime() {
+        let outbox = outbox(sendAt: start.addingTimeInterval(60))
+        #expect(outbox.filesInUse(now: start.addingTimeInterval(week), lifetime: week) == [zip])
+        #expect(
+            outbox.filesInUse(now: start.addingTimeInterval(week + 60), lifetime: week).isEmpty)
+    }
+
+    @Test func aCancelledMessageLetsGoOfItsFiles() throws {
+        var outbox = outbox(sendAt: start.addingTimeInterval(60))
+        outbox.cancel(try #require(outbox.items.first).id)
+        #expect(outbox.filesInUse(now: start, lifetime: week).isEmpty)
+    }
+
+    @Test func onlyAScheduledMessageFollowsAMove() {
+        let new = URL(fileURLWithPath: "/Users/acme/final.zip")
+        let moves = [ShelfMove(from: zip, to: new)]
+        var scheduled = outbox(sendAt: start.addingTimeInterval(60))
+        scheduled.relocate(moves)
+        #expect(
+            scheduled.items.first?.attachments == [
+                SentAttachment(kind: .file, path: new.path),
+                SentAttachment(kind: .image, path: "/private/copy.png"),
+            ])
+
+        var sent = outbox()
+        _ = sent.takeDue(now: start)
+        sent.relocate(moves)
+        #expect(sent.items.first?.attachments.first?.path == zip.path)
+    }
+}

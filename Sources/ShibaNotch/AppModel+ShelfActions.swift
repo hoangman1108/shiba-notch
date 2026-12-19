@@ -262,8 +262,10 @@ extension AppModel {
         }
     }
 
-    /// The files Undo would put back on a shelf moved too.
-    private func relocateShelfFiles(_ moves: [ShelfMove]) {
+    /// The files Undo would put back on a shelf moved too, and so did those in unsent replies.
+    func relocateShelfFiles(_ moves: [ShelfMove]) {
+        for id in replyAttachments.keys { replyAttachments[id]?.relocate(moves) }
+        outbox.relocate(moves)
         shelves.relocate(moves)
         guard case .removal(var shelf) = shelfNotice?.undo else { return }
         shelf.relocate(moves)

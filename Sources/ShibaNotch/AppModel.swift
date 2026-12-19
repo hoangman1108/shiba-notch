@@ -216,8 +216,8 @@ final class AppModel {
 
     private static let pruneInterval: Duration = .seconds(60)
     private static let maxIdle: TimeInterval = 30 * 60
-    /// Reply images left by sessions that ended while the app was not running.
-    private static let attachmentLifetime: TimeInterval = 7 * 24 * 60 * 60
+    /// How long files of a reply are kept when its session never said it ended.
+    static let attachmentLifetime: TimeInterval = 7 * 24 * 60 * 60
     private static let minimumPRRefreshSeconds = 30
     static let alertsDisabledKey = "completionAlertsDisabled"
     static let hotKeyUsesKey = "hotKeyUses"

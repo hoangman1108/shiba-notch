@@ -64,6 +64,23 @@ public struct ShelfOwnFiles: Sendable {
         try FileManager.default.removeItem(at: url)
     }
 
+    func removeLeftovers(listed items: [ShelfItem], olderThan cutoff: Date) throws {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        let listed = Set(items.map { Shelf.key($0.url) })
+        let files = try FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil)
+        for file in files where !listed.contains(Shelf.key(file)) {
+            let values = try file.resourceValues(forKeys: [.attributeModificationDateKey])
+            guard let changed = values.attributeModificationDate, changed < cutoff else { continue }
+            try delete(file)
+        }
+    }
+
+    /// Writing the mark again updates the file's attribute date and leaves its own dates alone.
+    func noteKept(_ url: URL) throws {
+        if owns(url) { try mark(url) }
+    }
+
     private func freeURL(for name: String) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder.appendingPathComponent(ShelfFileName.free(name) {

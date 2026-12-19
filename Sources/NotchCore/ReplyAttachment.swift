@@ -49,6 +49,19 @@ public struct ReplyAttachment: Identifiable, Equatable, Sendable {
     }
 }
 
+extension [ReplyAttachment] {
+    /// Points files waiting in a draft at where they are now.
+    public mutating func relocate(_ moves: [ShelfMove]) {
+        let targets = Shelf.targets(moves)
+        self = map { attachment in
+            guard case .file(let url) = attachment.content, let target = targets[Shelf.key(url)]
+            else { return attachment }
+            return ReplyAttachment(
+                id: attachment.id, content: .file(target), name: target.lastPathComponent)
+        }
+    }
+}
+
 /// What the message names once the attachment is on disk where Claude can read it.
 public struct SentAttachment: Equatable, Sendable {
     public enum Kind: Sendable, Equatable { case image, file }

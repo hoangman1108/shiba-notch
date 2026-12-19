@@ -140,6 +140,22 @@ private func mode(_ path: String) throws -> Int {
         }
     }
 
+    @Test func aWaitingFileFollowsItsMove() {
+        let old = URL(fileURLWithPath: "/Users/acme/report.zip")
+        let new = URL(fileURLWithPath: "/Users/acme/final.zip")
+        let moved = ReplyAttachment(content: .file(old), name: "report.zip")
+        let other = ReplyAttachment(
+            content: .file(URL(fileURLWithPath: "/Users/acme/a.txt")), name: "a.txt")
+        var waiting = [moved, other]
+
+        waiting.relocate([ShelfMove(from: old, to: new)])
+
+        #expect(
+            waiting == [
+                ReplyAttachment(id: moved.id, content: .file(new), name: "final.zip"), other,
+            ])
+    }
+
     @Test func oversizedImageFileIsRefusedBeforeReading() throws {
         let folder = try TempFolder()
         defer { folder.remove() }

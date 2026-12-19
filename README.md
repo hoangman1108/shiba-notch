@@ -127,7 +127,8 @@ chips you can click.
   has **Move to Folder…**, which offers Undo, and **Copy to Folder…**. Neither overwrites
   anything: when a name is taken you choose Keep Both or Skip. Zips are saved in
   `~/Library/Application Support/ShibaNotch/Made`, never next to your files, and deleted once they
-  leave your shelves, so drag or move out the ones you want to keep.
+  leave your shelves, so drag or move out the ones you want to keep. One you sent to a session
+  stays until that session ends.
 
   The paper plane is **Send to**: pick a new chat, an open chat or a running session, and the
   files wait in its message field while you type. Nothing is sent until you send it, and the files
