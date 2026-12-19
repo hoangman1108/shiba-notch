@@ -14,6 +14,13 @@ enum ShelfUndo: Equatable {
     case rename(ShelfRenameUndo)
     /// The shelf as it was before files were taken off.
     case removal(Shelf)
+    case move([ShelfMove])
+}
+
+/// Files whose names are taken in the folder they were sent to: keep both, or skip them?
+struct ShelfTakenQuestion: Equatable {
+    let transfer: ShelfTransfer
+    let note: String?
 }
 
 /// One line pinned under the shelf: what just happened, or why it didn't.
@@ -21,6 +28,7 @@ struct ShelfNotice: Equatable, Identifiable {
     let id = UUID()
     let text: String
     var undo: ShelfUndo?
+    var question: ShelfTakenQuestion?
 }
 
 extension AppModel {
@@ -183,6 +191,8 @@ extension AppModel {
         case .removal(let previous):
             shelves.restore(previous)
             shelfNotice = nil
+        case .move(let moves):
+            undoShelfMove(moves)
         }
     }
 

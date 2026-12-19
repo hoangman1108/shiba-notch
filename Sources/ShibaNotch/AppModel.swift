@@ -122,6 +122,13 @@ final class AppModel {
     }
     /// The app's own files (copied images and text, zips) no shelf lists, kept only while the notice can undo their removal.
     @ObservationIgnored var unlistedOwnFiles: [URL] = []
+    /// Files being zipped, moved or copied.
+    var shelfJob: ShelfJob?
+    @ObservationIgnored var shelfJobTask: Task<Void, Never>?
+    /// The footer's Share button, which the share picker points at.
+    @ObservationIgnored weak var shelfShareAnchor: NSView?
+    /// Clicks in the share picker land outside the panel and must not close it.
+    @ObservationIgnored var isSharePickerOpen = false
     /// Where the file drag over the open panel would land; nil with none over it.
     var shelfDropTarget: ShelfDropTarget?
     /// The notch opened for a file drag that is still going, so the Shelf tab offers a new shelf.
@@ -268,6 +275,9 @@ final class AppModel {
         pruneTask?.cancel()
         completionExpiryTask?.cancel()
         outboxTask?.cancel()
+        // A move that is cut short must still tell the shelf where its files are.
+        shelfJobTask?.cancel()
+        await shelfJobTask?.value
         await broker?.cancelAll()
         server?.stop()
         await chat.stopAll()

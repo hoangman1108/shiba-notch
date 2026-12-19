@@ -331,10 +331,10 @@ final class NotchPanelController {
         return true
     }
 
-    /// The file picker and Quick Look open from the panel and hand back to it, so clicks in
-    /// them must not close it.
+    /// The file picker, the share picker and Quick Look open from the panel and hand back to it,
+    /// so clicks in them must not close it.
     private var isPickingOrPreviewing: Bool {
-        NSApp.windows.contains {
+        model.isSharePickerOpen || NSApp.windows.contains {
             $0.isVisible && ($0 is NSOpenPanel || $0 is QLPreviewPanel)
         }
     }
