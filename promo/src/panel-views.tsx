@@ -4,7 +4,7 @@ import {PixelSprite} from './PixelSprite';
 import {SPRITES} from './sprites';
 import {MONO} from './theme';
 
-export const SessionsView: React.FC<{at: number}> = ({at}) => {
+export const SessionsView: React.FC<{at: number; webappFinished?: boolean}> = ({at, webappFinished = false}) => {
   const frame = useCurrentFrame();
   return (
     <div style={{paddingTop: 12}}>
@@ -34,14 +34,14 @@ export const SessionsView: React.FC<{at: number}> = ({at}) => {
       </SlideIn>
       <SlideIn at={at + 8}>
         <AgentRow
-          sprite={SPRITES.rabbitRun}
+          sprite={webappFinished ? SPRITES.otterSleep : SPRITES.rabbitRun}
           name="webapp"
-          tool="Edit"
+          {...(webappFinished ? {} : {tool: 'Edit'})}
           branch="feat/dark-mode"
-          line="Editing ThemeToggle.tsx"
+          line={webappFinished ? 'Dark mode is in. All 214 tests pass.' : 'Editing ThemeToggle.tsx'}
           pr={{number: 482, ok: true}}
-          status="Working"
-          statusColor={UI.blue}
+          status={webappFinished ? 'Idle' : 'Working'}
+          statusColor={webappFinished ? UI.dim : UI.blue}
           time="now"
         />
       </SlideIn>

@@ -30,7 +30,7 @@ export const PICK_AT = 242;
 const DESKTOP: FinderFile[] = [{name: 'Launch', kind: 'folder'}, HERO, {name: 'Old drafts', kind: 'folder'}];
 const DOWNLOADS: FinderFile[] = [GUIDE, CLIP, {name: 'icon-set', kind: 'folder'}];
 
-const PANEL = {width: 1240, replyHeight: 540};
+const PANEL = {width: 1240, replyHeight: 472};
 const PANEL_LEFT = (1920 - PANEL.width) / 2;
 const WING = 110;
 const CONTENT_TOP = 152;
@@ -48,7 +48,6 @@ const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 const ease = {...clamp, easing: Easing.inOut(Easing.cubic)};
 
 const SHELF_TAB = PANEL_TABS.findIndex((tab) => tab.label === 'Shelf');
-const SESSIONS_TAB = PANEL_TABS.findIndex((tab) => tab.label === 'Sessions');
 
 const landedAt = (drag: Drag, index: number) => drag.drop + 3 + index * 5;
 const ARRIVALS = DRAGS.flatMap((drag) => drag.files.map((file, i) => ({file, at: landedAt(drag, i)})));
@@ -224,7 +223,7 @@ const ReplyView: React.FC = () => {
   const {fps} = useVideoConfig();
   const draft = typed('Use these on the landing page', frame, PICK_AT + 22, 0.9);
   return (
-    <div style={{position: 'absolute', top: CONTENT_TOP, left: 40, right: 40}}>
+    <div style={{position: 'absolute', top: 84, left: 40, right: 40}}>
       <div style={{fontSize: 24, fontWeight: 600, color: UI.dim}}>‹&nbsp; Sessions</div>
       <div style={{display: 'flex', alignItems: 'center', gap: 22, marginTop: 18}}>
         <PixelSprite sprite={SPRITES.otterSleep} size={60} />
@@ -392,8 +391,8 @@ export const Shelf: React.FC = () => {
         <Wings opacity={wing * Math.max(0, 1 - open * 3)} count={count} />
         <div style={{position: 'absolute', top: 0, left: '50%', marginLeft: -PANEL.width / 2, width: PANEL.width, height: shelfHeight, opacity: interpolate(open, [0.3, 0.9], [0, 1], clamp)}}>
           <NotchHeader text="All quiet" color={UI.dim} />
-          <Tabs tabs={tabs} position={interpolate(swap, [0, 1], [SHELF_TAB, SESSIONS_TAB])} />
           <div style={{opacity: 1 - swap}}>
+            <Tabs tabs={tabs} position={SHELF_TAB} />
             <ShelfView zones={zones} targeted={targeted} pressed={frame >= SEND_AT} />
           </div>
           {swap > 0 ? (
