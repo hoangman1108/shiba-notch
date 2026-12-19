@@ -151,26 +151,27 @@ public enum TurnDiffError: LocalizedError, Equatable {
 
 /// Parsers for `git diff-tree -z` output.
 enum TurnDiffParser {
-    /// `--name-status -z --no-renames`: status and path alternate, NUL separated.
-    static func statuses(_ data: Data) -> [(path: String, status: TurnFileStatus)] {
-        let fields = nulFields(data)
-        var result: [(path: String, status: TurnFileStatus)] = []
-        var index = 0
-        while index + 1 < fields.count {
-            result.append((fields[index + 1], status(fields[index])))
-            index += 2
-        }
-        return result
+    struct Changes {
+        var statuses: [(path: String, status: TurnFileStatus)] = []
+        var counts: [String: (insertions: Int?, deletions: Int?)] = [:]
     }
 
-    /// `--numstat -z --no-renames`: "added\tdeleted\tpath" per record, "-" for binary files.
-    static func counts(_ data: Data) -> [String: (insertions: Int?, deletions: Int?)] {
-        var result: [String: (insertions: Int?, deletions: Int?)] = [:]
-        for record in nulFields(data) {
+    /// `--raw --numstat -z --no-renames`: first ":mode mode blob blob M" and a path per file,
+    /// then "added\tdeleted\tpath" per file, with "-" for a binary one.
+    static func changes(_ data: Data) -> Changes {
+        var result = Changes()
+        var fields = nulFields(data)[...]
+        while let header = fields.first, header.hasPrefix(":"), fields.count > 1 {
+            let path = fields[fields.startIndex + 1]
+            let letter = header.split(separator: " ").last.map(String.init) ?? ""
+            result.statuses.append((path, status(letter)))
+            fields = fields.dropFirst(2)
+        }
+        for record in fields {
             let parts = record.split(
                 separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count == 3 else { continue }
-            result[String(parts[2])] = (Int(parts[0]), Int(parts[1]))
+            result.counts[String(parts[2])] = (Int(parts[0]), Int(parts[1]))
         }
         return result
     }
