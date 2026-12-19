@@ -27,7 +27,7 @@ export function typed(text: string, frame: number, start: number, perFrame = 1.5
   return text.slice(0, Math.max(0, Math.floor((frame - start) * perFrame)));
 }
 
-export const MenuBar: React.FC = () => (
+export const MenuBar: React.FC<{app?: string}> = ({app = 'Claude'}) => (
   <div
     style={{
       position: 'absolute',
@@ -44,7 +44,7 @@ export const MenuBar: React.FC = () => (
       color: 'white',
     }}
   >
-    <span>Claude&nbsp;&nbsp;&nbsp;File&nbsp;&nbsp;&nbsp;Edit</span>
+    <span>{app}&nbsp;&nbsp;&nbsp;File&nbsp;&nbsp;&nbsp;Edit</span>
     <span>Fri 18 Dec&nbsp;&nbsp;9:41</span>
   </div>
 );
@@ -205,20 +205,58 @@ export const NotchHeader: React.FC<{text: string; color?: string}> = ({text, col
 );
 
 export type Tab = {label: string; count?: number; badge?: number};
-const TAB_WIDTHS = [175, 213, 157, 120];
+const TAB_WIDTHS = [175, 213, 157, 120, 170];
 
 export const PANEL_TABS: Tab[] = [
   {label: 'Inbox', badge: 1},
-  {label: 'Sessions', count: 4},
+  {label: 'Sessions', count: 5},
   {label: 'PRs', count: 2},
   {label: 'Chat'},
+  {label: 'Shelf'},
 ];
 
-export const Tabs: React.FC<{tabs: Tab[]; position: number; pill?: boolean}> = ({
+type TabIconName = 'storage' | 'phone';
+
+const TAB_ICONS: [TabIconName, React.ReactNode][] = [
+  ['storage', <path d="M3 13l3-7h12l3 7v5H3zM3 13h18M7 15.5h3" />],
+  ['phone', <path d="M7.5 3h9a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10.5 18h3" />],
+];
+
+const TabIcons: React.FC<{active?: TabIconName; dot?: string}> = ({active, dot}) => (
+  <div style={{marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8}}>
+    {TAB_ICONS.map(([name, shape]) => (
+      <span
+        key={name}
+        style={{
+          position: 'relative',
+          width: 54,
+          height: 54,
+          borderRadius: 999,
+          background: name === active ? '#2b2b2b' : undefined,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <svg width={30} height={30} viewBox="0 0 24 24" stroke="#ccc" strokeWidth={1.8} fill="none" strokeLinejoin="round" strokeLinecap="round">
+          {shape}
+        </svg>
+        {name === 'phone' && dot ? (
+          <span style={{position: 'absolute', top: 8, right: 10, width: 12, height: 12, borderRadius: 999, background: dot}} />
+        ) : null}
+      </span>
+    ))}
+  </div>
+);
+
+/** `icon` selects one of the trailing icon tabs instead of the text tab at `position`. */
+export const Tabs: React.FC<{tabs: Tab[]; position?: number; icon?: TabIconName; phoneDot?: string}> = ({
   tabs,
-  position,
-  pill = true,
+  position = 0,
+  icon,
+  phoneDot,
 }) => {
+  const pill = !icon;
   const lefts = TAB_WIDTHS.map((_, i) => TAB_WIDTHS.slice(0, i).reduce((a, b) => a + b, 0));
   const pillLeft = interpolate(position, lefts.map((_, i) => i), lefts, clamp);
   const pillWidth = interpolate(position, TAB_WIDTHS.map((_, i) => i), TAB_WIDTHS, clamp);
@@ -269,6 +307,7 @@ export const Tabs: React.FC<{tabs: Tab[]; position: number; pill?: boolean}> = (
           {tab.count ? <span style={{color: UI.dim}}>{tab.count}</span> : null}
         </div>
       ))}
+      <TabIcons active={icon} dot={phoneDot} />
     </div>
   );
 };
@@ -289,6 +328,7 @@ export const SlideIn: React.FC<{at: number; children: React.ReactNode; dx?: numb
 export type AgentRowProps = {
   sprite: SpriteData;
   name: string;
+  codex?: boolean;
   tool?: string;
   branch: string;
   line: string;
@@ -300,13 +340,14 @@ export type AgentRowProps = {
 };
 
 export const AgentRow: React.FC<AgentRowProps> = (row) => (
-  <div style={{display: 'flex', gap: 22, padding: '14px 40px', alignItems: 'flex-start'}}>
+  <div style={{display: 'flex', gap: 22, padding: '9px 40px', alignItems: 'flex-start'}}>
     <div style={{width: 60, paddingTop: 18}}>
       <PixelSprite sprite={row.sprite} size={56} />
     </div>
-    <div style={{flex: 1, display: 'flex', flexDirection: 'column', gap: 6}}>
-      <div style={{display: 'flex', alignItems: 'center', gap: 12, fontSize: 30, fontWeight: 700}}>
+    <div style={{flex: 1, display: 'flex', flexDirection: 'column', gap: 3}}>
+      <div style={{display: 'flex', alignItems: 'center', gap: 12, fontSize: 29, fontWeight: 700}}>
         {row.name}
+        {row.codex ? <span style={{fontSize: 23, fontWeight: 500, color: UI.dim}}>Codex</span> : null}
         {row.tool ? <Pill size={22}>{row.tool}</Pill> : null}
       </div>
       <div>

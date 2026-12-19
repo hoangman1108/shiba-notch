@@ -155,8 +155,10 @@ final class AppModel {
             deleteUnlistedOwnFiles()
         }
     }
-    /// How a job ended, while `shelfNotice` still offers to put files back on the shelf.
-    var shelfJobNotice: ShelfNotice?
+    /// The latest news, while `shelfNotice` still offers to put files back on the shelf.
+    var shelfJobNotice: ShelfNotice? {
+        didSet { deleteUnlistedOwnFiles() }
+    }
     /// The app's own files (copied images and text, zips) no shelf lists, kept only while the
     /// notice can undo their removal or an action still needs them.
     @ObservationIgnored var unlistedOwnFiles: [URL] = []
@@ -330,6 +332,7 @@ final class AppModel {
 
     func shutdown() async {
         shelfNotice = nil
+        shelfJobNotice = nil
         approvalTask?.cancel()
         prTask?.cancel()
         pruneTask?.cancel()
