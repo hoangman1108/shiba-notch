@@ -40,6 +40,11 @@ public enum Changelog {
     }
 
     public static let days: [Day] = [
+        Day(isoDate: "2026-12-19", entries: [
+            Entry("Draft pull requests fold under their header. Click Draft to show them; "
+                + "the panel remembers your choice.", pullRequest: 46,
+                  media: .screenshot("panel-prs.png")),
+        ]),
         Day(isoDate: "2026-12-18", entries: [
             Entry("The PR icon key stays pinned at the bottom of the panel, so you see it "
                 + "without scrolling to the end of a long list.", pullRequest: 44,

@@ -12,6 +12,8 @@ enum PRGroupKind: String {
         case .draft: "Draft"
         }
     }
+
+    static let draftsExpandedKey = "pullRequestDraftsExpanded"
 }
 
 /// Open first, then Draft, within the selected tab. Rows sort like PRService (role, newest update,
@@ -51,6 +53,7 @@ struct PullRequestsSection: View {
     var isRefreshing = false
     var onRefresh: () -> Void = {}
     @AppStorage("pullRequestTab") private var tab: PRTab = .mine
+    @AppStorage(PRGroupKind.draftsExpandedKey) private var draftsExpanded = false
 
     var body: some View {
         let shown = tab.filter(prs)
@@ -75,13 +78,17 @@ struct PullRequestsSection: View {
                 ForEach(groups, id: \.kind) { group in
                     // Lazy because watched repos can list many open PRs.
                     LazyVStack(alignment: .leading, spacing: 2) {
+                        let isDraft = group.kind == .draft
                         PRGroupHeader(
                             title: group.kind.title,
                             count: group.prs.count,
-                            failing: group.prs.filter { $0.ciState == .failing }.count
+                            failing: group.prs.filter { $0.ciState == .failing }.count,
+                            isExpanded: isDraft ? $draftsExpanded : nil
                         )
-                        ForEach(group.prs) { pr in
-                            PullRequestRow(pr: pr)
+                        if !isDraft || draftsExpanded {
+                            ForEach(group.prs) { pr in
+                                PullRequestRow(pr: pr)
+                            }
                         }
                     }
                 }
@@ -95,9 +102,11 @@ struct PullRequestsSection: View {
 struct PRLegendFooter: View {
     let prs: [PullRequest]
     @AppStorage("pullRequestTab") private var tab: PRTab = .mine
+    @AppStorage(PRGroupKind.draftsExpandedKey) private var draftsExpanded = false
 
     var body: some View {
-        let shown = Set(tab.filter(prs).map(\.readiness))
+        let listed = tab.filter(prs).filter { draftsExpanded || !$0.isDraft }
+        let shown = Set(listed.map(\.readiness))
         if !shown.isEmpty {
             ReadinessLegend(shown: shown)
         }
@@ -223,8 +232,31 @@ struct PRGroupHeader: View {
     let title: String
     let count: Int
     let failing: Int
+    var isExpanded: Binding<Bool>?
 
     var body: some View {
+        if let isExpanded {
+            Button {
+                isExpanded.wrappedValue.toggle()
+            } label: {
+                label(chevronOpen: isExpanded.wrappedValue)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle(scale: 0.985))
+            .pointerStyle(.link)
+            .accessibilityLabel(accessibilityText)
+            .accessibilityValue(isExpanded.wrappedValue ? "Expanded" : "Collapsed")
+            .accessibilityHint(isExpanded.wrappedValue ? "Hides the rows" : "Shows the rows")
+        } else {
+            label(chevronOpen: nil)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityText)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func label(chevronOpen: Bool?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
@@ -243,13 +275,16 @@ struct PRGroupHeader: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(Theme.statusDangerText)
             }
+            if let chevronOpen {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(Theme.textTertiary)
+                    .rotationEffect(.degrees(chevronOpen ? 90 : 0))
+            }
         }
         .padding(.horizontal, 8)
         .padding(.top, 4)
         .padding(.bottom, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private var accessibilityText: String {
