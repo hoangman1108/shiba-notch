@@ -54,13 +54,23 @@ above the last release; `scripts/release.sh` finds out only when it publishes.
 ```bash
 git switch -c thuhoangle/chore-version-<version> --no-track origin/master
 echo <version> > VERSION
+```
+
+Settings → What's new lists changes by version, so name the top group of
+`Sources/NotchCore/Changelog.swift` in the same PR: `version: nil` becomes `version: "<version>"`.
+Leave its lines as they are. If there is no `nil` group, no merged PR announced a change: add a
+group for `<version>` at the top with one line that says what got fixed. Do not add a new `nil`
+group; the next PR with a visible change does that.
+
+```bash
+swift test --filter ChangelogTests
 git commit -am "Bump version to <version>"
 git push -u origin thuhoangle/chore-version-<version>
 gh pr create --base master --title "Bump version to <version>" --body "Prepares the <version> release."
 ```
 
-The PR changes only `VERSION`, so it needs no review swarm, PR artifact or What's new line. Ask
-before merging it, then `gh pr merge <number> --merge`.
+The PR changes only `VERSION` and that group, so it needs no review swarm, PR artifact or What's new
+line of its own. Ask before merging it, then `gh pr merge <number> --merge`.
 
 ## 3. Build and check, without publishing
 
@@ -73,7 +83,9 @@ git log --first-parent --format='%h %s%n    %b' <last tag>..HEAD
 ```
 
 Compare that list with step 1. Anything merged since then goes out too: tell shiba, and wait for an
-answer if it looks unfinished or changes the version. Then:
+answer if it looks unfinished or changes the version. If `Changelog.swift` has a `nil` group again,
+move its lines into the `<version>` group through a PR first; `scripts/release.sh` stops until then.
+Then:
 
 ```bash
 swift test
@@ -81,8 +93,9 @@ scripts/release.sh
 ```
 
 The build takes a few minutes: run it in the background. macOS may ask to let `generate_appcast`
-use the key; shiba clicks Allow. The script checks the certificate, the update signature and the
-version, and says what is wrong when one fails. Fix the cause, never the check.
+use the key; shiba clicks Allow. The script checks the What's new version, the certificate,
+the update signature and the version in the feed, and says what is wrong when one fails. Fix the
+cause, never the check.
 
 A test that fails: run the suite again before calling it flaky, and report it either way.
 

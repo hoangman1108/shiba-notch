@@ -5,9 +5,9 @@ import SwiftUI
 struct WhatsNewSettingsView: View {
     var body: some View {
         Form {
-            ForEach(Changelog.days, id: \.isoDate) { day in
-                Section(Self.heading(day)) {
-                    ForEach(day.entries, id: \.text) { entry in
+            ForEach(Changelog.releases, id: \.version) { release in
+                Section(release.version.map { "Version \($0)" } ?? "Not released yet") {
+                    ForEach(release.entries, id: \.text) { entry in
                         row(entry)
                     }
                 }
@@ -60,9 +60,5 @@ struct WhatsNewSettingsView: View {
     private static func screenshot(named name: String) -> NSImage? {
         Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "WhatsNew")
             .flatMap(NSImage.init(contentsOf:))
-    }
-
-    private static func heading(_ day: Changelog.Day) -> String {
-        day.date?.formatted(date: .long, time: .omitted) ?? day.isoDate
     }
 }
