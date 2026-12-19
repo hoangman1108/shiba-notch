@@ -268,6 +268,27 @@ struct ShelfBoardTests {
         #expect(board.active.clockStartedAt == later)
     }
 
+    @Test func restorePutsADeletedShelfBackInItsPlace() {
+        var board = ShelfBoard(shelves: [Shelf(name: "A", createdAt: start)])
+        let middle = board.addShelf(named: "B", now: start.addingTimeInterval(1))
+        board.add([url("/b")], to: middle)
+        board.addShelf(named: "C", now: start.addingTimeInterval(2))
+        let before = board.shelves[1]
+        board.delete(middle)
+        board.restore(before)
+        #expect(names(board) == ["A", "B", "C"])
+    }
+
+    @Test func restoringTheOnlyShelfReplacesTheBlankOneLeftBehind() {
+        var board = ShelfBoard()
+        board.rename(board.activeID, to: "Invoices")
+        board.add([url("/a")])
+        let before = board.active
+        board.delete(before.id)
+        board.restore(before)
+        #expect(names(board) == ["Invoices"])
+    }
+
     @Test func aSecondShelfStartsTheClockOfALoneEmptyOne() {
         var board = ShelfBoard(shelves: [Shelf(createdAt: start)])
         board.addShelf(now: later)

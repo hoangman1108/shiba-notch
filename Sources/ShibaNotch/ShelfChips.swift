@@ -36,7 +36,7 @@ private struct ShelfChip: View {
                 if shelf.pinned {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Theme.statusAttention)
+                        .foregroundStyle(Theme.textSecondary)
                 }
                 CappedWidth(maxWidth: 160) {
                     Text(verbatim: shelf.name)
@@ -69,9 +69,9 @@ private struct ShelfChip: View {
                 model.shelves.setPinned(!shelf.pinned, shelf.id)
             }
             Divider()
-            Button("Delete Shelf") { model.deleteShelf(shelf.id) }
+            Button("Delete Shelf", role: .destructive) { model.deleteShelf(shelf.id) }
         }
-        .panelHint(shelf.name)
+        .panelHint("\(shelf.name): double-click to rename, right-click for more")
         .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -140,7 +140,7 @@ private struct ShelfAddButton: View {
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
-                    .frame(width: 18, height: 22)
+                    .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
             .menuStyle(.button)

@@ -263,8 +263,18 @@ extension AppModel {
 
     /// Takes the shelf and its list away; the files themselves stay where they are.
     func deleteShelf(_ id: UUID) {
+        guard let deleted = shelves.shelves.first(where: { $0.id == id }) else { return }
+        // Before the deletion, as in `removeFromShelf`.
+        shelfNotice = deleted.isEmpty
+            ? nil
+            : ShelfNotice(text: "Deleted “\(deleted.name)”.", undo: .removal(deleted))
         shelves.delete(id)
-        shelfNotice = nil
+    }
+
+    /// The selection when `item` is part of it, as when dragging.
+    func moveToShelf(_ target: UUID, from item: ShelfItem) {
+        let ids = shelfSelection.contains(item.id) ? shelfSelection : [item.id]
+        shelves.move(ids, to: target)
     }
 
     func toggleShelfSelection(_ id: UUID) {

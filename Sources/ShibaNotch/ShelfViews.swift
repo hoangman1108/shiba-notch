@@ -16,10 +16,14 @@ struct ShelfSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if model.shelfOffersDropZones { ShelfDropZones(model: model) }
+            if model.shelfOffersDropZones {
+                ShelfDropZones(model: model).padding(.bottom, 6)
+            }
             ShelfChips(model: model)
             if model.shelf.isEmpty {
-                ShelfEmptyState(isTargeted: showsDropOutline)
+                if !model.shelfOffersDropZones {
+                    ShelfEmptyState(isTargeted: showsDropOutline)
+                }
             } else {
                 header
                 VStack(spacing: 2) {
@@ -30,6 +34,8 @@ struct ShelfSection: View {
                 }
                 .animation(
                     reduceMotion ? nil : .strongEaseOut(0.2), value: model.shelfItems.map(\.id))
+                // A new identity per shelf: switching swaps the rows at once, with no fade.
+                .id(model.shelf.id)
             }
         }
         .overlay {
@@ -188,6 +194,13 @@ private struct ShelfRow: View {
             Button("Quick Look") { model.previewShelf(startingAt: item) }
             Button("Show in Finder") { model.revealShelfItem(item) }
             Button("Rename…") { model.beginRenamingShelfItem(item.id) }
+            if model.shelves.shelves.count > 1 {
+                Menu("Move to") {
+                    ForEach(model.shelves.shelves.filter { $0.id != model.shelf.id }) { shelf in
+                        Button(shelf.name) { model.moveToShelf(shelf.id, from: item) }
+                    }
+                }
+            }
             Divider()
             Button("Remove from Shelf") { model.removeFromShelf([item.id]) }
         }

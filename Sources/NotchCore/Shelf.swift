@@ -293,7 +293,12 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
         if index(of: previous.id) == nil {
             var shelf = previous
             shelf.removeAll()
-            shelves.append(shelf)
+            // Deleting the only shelf left this blank one in its place.
+            if shelves.count == 1, shelves[0].isEmpty, shelves[0].name == Shelf.defaultName {
+                shelves = []
+            }
+            let place = shelves.firstIndex { $0.createdAt > shelf.createdAt }
+            shelves.insert(shelf, at: place ?? shelves.endIndex)
         }
         guard let index = index(of: previous.id) else { return }
         shelves[index].restore(items, now: now)

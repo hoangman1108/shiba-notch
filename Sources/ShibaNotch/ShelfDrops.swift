@@ -103,7 +103,7 @@ struct ShelfDropZones: View {
         GeometryReader { proxy in
             HStack(spacing: Self.spacing) {
                 zone(
-                    .active, symbol: "tray.and.arrow.down", title: "Add to \(model.shelf.name)",
+                    .active, symbol: "tray.and.arrow.down", title: "Add to “\(model.shelf.name)”",
                     detail: activeCount)
                     .frame(width: (proxy.size.width - Self.spacing) * 2 / 3)
                 zone(.newShelf, symbol: "plus", title: "New shelf", detail: nil)
@@ -114,6 +114,7 @@ struct ShelfDropZones: View {
 
     private var activeCount: String {
         let count = model.shelf.items.count
+        if count == 0 { return "Empty now" }
         return count == 1 ? "1 file on it now" : "\(count) files on it now"
     }
 

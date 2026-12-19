@@ -112,8 +112,8 @@ chips you can click.
   all your shelves.
 
   Keep more than one shelf: the chips above the list switch between them, and "+" makes a new
-  one. Double-click a chip to rename it; right-click to pin or delete it. Drag rows onto
-  another chip to move them there. When you drag files onto the notch, drop them on **Add to**
+  one. Double-click a chip to rename it; right-click to pin or delete it (the notice
+  offers Undo). Drag rows onto another chip, or right-click one and choose **Move to**. When you drag files onto the notch, drop them on **Add to**
   the current shelf or on **New shelf**. The arrow beside "+" makes a **Shelf from Clipboard**:
   copied files are listed where they are, while a copied image or text is saved to a file that
   is deleted once it leaves your shelves. A copied password is not saved. Shelves clear
