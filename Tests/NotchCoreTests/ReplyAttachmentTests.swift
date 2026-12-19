@@ -113,6 +113,49 @@ private func mode(_ path: String) throws -> Int {
         #expect(!fileAttachment.isImage)
     }
 
+    @Test func anImageThatCannotBeConvertedGoesByPath() throws {
+        let folder = try TempFolder()
+        defer { folder.remove() }
+        let svg = try folder.file(
+            "logo.svg", Data("<svg xmlns='http://www.w3.org/2000/svg'/>".utf8))
+
+        let attachment = try AttachmentIntake.attachment(forFile: svg).get()
+
+        #expect(attachment.content == .file(svg.standardizedFileURL))
+        #expect(attachment.name == "logo.svg")
+    }
+
+    @Test func aRefusedFileTakesNoRoomAndTheRestAreRefusedOnceFull() throws {
+        let folder = try TempFolder()
+        defer { folder.remove() }
+        let first = try folder.file("a.txt", Data("a".utf8))
+        let second = try folder.file("b.txt", Data("b".utf8))
+
+        let results = AttachmentIntake.attachments(
+            forFiles: [folder.url, first, second], room: 1)
+
+        #expect(results.map { try? $0.get().name } == [nil, "a.txt", nil])
+        #expect(throws: AttachmentRejection.tooMany(limit: AttachmentIntake.maxAttachments)) {
+            try results[2].get()
+        }
+    }
+
+    @Test func aWaitingFileFollowsItsMove() {
+        let old = URL(fileURLWithPath: "/Users/acme/report.zip")
+        let new = URL(fileURLWithPath: "/Users/acme/final.zip")
+        let moved = ReplyAttachment(content: .file(old), name: "report.zip")
+        let other = ReplyAttachment(
+            content: .file(URL(fileURLWithPath: "/Users/acme/a.txt")), name: "a.txt")
+        var waiting = [moved, other]
+
+        waiting.relocate([ShelfMove(from: old, to: new)])
+
+        #expect(
+            waiting == [
+                ReplyAttachment(id: moved.id, content: .file(new), name: "final.zip"), other,
+            ])
+    }
+
     @Test func oversizedImageFileIsRefusedBeforeReading() throws {
         let folder = try TempFolder()
         defer { folder.remove() }

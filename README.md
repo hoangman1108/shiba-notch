@@ -132,10 +132,16 @@ chips you can click.
   has **Move to Folder…**, which offers Undo, and **Copy to Folder…**. Neither overwrites
   anything: when a name is taken you choose Keep Both or Skip. Zips are saved in
   `~/Library/Application Support/ShibaNotch/Made`, never next to your files, and deleted once they
-  leave your shelves, so drag or move out the ones you want to keep.
+  leave your shelves, so drag or move out the ones you want to keep. One you sent to a session
+  stays until that session ends.
+
+  The paper plane is **Send to**: pick a new chat, an open chat or a running session, and the
+  files wait in its message field while you type. Nothing is sent until you send it, and the files
+  stay on the shelf. Chat takes images, PDFs and text files; a session takes any file, up to 6 at a
+  time, and images up to 10 MB. When some files can't go, a line by the field says which and why.
 
 <p align="center">
-  <img src="docs/images/panel-shelf.png" width="960" alt="The Shelf tab: chips for a pinned Send to design shelf with 5 files, Invoices Dec with 3 and Clipboard with 2. Below, five files from different folders, two of them selected, and a stack that says Drag 2 selected with buttons for Remove, Quick Look, Show in Finder, Share, AirDrop, Zip and More beside it.">
+  <img src="docs/images/panel-shelf.png" width="960" alt="The Shelf tab: chips for a pinned Send to design shelf with 5 files, Invoices Dec with 3 and Clipboard with 2. Below, five files from different folders, two of them selected, and a stack that says Drag 2 selected with buttons for Remove, Quick Look, Show in Finder, Send to, Share, AirDrop, Zip and More beside it.">
 </p>
 
 - **Simulator** (the phone icon, with a green dot while a simulator runs and a red one while it

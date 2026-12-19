@@ -76,15 +76,34 @@ extension AppModel {
 
     /// Adds the files to the session's message field as attachments, the same as a drop:
     /// images are read now and saved with the reply, so deleting the original later is safe.
-    func attachToReply(_ files: [URL], sessionId: String) {
-        let incoming = files.map(AttachmentIntake.attachment(forFile:))
-        let merged = AttachmentIntake.merge(
-            incoming, into: replyAttachments[sessionId] ?? [])
-        replyAttachments[sessionId] = merged.attachments.isEmpty ? nil : merged.attachments
-        for rejection in merged.rejections {
+    /// The field shows why a file was refused; the rejections are returned too.
+    @discardableResult
+    func attachToReply(_ files: [URL], sessionId: String) -> [AttachmentRejection] {
+        let waiting = replyAttachments[sessionId]?.count ?? 0
+        let rejections = addToReply(
+            AttachmentIntake.attachments(
+                forFiles: files, room: AttachmentIntake.maxAttachments - waiting),
+            sessionId: sessionId)
+        for rejection in rejections {
             let reason = rejection.localizedDescription
             Self.captureLog.error("Attach to reply refused a file: \(reason, privacy: .public)")
         }
+        return rejections
+    }
+
+    @discardableResult
+    func addToReply(
+        _ incoming: [Result<ReplyAttachment, AttachmentRejection>], sessionId: String
+    ) -> [AttachmentRejection] {
+        // A drop can finish loading after the session ended and its drafts were cleared.
+        guard isLive(session: sessionId) else { return [] }
+        let waiting = replyAttachments[sessionId] ?? []
+        let merged = AttachmentIntake.merge(incoming, into: waiting)
+        replyAttachments[sessionId] = merged.attachments.isEmpty ? nil : merged.attachments
+        replyNotices[sessionId] = AttachNotice.text(
+            attached: merged.attachments.count - waiting.count,
+            reasons: merged.rejections.map(\.localizedDescription))
+        return merged.rejections
     }
 
     private func projectRoot(for cwd: String) -> String {

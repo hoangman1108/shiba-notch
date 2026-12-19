@@ -140,7 +140,7 @@ public struct Shelf: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
-    fileprivate static func targets(_ moves: [ShelfMove]) -> [String: URL] {
+    static func targets(_ moves: [ShelfMove]) -> [String: URL] {
         Dictionary(
             moves.map { (key($0.from), $0.to.standardizedFileURL) },
             uniquingKeysWith: { first, _ in first })
@@ -454,6 +454,8 @@ public struct ShelfStore: Sendable {
             folder: folder.appendingPathComponent("Made"), markName: "dev.shiba.notch.made")
     }
 
+    private static let unreadableMark = " unreadable "
+
     private var savedURL: URL? {
         [fileURL, singleShelfURL].first { FileManager.default.fileExists(atPath: $0.path) }
     }
@@ -477,7 +479,8 @@ public struct ShelfStore: Sendable {
         guard let savedURL else { return nil }
         let name = savedURL.deletingPathExtension().lastPathComponent
         let target = savedURL.deletingLastPathComponent()
-            .appendingPathComponent("\(name) unreadable \(UUID().uuidString.prefix(8)).json")
+            .appendingPathComponent(
+                "\(name)\(Self.unreadableMark)\(UUID().uuidString.prefix(8)).json")
         try FileManager.default.moveItem(at: savedURL, to: target)
         return target
     }
@@ -493,6 +496,25 @@ public struct ShelfStore: Sendable {
     /// The app's own files that `old` listed and `new` no longer does.
     public func dropped(from old: ShelfBoard, to new: ShelfBoard) -> [URL] {
         clipboard.dropped(from: old, to: new) + made.dropped(from: old, to: new)
+    }
+
+    /// Deletes the app's own files that no shelf lists and that left the shelves before `cutoff`:
+    /// a reply held them when the app quit. Does nothing while an unreadable list is set aside,
+    /// as that list may still name them.
+    public func removeLeftovers(listed items: [ShelfItem], olderThan cutoff: Date) throws {
+        let folder = fileURL.deletingLastPathComponent()
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        let saved = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        guard !saved.contains(where: { $0.contains(Self.unreadableMark) }) else { return }
+        for files in [clipboard, made] {
+            try files.removeLeftovers(listed: items, olderThan: cutoff)
+        }
+    }
+
+    /// Starts the clock `removeLeftovers` goes by, for a file kept after it left the shelves.
+    public func noteKept(_ url: URL) throws {
+        try clipboard.noteKept(url)
+        try made.noteKept(url)
     }
 
     /// Deletes one of the app's own files and leaves anything else alone.

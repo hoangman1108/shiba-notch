@@ -37,6 +37,10 @@ public enum Changelog {
 
     public static let releases: [Release] = [
         Release(version: nil, entries: [
+            Entry("Send to puts the files on a shelf into a new chat, an open chat or a running "
+                + "session's reply, ready for you to type and send. It is in the shelf's footer "
+                + "and in a row's right-click menu.",
+                  pullRequest: 54, media: .screenshot("panel-shelf.png")),
             Entry("What's new groups these changes by version, so after an update you see what it "
                 + "brought.", pullRequest: 55),
         ]),

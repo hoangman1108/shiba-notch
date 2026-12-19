@@ -71,8 +71,10 @@ extension AppModel {
         } catch {
             Self.shelfLog.error("could not save the shelves: \(error.localizedDescription)")
         }
-        unlistedOwnFiles += shelfStore.dropped(from: old, to: shelves)
+        let dropped = shelfStore.dropped(from: old, to: shelves)
+        unlistedOwnFiles += dropped
         deleteUnlistedOwnFiles()
+        noteKeptFiles(dropped.filter(unlistedOwnFiles.contains))
         let shown = Set(shelf.items.map(\.id))
         if !shelfSelection.isSubset(of: shown) { shelfSelection.formIntersection(shown) }
         if let renaming = shelfRenamingID, !shown.contains(renaming) { shelfRenamingID = nil }
@@ -175,6 +177,7 @@ extension AppModel {
     func loadShelves() {
         do {
             shelves = try shelfStore.load()
+            removeLeftoverFiles()
         } catch {
             Self.shelfLog.error("could not read the saved shelves: \(error)")
             do {
@@ -184,6 +187,31 @@ extension AppModel {
                         + "“\(kept.lastPathComponent)”.")
             } catch {
                 Self.shelfLog.error("could not set the saved shelves aside: \(error)")
+            }
+        }
+    }
+
+    /// Files a reply still held when the app last quit. Only after the shelves loaded: with none,
+    /// every file would look left over.
+    private func removeLeftoverFiles() {
+        let store = shelfStore
+        let items = shelves.items
+        let cutoff = Date().addingTimeInterval(-Self.attachmentLifetime)
+        Task.detached(priority: .utility) {
+            do {
+                try store.removeLeftovers(listed: items, olderThan: cutoff)
+            } catch {
+                Self.shelfLog.error("could not delete leftover shelf files: \(error)")
+            }
+        }
+    }
+
+    private func noteKeptFiles(_ files: [URL]) {
+        for file in files {
+            do {
+                try shelfStore.noteKept(file)
+            } catch {
+                Self.shelfLog.error("could not mark a kept shelf file: \(error)")
             }
         }
     }
@@ -373,7 +401,7 @@ extension AppModel {
             guard target != item.url else { return }
             do {
                 try Self.moveFile(from: item.url, to: target)
-                shelves.relocate(from: source, to: target)
+                relocateShelfFiles([ShelfMove(from: source, to: target)])
                 shelfNotice = ShelfNotice(
                     text: "Renamed to “\(target.lastPathComponent)”.",
                     undo: .rename(ShelfRenameUndo(id: id, from: item.url, to: target)))
@@ -387,7 +415,7 @@ extension AppModel {
     private func undoShelfRename(_ undo: ShelfRenameUndo) {
         do {
             try Self.moveFile(from: undo.to, to: undo.from)
-            shelves.relocate(from: undo.to, to: undo.from)
+            relocateShelfFiles([ShelfMove(from: undo.to, to: undo.from)])
             shelfNotice = ShelfNotice(text: "Renamed back to “\(undo.from.lastPathComponent)”.")
         } catch {
             shelfNotice = ShelfNotice(

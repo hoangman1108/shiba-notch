@@ -33,6 +33,7 @@ extension AppModel {
         case "SessionEnd":
             outbox.sessionEnded(event.sessionId)
             replyAttachments[event.sessionId] = nil
+            replyNotices[event.sessionId] = nil
             attachmentStore.removeFiles(sessionId: event.sessionId)
         default:
             break

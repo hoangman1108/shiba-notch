@@ -24,10 +24,11 @@ public struct OutboxItem: Identifiable, Equatable, Sendable {
     public let sessionId: String
     /// What shiba typed; may be empty when the message is only attachments.
     public let text: String
-    public let attachments: [SentAttachment]
+    public internal(set) var attachments: [SentAttachment]
     public let createdAt: Date
     public let sendAt: Date
     public internal(set) var state: OutboxState
+    var sessionHasEnded = false
 
     /// The exact text sent to the session and looked for in its next prompt.
     public var message: String { ReplyMessage.compose(text: text, attachments: attachments) }
@@ -120,9 +121,34 @@ public struct Outbox: Equatable, Sendable {
 
     /// The session's socket is gone with it, so nothing still pending can arrive.
     public mutating func sessionEnded(_ sessionId: String) {
-        for index in items.indices where items[index].sessionId == sessionId
-            && !items[index].state.isFinished {
+        for index in items.indices where items[index].sessionId == sessionId {
+            items[index].sessionHasEnded = true
+            guard !items[index].state.isFinished else { continue }
             items[index].state = .failed(reason: Self.sessionEndedReason)
+        }
+    }
+
+    /// Files named by path that a session may still open. Only its SessionEnd lets go of them,
+    /// as a quiet session leaves the app's list while it runs. `lifetime` is for one that
+    /// crashed and never sent it.
+    public func filesInUse(now: Date, lifetime: TimeInterval) -> [URL] {
+        items
+            .filter { !$0.sessionHasEnded && $0.sendAt.addingTimeInterval(lifetime) > now }
+            .flatMap(\.attachments)
+            .filter { $0.kind == .file }
+            .map { URL(fileURLWithPath: $0.path) }
+    }
+
+    /// Points scheduled messages at files that moved. A sent one has already named its path.
+    public mutating func relocate(_ moves: [ShelfMove]) {
+        let targets = Shelf.targets(moves)
+        for index in items.indices where items[index].state == .queued {
+            items[index].attachments = items[index].attachments.map { attachment in
+                guard attachment.kind == .file,
+                      let target = targets[Shelf.key(URL(fileURLWithPath: attachment.path))]
+                else { return attachment }
+                return SentAttachment(kind: .file, path: target.path)
+            }
         }
     }
 

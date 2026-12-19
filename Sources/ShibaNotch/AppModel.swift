@@ -58,6 +58,8 @@ final class AppModel {
     var replyDrafts: [String: String] = [:]
     /// Images and files waiting in each session's message field, in the order added.
     var replyAttachments: [String: [ReplyAttachment]] = [:]
+    /// Why files were refused, or a reply not sent, shown under each session's message field.
+    var replyNotices: [String: String] = [:]
     var agentFileCards = AgentFilesCards()
     /// Off: files agents send are deleted when their session ends or their card is closed,
     /// and leftovers at launch.
@@ -96,6 +98,9 @@ final class AppModel {
     var chatDrafts: [UUID: String] = [:]
     var chatDraftAttachments: [UUID: [ChatAttachment]] = [:]
     var chatNotice: String?
+    /// Why files were refused or a message not sent, shown by the field it is about (`nil` is
+    /// the new-chat card): a long thread sits at its bottom, where `chatNotice` is off screen.
+    var chatFieldNotices: [UUID?: String] = [:]
     @ObservationIgnored let codexModels = ChatModelCatalog.codex()
     #if DEBUG
     /// A streaming answer for the shot run, which never launches a CLI.
@@ -192,6 +197,9 @@ final class AppModel {
     @ObservationIgnored var appBeforeActivation: NSRunningApplication?
     /// Bumped when the field should take typing again, such as after the picker closes.
     var chatFieldFocusRequest = 0
+    /// The chat or reply field that appears next takes typing. `chatFieldFocusRequest` only
+    /// reaches a field already on screen.
+    @ObservationIgnored var focusesNextField = false
     /// Imports still running per draft (`nil` is the new-chat card): picked, pasted or dropped
     /// files being copied in. Send waits for them so a message never leaves without one.
     var chatImports: [UUID?: Int] = [:]
@@ -208,8 +216,8 @@ final class AppModel {
 
     private static let pruneInterval: Duration = .seconds(60)
     private static let maxIdle: TimeInterval = 30 * 60
-    /// Reply images left by sessions that ended while the app was not running.
-    private static let attachmentLifetime: TimeInterval = 7 * 24 * 60 * 60
+    /// How long files of a reply are kept when its session never said it ended.
+    static let attachmentLifetime: TimeInterval = 7 * 24 * 60 * 60
     private static let minimumPRRefreshSeconds = 30
     static let alertsDisabledKey = "completionAlertsDisabled"
     static let hotKeyUsesKey = "hotKeyUses"
@@ -604,6 +612,8 @@ final class AppModel {
 
     private func prune() {
         clearExpiredShelves()
+        // A reply may have held on to some until its session ended.
+        deleteUnlistedOwnFiles()
         let before = Set(sessionsByID.keys)
         SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
         activityLog.retain(sessionIDs: Set(sessionsByID.keys))
@@ -613,6 +623,7 @@ final class AppModel {
         for id in dropped {
             replyDrafts[id] = nil
             replyAttachments[id] = nil
+            replyNotices[id] = nil
         }
         pruneGitContexts()
     }

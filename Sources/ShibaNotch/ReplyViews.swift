@@ -9,7 +9,6 @@ struct ReplySection: View {
     @FocusState private var fieldFocused: Bool
     @State private var pasteMonitor = PasteMonitor()
     @State private var dropTargeted = false
-    @State private var problem: String?
 
     private var canSend: Bool { model.messagingSocket(for: session.id) != nil }
 
@@ -33,13 +32,7 @@ struct ReplySection: View {
                 AttachmentStrip(attachments: attachments, remove: removeAttachment)
             }
             field
-            if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.statusDangerText)
-                    .lineLimit(3)
-                    .padding(.horizontal, 8)
-            }
+            if let notice = model.replyNotices[session.id] { ErrorBanner(text: notice) }
             if canSend {
                 Text("Claude receives this as a message from another session.")
                     .font(.system(size: 10))
@@ -60,10 +53,11 @@ struct ReplySection: View {
                 guard fieldFocused, canSend,
                     let results = AttachmentSources.pasted(from: .general)
                 else { return false }
-                add(results)
+                model.addToReply(results, sessionId: session.id)
                 return true
             }
         }
+        .task { if model.takeFieldFocus() { fieldFocused = true } }
         .onDisappear { pasteMonitor.stop() }
     }
 
@@ -95,24 +89,16 @@ struct ReplySection: View {
                         results.append(result)
                     }
                 }
-                add(results)
+                model.addToReply(results, sessionId: session.id)
             }
             return true
         }
     }
 
-    private func add(_ results: [Result<ReplyAttachment, AttachmentRejection>]) {
-        // A drop can finish loading after the session ended and its drafts were cleared.
-        guard model.sessions.contains(where: { $0.id == session.id }) else { return }
-        let merged = AttachmentIntake.merge(results, into: attachments)
-        model.replyAttachments[session.id] = merged.attachments.isEmpty ? nil : merged.attachments
-        problem = merged.rejections.first?.localizedDescription
-    }
-
     private func removeAttachment(_ id: UUID) {
         let remaining = attachments.filter { $0.id != id }
         model.replyAttachments[session.id] = remaining.isEmpty ? nil : remaining
-        problem = nil
+        model.replyNotices[session.id] = nil
     }
 
     private func send() {
@@ -121,12 +107,13 @@ struct ReplySection: View {
             guard try model.send(draft.wrappedValue, attachments: attachments, to: session.id)
                 != nil else { return }
         } catch {
-            problem = "Could not save the attachments: \(error.localizedDescription)"
+            model.replyNotices[session.id] =
+                "Could not save the attachments: \(error.localizedDescription)"
             return
         }
         draft.wrappedValue = ""
         model.replyAttachments[session.id] = nil
-        problem = nil
+        model.replyNotices[session.id] = nil
     }
 }
 

@@ -35,13 +35,15 @@ public enum ChatAttachmentError: Error, Equatable, Sendable {
     case empty(String)
     case tooLarge(String, limit: Int)
     case messageTooLarge(limit: Int)
+    /// This file does not fit beside those already in the message.
+    case overMessageLimit(String, limit: Int)
     case pdfHasNoText(String)
 
     public var message: String {
         switch self {
         case .unreadable(let name): "Couldn't read \(name)."
         case .unsupported(let name):
-            "Chat can attach images, PDFs and text files, and \(name) is none of these."
+            "\(name) isn't an image, PDF or text file, so Chat can't take it."
         case .empty(let name): "\(name) is empty."
         case .tooLarge(let name, let limit):
             "\(name) is over the "
@@ -51,6 +53,10 @@ public enum ChatAttachmentError: Error, Equatable, Sendable {
             "The files in this message are over "
                 + ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .file)
                 + " together. Remove some, or send them in a later message."
+        case .overMessageLimit(let name, let limit):
+            "\(name) would take this message over "
+                + ByteCountFormatter.string(fromByteCount: Int64(limit), countStyle: .memory)
+                + "."
         case .pdfHasNoText(let name):
             "Codex can only read a PDF's text, and \(name) has none (it may be scanned). "
                 + "Send it to Claude instead."

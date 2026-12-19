@@ -49,6 +49,19 @@ public struct ReplyAttachment: Identifiable, Equatable, Sendable {
     }
 }
 
+extension [ReplyAttachment] {
+    /// Points files waiting in a draft at where they are now.
+    public mutating func relocate(_ moves: [ShelfMove]) {
+        let targets = Shelf.targets(moves)
+        self = map { attachment in
+            guard case .file(let url) = attachment.content, let target = targets[Shelf.key(url)]
+            else { return attachment }
+            return ReplyAttachment(
+                id: attachment.id, content: .file(target), name: target.lastPathComponent)
+        }
+    }
+}
+
 /// What the message names once the attachment is on disk where Claude can read it.
 public struct SentAttachment: Equatable, Sendable {
     public enum Kind: Sendable, Equatable { case image, file }
@@ -136,30 +149,55 @@ public enum AttachmentIntake {
         return .success(ReplyAttachment(content: .imageData(image.0, image.1), name: name))
     }
 
+    /// Why a reply can't take a file, as far as can be told without opening it.
+    static func rejection(
+        name: String, path: String, isRegularFile: Bool, isImage: Bool, byteCount: Int
+    ) -> AttachmentRejection? {
+        if path.contains(where: \.isNewline) { return .lineBreakInPath(name: name) }
+        guard isRegularFile else { return .notAFile(name: name) }
+        guard isImage, byteCount > maxImageBytes else { return nil }
+        return .imageTooLarge(name: name, bytes: byteCount)
+    }
+
     /// A dropped or copied file URL: an image is read now (so a later edit cannot change what
     /// is sent); anything else is sent by path. Folders are refused.
     public static func attachment(
         forFile url: URL
     ) -> Result<ReplyAttachment, AttachmentRejection> {
         let name = url.lastPathComponent
-        guard !url.path.contains(where: \.isNewline) else {
-            return .failure(.lineBreakInPath(name: name))
-        }
         let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
         guard let values else { return .failure(.unreadable(name: name)) }
-        guard values.isRegularFile == true else { return .failure(.notAFile(name: name)) }
+        // Checked before reading, so a huge file is never loaded.
+        if let rejection = rejection(
+            name: name, path: url.path, isRegularFile: values.isRegularFile == true,
+            isImage: isImageFile(url), byteCount: values.fileSize ?? 0) {
+            return .failure(rejection)
+        }
         guard isImageFile(url) else {
             return .success(ReplyAttachment(content: .file(url.standardizedFileURL), name: name))
-        }
-        // Checked before reading, so a huge file is never loaded.
-        let size = values.fileSize ?? 0
-        guard size <= maxImageBytes else {
-            return .failure(.imageTooLarge(name: name, bytes: size))
         }
         guard let data = try? Data(contentsOf: url) else {
             return .failure(.unreadable(name: name))
         }
-        return attachment(forImageData: data, name: name)
+        let image = attachment(forImageData: data, name: name)
+        // An SVG counts as an image but can't be converted; the session can still open the file.
+        if case .failure(.notAnImage) = image {
+            return .success(ReplyAttachment(content: .file(url.standardizedFileURL), name: name))
+        }
+        return image
+    }
+
+    /// One result per file. Once `room` files are in, the rest are refused without being read.
+    public static func attachments(
+        forFiles urls: [URL], room: Int
+    ) -> [Result<ReplyAttachment, AttachmentRejection>] {
+        var left = room
+        return urls.map { url in
+            guard left > 0 else { return .failure(.tooMany(limit: maxAttachments)) }
+            let result = attachment(forFile: url)
+            if case .success = result { left -= 1 }
+            return result
+        }
     }
 
     /// Adds `incoming` to `existing` up to `maxAttachments`; returns the new list and every

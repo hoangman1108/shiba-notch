@@ -128,6 +128,7 @@ extension AppModel {
     }
 
     func startChat() {
+        chatFieldNotices[nil] = nil
         if let problem = chat.attachmentStore.problem(with: newChatAttachments, agent: chatAgent) {
             chatNotice = problem.message
             return
@@ -159,10 +160,11 @@ extension AppModel {
         if let problem = chat.attachmentStore.problem(
             with: queued + draft.attachments, agent: agent)
         {
-            chatNotice = problem.message
+            chatFieldNotices[id] = problem.message
             return
         }
         chatNotice = nil
+        chatFieldNotices[id] = nil
         chat.send(draft.text, attachments: draft.attachments, to: id)
         chatDrafts[id] = nil
         chatDraftAttachments[id] = nil
@@ -194,6 +196,7 @@ extension AppModel {
     func removeChatAttachment(_ attachment: ChatAttachment, from id: UUID?) {
         setChatAttachments(chatAttachments(for: id).filter { $0.id != attachment.id }, for: id)
         chat.attachmentStore.discard([attachment])
+        chatFieldNotices[id] = nil
     }
 
     /// Quick Look over the files of one message or draft, starting at `attachment`; the arrow
@@ -290,6 +293,7 @@ extension AppModel {
     /// Counted, not flagged: a paste and a drop can import into one draft at once, and Send
     /// must wait for the last of them.
     private func beginChatImport(_ id: UUID?) {
+        if chatImports[id] == nil { chatFieldNotices[id] = nil }
         chatImports[id, default: 0] += 1
     }
 
@@ -314,7 +318,7 @@ extension AppModel {
                 files.append(file)
             }
         } catch {
-            chatNotice = "Could not read the image: \(error.localizedDescription)"
+            addChatFieldNotice("Could not read the image: \(error.localizedDescription)", for: id)
             return
         }
         await importChatAttachments(files, for: id)
@@ -340,8 +344,11 @@ extension AppModel {
     }
 
     /// Copies the files in off the main actor (an image may be converted to PNG), keeping the
-    /// message under the per-message total; each file that can't be attached gets a line.
-    func importChatAttachments(_ urls: [URL], for id: UUID?) async {
+    /// message under the per-message total, and says by the field which were refused.
+    /// `refusals` and `note` are what the caller already knows about files it left out.
+    func importChatAttachments(
+        _ urls: [URL], for id: UUID?, refusals: [String] = [], note: String? = nil
+    ) async {
         guard !urls.isEmpty else { return }
         beginChatImport(id)
         defer { endChatImport(id) }
@@ -354,15 +361,17 @@ extension AppModel {
             store.discard(results.compactMap { try? $0.get() })
             return
         }
-        var attachments = chatAttachments(for: id)
-        var problems: [String] = []
+        let waiting = chatAttachments(for: id)
+        var attachments = waiting
+        var problems = refusals
         for result in results {
             switch result {
             case .success(let attachment):
                 let total = attachments.reduce(0) { $0 + $1.byteCount } + attachment.byteCount
                 if total > ChatAttachmentStore.messageLimit {
                     store.discard([attachment])
-                    problems.append("\(attachment.name) would take this message over 20 MB.")
+                    problems.append(ChatAttachmentError.overMessageLimit(
+                        attachment.name, limit: ChatAttachmentStore.messageLimit).message)
                 } else {
                     attachments.append(attachment)
                 }
@@ -372,8 +381,23 @@ extension AppModel {
             }
         }
         setChatAttachments(attachments, for: id)
-        if !problems.isEmpty { chatNotice = problems.joined(separator: " ") }
+        if let notice = AttachNotice.text(
+            attached: attachments.count - waiting.count, reasons: problems, note: note)
+        {
+            addChatFieldNotice(notice, for: id)
+        }
         chatFieldFocusRequest += 1
+    }
+
+    /// Adds to it: one drop can import files, then pictures.
+    private func addChatFieldNotice(_ text: String, for id: UUID?) {
+        chatFieldNotices[id] = [chatFieldNotices[id], text].compactMap(\.self)
+            .joined(separator: " ")
+    }
+
+    func takeFieldFocus() -> Bool {
+        defer { focusesNextField = false }
+        return focusesNextField
     }
 
     /// In `-p` a timed-out approval is a denial, so a Code chat gets longer than the default
@@ -419,6 +443,7 @@ extension AppModel {
         chat.attachmentStore.discard(chatAttachments(for: id))
         chatDraftAttachments[id] = nil
         chatDrafts[id] = nil
+        chatFieldNotices[id] = nil
         try? FileManager.default.removeItem(at: Self.terminalScriptURL(for: id))
         if selectedChatID == id { selectedChatID = nil }
     }
