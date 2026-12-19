@@ -44,6 +44,8 @@ public enum PillMetrics {
     public static let glyphSize: CGFloat = 16
     public static let spacing: CGFloat = 4
     public static let countWidth: CGFloat = 14
+    /// Room for "100%".
+    public static let percentWidth: CGFloat = 28
     /// The expanded header: the pill's 22pt is too short for the summary and settings button.
     public static let headerHeight: CGFloat = 32
     /// Used while the menu bar is hidden, so the pill keeps its place instead of hugging the edge.
@@ -54,13 +56,14 @@ public enum PillMetrics {
     /// A count shows only past one, matching the notch's trailing wing.
     public static func width(for activity: WingActivity?) -> CGFloat {
         let glyphRow = 2 * horizontalInset + glyphSize
+        if case .limit = activity { return glyphRow + spacing + percentWidth }
         return showsCount(activity) ? glyphRow + spacing + countWidth : glyphRow
     }
 
     public static func showsCount(_ activity: WingActivity?) -> Bool {
         switch activity {
         case .session(_, let count), .done(let count), .shelf(let count): count > 1
-        case nil: false
+        case .limit, nil: false
         }
     }
 }

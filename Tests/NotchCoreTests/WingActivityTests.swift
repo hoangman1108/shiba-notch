@@ -75,4 +75,11 @@ struct WingDoneTests {
             == .session(phase: .working, count: 1))
         #expect(WingActivity.current(for: [], finishedCount: 1, shelfCount: 4) == .done(count: 1))
     }
+
+    @Test func aLimitShowsOnlyWhenNothingElseDoes() {
+        #expect(WingActivity.current(for: [], limitPercent: 82) == .limit(percent: 82))
+        #expect(WingActivity.current(for: [], shelfCount: 1, limitPercent: 82) == .shelf(count: 1))
+        #expect(WingActivity.current(for: [session("a", .working)], limitPercent: 82)
+            == .session(phase: .working, count: 1))
+    }
 }

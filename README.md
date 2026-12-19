@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/panel-agents.png" width="960" alt="The expanded notch panel on the Sessions tab: five sessions, one of them marked Codex, each with a pixel avatar, its branch, its linked PR and what it is doing right now.">
+  <img src="docs/images/panel-agents.png" width="960" alt="The expanded notch panel on the Sessions tab: five sessions, one of them marked Codex, each with a pixel avatar, its branch, its linked PR, the tokens it used and what it is doing right now. Below them, how much of Claude's and Codex's 5-hour and weekly limits is used.">
 </p>
 
 ShibaNotch turns the MacBook notch into a control surface for Claude Code and Codex. Every session
@@ -45,6 +45,15 @@ Hover the notch, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd>, to open 
 On a display without a notch, a small pill in the middle of the menu bar shows the same avatar
 and count, and the panel opens from it.
 
+<p align="center">
+  <img src="docs/images/notch-limit.png" width="760" alt="The collapsed notch with a yellow ring, most of the way round, about the avatar in its left wing.">
+</p>
+
+Once 70% of a plan limit of an agent you have running is used, a ring around the avatar shows how
+far along it is: yellow, then red from 90%. With no session open, it counts both Claude and Codex.
+With nothing else to show, the wings stay out for the ring and the percentage. Settings →
+**General** turns the ring off; the panel and the banner still show your limits.
+
 ## It comes to you
 
 <p align="center">
@@ -64,6 +73,13 @@ When a turn of 20 seconds or more finishes, a banner says which session, its las
 changed on disk and how long it took. **Open** brings that session forward: the Claude desktop
 app, its tmux pane or its terminal. Single-choice questions from `AskUserQuestion` show up as
 chips you can click.
+
+<p align="center">
+  <img src="docs/images/banner-limit.png" width="760" alt="A banner under the notch with a red ring: 91% used, Claude, this week. When it resets, and 2 agents working. Dismiss and Show sessions.">
+</p>
+
+When a 5-hour or weekly limit reaches 90%, and again when it runs out, a banner says which one,
+when it resets and how many agents are still working. Each shows once per limit period.
 
 ## One panel for the whole day
 
@@ -88,7 +104,11 @@ chips you can click.
 </table>
 
 - **Sessions** shows every live session with its branch, linked PR and current tool. Click a row to
-  open its detail and send it a message from the notch.
+  open its detail and send it a message from the notch. Each row counts the tokens the session
+  used, without cached input. Claude's and Codex's 5-hour and weekly limits sit at the bottom;
+  a limit your plan does not report is left out, and clicking **Limits** folds them to one line.
+  Claude's come from the `claude` CLI every 5 minutes, without sending a message; Codex's are as
+  of its last answer.
 - **Cleaner** finds worktrees and developer caches you can safely reclaim, shows what each would
   cost to delete and asks before it removes anything.
 - **Chat** asks Claude or Codex a question from the CLI already on your Mac. Chat answers in an

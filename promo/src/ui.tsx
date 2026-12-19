@@ -100,6 +100,31 @@ export const Words: React.FC<{text: string; delay?: number; stagger?: number}> =
   );
 };
 
+export type CaptionEntry = {from: number; title: string; detail: string; box?: CaptionBox};
+export type CaptionBox = {top: number; left: number; width: number};
+
+/** Shows the latest entry whose `from` has passed. An entry's own `box` wins over the shared one. */
+export const Captions: React.FC<{entries: CaptionEntry[]; box: CaptionBox; size?: number}> = ({
+  entries,
+  box,
+  size = 64,
+}) => {
+  const frame = useCurrentFrame();
+  const entry = entries.filter(({from}) => frame >= from).at(-1);
+  if (!entry) return null;
+  const {title, detail, from} = entry;
+  return (
+    <AbsoluteFill style={entry.box ?? box}>
+      <Headline size={size} style={{textShadow: '0 2px 30px rgba(0,0,0,0.25)'}}>
+        <Words key={title} text={title} delay={from + 4} stagger={2} />
+      </Headline>
+      <Headline size={34} color="rgba(255,255,255,0.9)" style={{fontWeight: 500, marginTop: 18}}>
+        <Words key={detail} text={detail} delay={from + 14} stagger={2} />
+      </Headline>
+    </AbsoluteFill>
+  );
+};
+
 export const PixelDust: React.FC<{count?: number; color?: string; seed?: string}> = ({
   count = 40,
   color = COLORS.shiba,

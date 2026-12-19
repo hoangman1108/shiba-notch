@@ -49,6 +49,9 @@ enum Theme {
     static let statusWorkingText = Color(red: 0x64 / 255, green: 0xB5 / 255, blue: 1)
     static let statusDangerText = Color(red: 1, green: 0x73 / 255, blue: 0x73 / 255)
 
+    // Claude's logo: #D97757 6.7:1 on black.
+    static let brandClaude = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
+
     // Line tints under textCode in the Changes diff; the +/− prefix carries the meaning too.
     static let diffAddedFill = Color(nsColor: .systemGreen).opacity(0.16)
     static let diffRemovedFill = Color(nsColor: .systemRed).opacity(0.16)

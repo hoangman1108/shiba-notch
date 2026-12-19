@@ -42,12 +42,13 @@ enum PillShots {
     private enum Scene: String, CaseIterable {
         case idle
         case collapsed
+        case limit
         case banner
         case expanded
 
         var canvasSize: CGSize {
             switch self {
-            case .idle, .collapsed: CGSize(width: 760, height: 72)
+            case .idle, .collapsed, .limit: CGSize(width: 760, height: 72)
             case .banner: CGSize(width: 760, height: 140)
             case .expanded: CGSize(width: 760, height: 470)
             }
@@ -59,11 +60,13 @@ enum PillShots {
                 let layout = NotchLayout()
                 layout.geometry = geometry
                 return AnyView(NotchRootView(
-                    model: AppModel(), layout: layout, onCollapse: {}, onOpenApprovals: {},
+                    model: AppModel(), layout: layout, onCollapse: {},
+                    onOpenApprovals: {}, onOpenSessions: {},
                     onShowChanges: { _ in }
                 ).frame(
                     width: geometry.panelFrame().width, height: geometry.panelFrame().height))
             case .collapsed: return AnyView(ShotScene.wings.notchView(geometry: geometry))
+            case .limit: return AnyView(ShotScene.limitRing.notchView(geometry: geometry))
             case .banner: return AnyView(ShotScene.approval.notchView(geometry: geometry))
             case .expanded: return AnyView(ShotScene.agents.notchView(geometry: geometry))
             }

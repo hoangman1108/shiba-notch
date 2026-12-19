@@ -268,6 +268,11 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
         return shelf.id
     }
 
+    /// The shelf files meant for `id` go on: the active one when that shelf is gone by now.
+    public func landingID(for id: UUID) -> UUID {
+        index(of: id) == nil ? activeID : id
+    }
+
     /// Adds files to one shelf, or to the active one. Returns the items it added.
     @discardableResult
     public mutating func add(
@@ -443,6 +448,8 @@ public struct ShelfStore: Sendable {
     public let clipboard: ShelfOwnFiles
     /// Zips.
     public let made: ShelfOwnFiles
+    /// The list that could be neither read nor set aside, which `save` must not replace.
+    private var unreadableList: URL?
 
     public init(folder: URL = NotchPaths.shelfFolder) {
         fileURL = folder.appendingPathComponent("Shelves.json")
@@ -473,19 +480,26 @@ public struct ShelfStore: Sendable {
         return ShelfBoard(shelves: [Shelf(pinned: true, items: saved.items, sort: saved.sort)])
     }
 
-    /// Renames the list `load` could not read, so it can still be repaired by hand.
+    /// Renames the list `load` could not read, so it can still be repaired by hand. When that
+    /// fails, `save` throws from then on.
     @discardableResult
-    public func setAsideUnreadable() throws -> URL? {
+    public mutating func setAsideUnreadable() throws -> URL? {
         guard let savedURL else { return nil }
         let name = savedURL.deletingPathExtension().lastPathComponent
         let target = savedURL.deletingLastPathComponent()
             .appendingPathComponent(
                 "\(name)\(Self.unreadableMark)\(UUID().uuidString.prefix(8)).json")
-        try FileManager.default.moveItem(at: savedURL, to: target)
+        do {
+            try FileManager.default.moveItem(at: savedURL, to: target)
+        } catch {
+            unreadableList = savedURL
+            throw error
+        }
         return target
     }
 
     public func save(_ board: ShelfBoard) throws {
+        if let unreadableList { throw UnreadableListInPlace(list: unreadableList) }
         try FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
@@ -521,6 +535,14 @@ public struct ShelfStore: Sendable {
     public func delete(_ url: URL) throws {
         try clipboard.delete(url)
         try made.delete(url)
+    }
+
+    public struct UnreadableListInPlace: LocalizedError {
+        let list: URL
+
+        public var errorDescription: String? {
+            "“\(list.lastPathComponent)” can't be read and would be overwritten."
+        }
     }
 
     private struct SingleShelf: Decodable {

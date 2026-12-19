@@ -26,6 +26,33 @@ final class AppModel {
     // Stored rather than derived from `sessions`: every hook event rewrites `sessionsByID`
     // (`lastEventAt` at least), and the collapsed notch must not re-render for that.
     private(set) var wingActivity: WingActivity?
+    /// The limit the collapsed notch draws as a ring; nil until one is running out.
+    private(set) var ringLimit: AgentLimitWindow?
+    var planLimits: [AgentLimits] = [] {
+        didSet { if planLimits != oldValue { refreshCollapsedNotch() } }
+    }
+    /// Off: the collapsed notch never shows a limit. The panel and the banner still do.
+    var showsLimitRing = !UserDefaults.standard.bool(forKey: AppModel.limitRingHiddenKey) {
+        didSet {
+            UserDefaults.standard.set(!showsLimitRing, forKey: Self.limitRingHiddenKey)
+            refreshCollapsedNotch()
+        }
+    }
+    var limitAlert: LimitAlert?
+    /// `LimitAlert.key`s already shown, so each window warns once per step across launches.
+    @ObservationIgnored var announcedLimits = Set(
+        UserDefaults.standard.stringArray(forKey: AppModel.announcedLimitsKey) ?? []
+    ) {
+        didSet {
+            UserDefaults.standard.set(Array(announcedLimits), forKey: Self.announcedLimitsKey)
+        }
+    }
+    @ObservationIgnored var limitsReadAt: Date?
+    @ObservationIgnored var limitsTask: Task<Void, Never>?
+    @ObservationIgnored var limitAlertTask: Task<Void, Never>?
+    /// Tokens used per session id, without cached input.
+    var sessionTokens: [String: Int] = [:]
+    @ObservationIgnored let tokenCounter = SessionTokenCounter()
     private(set) var collapsedSummary = CollapsedNotchView.spokenSummary([], activity: nil)
     var inboxCompletions = InboxCompletions()
     var ciDismissals = CIDismissals(
@@ -129,8 +156,10 @@ final class AppModel {
             deleteUnlistedOwnFiles()
         }
     }
-    /// How a job ended, while `shelfNotice` still offers to put files back on the shelf.
-    var shelfJobNotice: ShelfNotice?
+    /// The latest news, while `shelfNotice` still offers to put files back on the shelf.
+    var shelfJobNotice: ShelfNotice? {
+        didSet { deleteUnlistedOwnFiles() }
+    }
     /// The app's own files (copied images and text, zips) no shelf lists, kept only while the
     /// notice can undo their removal or an action still needs them.
     @ObservationIgnored var unlistedOwnFiles: [URL] = []
@@ -225,6 +254,8 @@ final class AppModel {
     static let keepEmptyShelvesKey = "keepEmptyShelves"
     static let keepAgentFilesKey = "keepAgentFiles"
     static let ciDismissalsKey = "ciDismissals"
+    static let limitRingHiddenKey = "limitRingHidden"
+    static let announcedLimitsKey = "announcedPlanLimits"
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
@@ -246,10 +277,15 @@ final class AppModel {
     /// Assigns only on a real change, so views reading these are not invalidated per event.
     private func refreshCollapsedNotch() {
         let current = sessions
+        let fullest = showsLimitRing
+            ? PlanLimits.ringWindow(in: planLimits, running: Set(current.map(\.agent))) : nil
+        let limit = fullest.flatMap { $0.window.level == .normal ? nil : $0 }
         let activity = WingActivity.current(
             for: current, finishedCount: completions.entries.count,
-            shelfCount: shelves.fileCount)
-        let summary = CollapsedNotchView.spokenSummary(current, activity: activity)
+            shelfCount: shelves.fileCount, limitPercent: limit?.window.percent)
+        let summary = CollapsedNotchView.spokenSummary(
+            current, activity: activity, limit: limit)
+        if limit != ringLimit { ringLimit = limit }
         if activity != wingActivity { wingActivity = activity }
         if summary != collapsedSummary { collapsedSummary = summary }
     }
@@ -257,7 +293,7 @@ final class AppModel {
     var banner: NotchBanner? {
         NotchBanner.current(
             approvals: approvals, completions: completions, alertsEnabled: alertsEnabled,
-            simulatorOffer: simulatorOffer, welcome: welcome,
+            limitAlert: limitAlert, simulatorOffer: simulatorOffer, welcome: welcome,
             update: update.showsBanner(isOffering: isOfferingUpdate) ? update : nil)
     }
 
@@ -293,14 +329,18 @@ final class AppModel {
         connectCleaner()
         startPRPolling()
         startPruning()
+        startLimitsPolling()
         watchSimulatorApp()
     }
 
     func shutdown() async {
         shelfNotice = nil
+        shelfJobNotice = nil
         approvalTask?.cancel()
         prTask?.cancel()
         pruneTask?.cancel()
+        limitsTask?.cancel()
+        limitAlertTask?.cancel()
         completionExpiryTask?.cancel()
         outboxTask?.cancel()
         shelfJobTask?.cancel()
@@ -459,6 +499,7 @@ final class AppModel {
         trackCaptures(for: event, now: now)
         if event.hookEventName == "SessionEnd" { replyDrafts[event.sessionId] = nil }
         Task { await refreshTitle(for: event) }
+        Task { await refreshTokens(for: event) }
         await trackTurnDiff(for: event)
         await holdForBefore(of: event, arrivedAt: now)
     }
@@ -629,6 +670,7 @@ final class AppModel {
             replyNotices[id] = nil
         }
         pruneGitContexts()
+        pruneTokens(keeping: Array(sessionsByID.values))
     }
 }
 

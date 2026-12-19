@@ -1,5 +1,6 @@
 import {AbsoluteFill, Sequence} from 'remotion';
 import {Approval} from './scenes/Approval';
+import {BeforeAfter} from './scenes/BeforeAfter';
 import {Cast} from './scenes/Cast';
 import {Chat} from './scenes/Chat';
 import {Cleaner} from './scenes/Cleaner';
@@ -9,6 +10,7 @@ import {Notch} from './scenes/Notch';
 import {Outro} from './scenes/Outro';
 import {Panels} from './scenes/Panels';
 import {Settings} from './scenes/Settings';
+import {Shelf} from './scenes/Shelf';
 import {Simulator} from './scenes/Simulator';
 import {Soundtrack} from './sound';
 import {COLORS, OVERLAP, SCENES, type SceneKey} from './theme';
@@ -19,9 +21,11 @@ const ORDER: [SceneKey, React.FC, [number, number]][] = [
   ['notch', Notch, [50, 0]],
   ['approval', Approval, [71, 22]],
   ['finished', Finished, [50, 20]],
+  ['beforeAfter', BeforeAfter, [50, 0]],
   ['panels', Panels, [50, 60]],
   ['simulator', Simulator, [50, 0]],
   ['chat', Chat, [75, 50]],
+  ['shelf', Shelf, [50, 0]],
   ['cleaner', Cleaner, [50, 0]],
   ['cast', Cast, [50, 50]],
   ['settings', Settings, [30, 45]],

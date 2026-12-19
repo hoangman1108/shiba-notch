@@ -185,6 +185,11 @@ final class NotchPanelController {
             layout: layout,
             onCollapse: { [weak self] in self?.collapse() },
             onOpenApprovals: { [weak self] in self?.expand(.hover) },
+            onOpenSessions: { [weak self] in
+                self?.expand(.hover)
+                model.showSessionsTab()
+                model.dismissLimitAlert()
+            },
             onShowChanges: { [weak self] sessionId in
                 self?.expand(.hover)
                 model.showChanges(sessionId: sessionId)

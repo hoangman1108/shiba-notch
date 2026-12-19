@@ -36,6 +36,15 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: nil, entries: [
+            Entry("See your plan limits before you hit them. From 70% used, a ring around the "
+                + "notch's avatar fills up; the Sessions tab lists Claude's and Codex's 5-hour "
+                + "and weekly limits and the tokens each session used; a banner warns at 90% and "
+                + "at the limit. Settings → General turns the ring off.",
+                  pullRequest: 61, media: .screenshot("banner-limit.png")),
+            Entry("When your saved shelves can't be read or set aside, the Shelf tab says that "
+                + "changes won't be saved until the app restarts.", pullRequest: 58),
+        ]),
         Release(version: "0.2.0", entries: [
             Entry("Send to puts the files on a shelf into a new chat, an open chat or a running "
                 + "session's reply, ready for you to type and send. It is in the shelf's footer "

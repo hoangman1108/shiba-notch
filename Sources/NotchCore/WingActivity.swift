@@ -7,6 +7,9 @@ public enum WingActivity: Equatable, Sendable {
     case done(count: Int)
     /// Files waiting on the shelf. The quietest activity: anything an agent does outranks it.
     case shelf(count: Int)
+    /// A plan limit that is running out while nothing else shows. With anything else on the
+    /// wings, the limit is a ring around its glyph instead.
+    case limit(percent: Int)
 
     private static let needsUser: [AgentPhase] = [.waitingForApproval, .needsInput]
 
@@ -15,7 +18,8 @@ public enum WingActivity: Equatable, Sendable {
     public static func current(
         for sessions: [AgentSession],
         finishedCount: Int = 0,
-        shelfCount: Int = 0
+        shelfCount: Int = 0,
+        limitPercent: Int? = nil
     ) -> WingActivity? {
         for phase in needsUser {
             let count = sessions.filter { $0.phase == phase }.count
@@ -24,6 +28,7 @@ public enum WingActivity: Equatable, Sendable {
         if finishedCount > 0 { return .done(count: finishedCount) }
         let working = sessions.filter { $0.phase == .working }.count
         if working > 0 { return .session(phase: .working, count: working) }
-        return shelfCount > 0 ? .shelf(count: shelfCount) : nil
+        if shelfCount > 0 { return .shelf(count: shelfCount) }
+        return limitPercent.map { .limit(percent: $0) }
     }
 }

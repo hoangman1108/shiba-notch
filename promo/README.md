@@ -1,6 +1,6 @@
 # ShibaNotch promo
 
-The 55-second promo video in the main README, built with Remotion and `@remotion/three`. Every
+The 72-second promo video in the main README, built with Remotion and `@remotion/three`. Every
 panel and banner is a React component, so the video follows the app's UI without screenshots.
 
 ## Render

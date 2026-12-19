@@ -128,6 +128,18 @@ public enum ChatCommand {
         return environment
     }
 
+    /// `environment`, with a PATH for the CLI, which may itself call `node` or other tools from
+    /// the folder it lives in.
+    static func cliEnvironment(
+        _ base: [String: String], executable: String, mode: ChatMode
+    ) -> [String: String] {
+        var environment = environment(base, mode: mode)
+        let folder = (executable as NSString).deletingLastPathComponent
+        let inherited = environment["PATH"].map { ":" + $0 } ?? ""
+        environment["PATH"] = folder + ":" + ChatExecutableLocator.searchPath + inherited
+        return environment
+    }
+
     /// The shell line Continue in Terminal runs: the interactive CLI resuming this chat, from
     /// the folder the chat runs in, because both CLIs file sessions by working directory.
     public static func terminalCommand(for chat: Chat, directory: URL) -> String? {
