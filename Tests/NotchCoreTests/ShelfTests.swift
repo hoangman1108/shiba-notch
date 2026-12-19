@@ -117,7 +117,7 @@ struct ShelfStoreTests {
     }
 
     @Test func nothingSavedGivesOneEmptyShelf() throws {
-        let store = ShelfStore(folder: folder)
+        var store = ShelfStore(folder: folder)
         #expect(try store.load().shelves.count == 1)
         #expect(try store.load().fileCount == 0)
         #expect(try store.setAsideUnreadable() == nil)
@@ -129,13 +129,34 @@ struct ShelfStoreTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let damaged = Data(#"{"items":[{"url":"file:///Users/me/a.png"#.utf8)
         try damaged.write(to: folder.appendingPathComponent(name))
-        let store = ShelfStore(folder: folder)
+        var store = ShelfStore(folder: folder)
         #expect(throws: (any Error).self) { try store.load() }
 
         let kept = try #require(try store.setAsideUnreadable())
         try store.save(ShelfBoard())
         #expect(try Data(contentsOf: kept) == damaged)
         #expect(try store.load().shelves.count == 1)
+    }
+
+    @Test(arguments: ["Shelves.json", "Shelf.json"])
+    func anUnreadableListThatCannotBeSetAsideIsNeverOverwritten(name: String) throws {
+        let manager = FileManager.default
+        defer {
+            try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? manager.removeItem(at: folder)
+        }
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let damaged = Data("{".utf8)
+        let list = folder.appendingPathComponent(name)
+        try damaged.write(to: list)
+        try manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        var store = ShelfStore(folder: folder)
+        #expect(throws: (any Error).self) { try store.setAsideUnreadable() }
+
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        #expect(throws: ShelfStore.UnreadableListInPlace.self) { try store.save(ShelfBoard()) }
+        #expect(try manager.contentsOfDirectory(atPath: folder.path) == [name])
+        #expect(try Data(contentsOf: list) == damaged)
     }
 
     @Test func wrapsTheSingleShelfAsOnePinnedShelf() throws {

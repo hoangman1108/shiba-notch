@@ -189,6 +189,9 @@ extension AppModel {
                         + "“\(kept.lastPathComponent)”.")
             } catch {
                 Self.shelfLog.error("could not set the saved shelves aside: \(error)")
+                shelfNotice = ShelfNotice(
+                    text: "Couldn't read your saved shelves, so changes won't be saved until "
+                        + "the app restarts.")
             }
         }
     }
