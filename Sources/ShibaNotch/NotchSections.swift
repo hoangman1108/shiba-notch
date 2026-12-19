@@ -139,7 +139,12 @@ struct ExpandedNotchView: View {
                     .padding(.bottom, 12)
             }
             if !isPushed, model.panelTab == .shelf, let notice = model.shelfNotice {
-                ShelfNoticeView(notice: notice, model: model)
+                ShelfNoticeView(notice: notice, model: model) { model.shelfNotice = nil }
+                    .padding(.horizontal, Self.horizontalInset)
+                    .padding(.bottom, 12)
+            }
+            if !isPushed, model.panelTab == .shelf, let notice = model.shelfJobNotice {
+                ShelfNoticeView(notice: notice, model: model) { model.shelfJobNotice = nil }
                     .padding(.horizontal, Self.horizontalInset)
                     .padding(.bottom, 12)
             }

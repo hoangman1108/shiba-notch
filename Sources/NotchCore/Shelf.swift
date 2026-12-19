@@ -126,10 +126,24 @@ public struct Shelf: Codable, Sendable, Equatable, Identifiable {
 
     /// After a rename on disk, every item for the old file points at the new one.
     public mutating func relocate(from old: URL, to new: URL) {
-        let key = Self.key(old)
-        for index in items.indices where Self.key(items[index].url) == key {
-            items[index].url = new.standardizedFileURL
+        relocate([ShelfMove(from: old, to: new)])
+    }
+
+    public mutating func relocate(_ moves: [ShelfMove]) {
+        relocate(Self.targets(moves))
+    }
+
+    /// One pass over the items however many files moved: working out a key reads the disk.
+    fileprivate mutating func relocate(_ targets: [String: URL]) {
+        for index in items.indices {
+            if let target = targets[Self.key(items[index].url)] { items[index].url = target }
         }
+    }
+
+    fileprivate static func targets(_ moves: [ShelfMove]) -> [String: URL] {
+        Dictionary(
+            moves.map { (key($0.from), $0.to.standardizedFileURL) },
+            uniquingKeysWith: { first, _ in first })
     }
 
     /// Items in the current sort. Date Added keeps the order they arrived in; Kind and Size put
@@ -334,11 +348,12 @@ public struct ShelfBoard: Codable, Sendable, Equatable {
 
     /// After a rename on disk: the file may sit on more than one shelf.
     public mutating func relocate(from old: URL, to new: URL) {
-        for index in shelves.indices { shelves[index].relocate(from: old, to: new) }
+        relocate([ShelfMove(from: old, to: new)])
     }
 
     public mutating func relocate(_ moves: [ShelfMove]) {
-        for move in moves { relocate(from: move.from, to: move.to) }
+        let targets = Shelf.targets(moves)
+        for index in shelves.indices { shelves[index].relocate(targets) }
     }
 
     /// The shelves auto-clear has something to do for. The only shelf is kept, so once it is

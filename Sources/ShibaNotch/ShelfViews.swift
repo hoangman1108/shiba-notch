@@ -414,6 +414,7 @@ private struct ShelfEmptyState: View {
 struct ShelfNoticeView: View {
     let notice: ShelfNotice
     let model: AppModel
+    let onDismiss: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -422,17 +423,20 @@ struct ShelfNoticeView: View {
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let undo = notice.undo {
-                Button("Undo") { model.undoShelf(undo) }
-                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            Group {
+                if let undo = notice.undo {
+                    Button("Undo") { model.undoShelf(undo) }
+                        .disabled(undo.movesFiles && model.shelfJob != nil)
+                }
+                if let question = notice.question {
+                    Button("Skip") { model.answerShelfQuestion(question, .skip) }
+                        .disabled(model.shelfJob != nil)
+                    Button("Keep Both") { model.answerShelfQuestion(question, .keepBoth) }
+                        .disabled(model.shelfJob != nil)
+                }
             }
-            if let question = notice.question {
-                Button("Skip") { model.answerShelfQuestion(question, .skip) }
-                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-                Button("Keep Both") { model.answerShelfQuestion(question, .keepBoth) }
-                    .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
-            }
-            DismissButton { model.shelfNotice = nil }
+            .buttonStyle(ActionButtonStyle(fill: Theme.surfaceControl))
+            DismissButton(action: onDismiss)
                 .accessibilityLabel("Dismiss")
         }
         .padding(.leading, 10)

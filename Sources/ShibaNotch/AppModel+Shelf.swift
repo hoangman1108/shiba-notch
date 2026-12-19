@@ -15,6 +15,10 @@ enum ShelfUndo: Equatable {
     /// The shelf as it was before files were taken off.
     case removal(Shelf)
     case move([ShelfMove])
+
+    var movesFiles: Bool {
+        if case .move = self { true } else { false }
+    }
 }
 
 /// Files whose names are taken in the folder they were sent to: keep both, or skip them?
@@ -197,14 +201,16 @@ extension AppModel {
     }
 
     /// Deletes the app's own files that left every shelf, except those the notice's Undo
-    /// can still put back.
+    /// can still put back and those an action is working on.
     func deleteUnlistedOwnFiles() {
         unlistedOwnFiles = ShelfOwnFiles.files(
             unlistedOwnFiles, notIn: shelves.items)
         guard !unlistedOwnFiles.isEmpty else { return }
         var restorable: [ShelfItem] = []
         if case .removal(let shelf) = shelfNotice?.undo { restorable = shelf.items }
-        for file in ShelfOwnFiles.files(unlistedOwnFiles, notIn: restorable) {
+        let inUse = Set(shelfFilesInUse.map(\.standardizedFileURL.path))
+        for file in ShelfOwnFiles.files(unlistedOwnFiles, notIn: restorable)
+        where !inUse.contains(file.standardizedFileURL.path) {
             unlistedOwnFiles.removeAll { $0 == file }
             do {
                 try shelfStore.delete(file)

@@ -66,7 +66,8 @@ public struct ShelfTransfer: Equatable, Sendable {
         var claimed: Set<String> = []
         let folderPath = Shelf.key(folder)
         for file in files {
-            let path = Shelf.key(file)
+            // A link to a folder is a file of its own, so only the folder it is in is resolved.
+            let path = Shelf.key(file.deletingLastPathComponent()) + "/" + file.lastPathComponent
             if folderPath == path || folderPath.hasPrefix(path + "/") {
                 plan.insideItself.append(file)
                 continue
@@ -94,14 +95,15 @@ public struct ShelfTransfer: Equatable, Sendable {
     }
 
     /// Carries out the moves one by one. A failure does not stop the rest; cancelling the task
-    /// does, after the file it is on.
+    /// does: at once in a copy, after the file it is on in a move, so that none is left in two
+    /// places.
     @concurrent
     public static func perform(_ moves: [ShelfMove], kind: Kind) async -> Outcome {
         var outcome = Outcome()
-        for move in moves {
+        loop: for move in moves {
             if Task.isCancelled {
                 outcome.wasCancelled = true
-                break
+                break loop
             }
             do {
                 switch kind {
@@ -109,6 +111,11 @@ public struct ShelfTransfer: Equatable, Sendable {
                 case .copy: try copy(move)
                 }
                 outcome.done.append(move)
+            } catch is CancellationError {
+                outcome.wasCancelled = true
+                break loop
+            } catch let failure as ShelfFileFailure {
+                outcome.failures.append(failure)
             } catch {
                 outcome.failures.append(ShelfFileFailure(move.from, error))
             }
@@ -118,14 +125,13 @@ public struct ShelfTransfer: Equatable, Sendable {
 
     /// Copies under a hidden name first, so a copy that stops halfway never looks finished.
     private static func copy(_ move: ShelfMove) throws {
-        let fileManager = FileManager.default
         let partial = move.to.deletingLastPathComponent()
             .appendingPathComponent(".shiba-copy-\(UUID().uuidString)")
         do {
-            try fileManager.copyItem(at: move.from, to: partial)
-            try fileManager.moveItem(at: partial, to: move.to)
+            try ShelfFileCopy.copy(move.from, to: partial)
+            try ShelfFileCopy.rename(partial, to: move.to)
         } catch {
-            try? fileManager.removeItem(at: partial)
+            try? ShelfFileCopy.remove(partial)
             throw error
         }
     }

@@ -1,36 +1,40 @@
 import AppKit
 
-/// Runs the system share picker and AirDrop. Both report back through delegates, and nothing
-/// else holds on to them while their window is up.
+/// One trip through the system share picker or AirDrop. Both report back through delegates they
+/// do not retain, so each share keeps itself until it ends.
 @MainActor
 final class ShelfSharing: NSObject, @MainActor NSSharingServicePickerDelegate,
     NSSharingServiceDelegate {
-    static let shared = ShelfSharing()
+    private static var active: Set<ShelfSharing> = []
 
+    static var filesInUse: [URL] { active.flatMap(\.files) }
+
+    private let files: [URL]
+    private let onFinished: ((any Error)?) -> Void
+    private var onClosed: ((_ choseService: Bool) -> Void)?
     private var picker: NSSharingServicePicker?
     private var service: NSSharingService?
-    private var onClosed: ((_ choseService: Bool) -> Void)?
-    private var onFinished: (((any Error)?) -> Void)?
 
-    func canAirDrop(_ files: [URL]) -> Bool {
+    init(_ files: [URL], onFinished: @escaping ((any Error)?) -> Void) {
+        self.files = files
+        self.onFinished = onFinished
+    }
+
+    static func canAirDrop(_ files: [URL]) -> Bool {
         NSSharingService(named: .sendViaAirDrop)?.canPerform(withItems: files) == true
     }
 
-    func airDrop(_ files: [URL], onFinished: @escaping ((any Error)?) -> Void) {
+    func airDrop() {
         guard let service = NSSharingService(named: .sendViaAirDrop) else { return }
-        self.onFinished = onFinished
+        Self.active.insert(self)
         self.service = service
         service.delegate = self
         service.perform(withItems: files)
     }
 
-    func showPicker(
-        for files: [URL], from anchor: NSView,
-        onClosed: @escaping (_ choseService: Bool) -> Void,
-        onFinished: @escaping ((any Error)?) -> Void
-    ) {
+    func showPicker(from anchor: NSView, onClosed: @escaping (_ choseService: Bool) -> Void) {
+        Self.active.insert(self)
         self.onClosed = onClosed
-        self.onFinished = onFinished
         let picker = NSSharingServicePicker(items: files)
         self.picker = picker
         picker.delegate = self
@@ -49,6 +53,7 @@ final class ShelfSharing: NSObject, @MainActor NSSharingServicePickerDelegate,
     ) {
         self.service = service
         self.picker = nil
+        if service == nil { Self.active.remove(self) }
         onClosed?(service != nil)
         onClosed = nil
     }
@@ -64,8 +69,7 @@ final class ShelfSharing: NSObject, @MainActor NSSharingServicePickerDelegate,
     }
 
     private func finish(_ error: (any Error)?) {
-        service = nil
-        onFinished?(error)
-        onFinished = nil
+        guard Self.active.remove(self) != nil else { return }
+        onFinished(error)
     }
 }

@@ -37,7 +37,7 @@ struct ShelfActionItems: View {
     var item: ShelfItem?
 
     var body: some View {
-        let available = model.availableShelfActions(from: item)
+        let available = model.availableShelfActions(actions, from: item)
         ForEach(actions, id: \.self) { action in
             Button(action.title, systemImage: action.symbol) {
                 model.runShelfAction(action, from: item)

@@ -24,7 +24,7 @@ public enum ShelfZip {
         let zip = scratch.appendingPathComponent(name(for: files))
         do {
             try fileManager.createDirectory(at: scratch, withIntermediateDirectories: true)
-            defer { try? fileManager.removeItem(at: scratch) }
+            defer { try? ShelfFileCopy.remove(scratch) }
             let source = files.count == 1 ? files[0] : try gather(files, in: scratch)
             _ = try await runner.run(ditto, arguments(zipping: source, to: zip))
             try Task.checkCancellation()
@@ -56,12 +56,7 @@ public enum ShelfZip {
         let plan = ShelfTransfer(kind: .copy, files: files, folder: folder)
             .plan(.keepBoth) { _ in false }
         for move in plan.moves {
-            try Task.checkCancellation()
-            do {
-                try FileManager.default.copyItem(at: move.from, to: move.to)
-            } catch {
-                throw ShelfFileFailure(move.from, error)
-            }
+            try ShelfFileCopy.copy(move.from, to: move.to)
         }
         return folder
     }

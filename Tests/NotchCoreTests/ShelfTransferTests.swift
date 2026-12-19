@@ -169,4 +169,51 @@ struct ShelfTransferDiskTests {
         #expect(outcome.wasCancelled && outcome.done.isEmpty)
         #expect(text(source) == "x")
     }
+
+    @Test func aLockedFileIsCopiedAndLeavesNothingBehind() async throws {
+        let source = try file("in/a.txt")
+        let folder = source.deletingLastPathComponent()
+        let copy = folder.appendingPathComponent("b.txt")
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: source.path)
+        defer {
+            for url in [source, copy] {
+                try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path)
+            }
+            try? FileManager.default.removeItem(at: root)
+        }
+        let first = await ShelfTransfer.perform([ShelfMove(from: source, to: copy)], kind: .copy)
+        #expect(first.failures.isEmpty)
+        let again = await ShelfTransfer.perform([ShelfMove(from: source, to: copy)], kind: .copy)
+        #expect(again.failures.count == 1)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(names.sorted() == ["a.txt", "b.txt"])
+        let attributes = try FileManager.default.attributesOfItem(atPath: copy.path)
+        #expect(attributes[.immutable] as? Bool == true)
+    }
+
+    @Test func foldersAndLinksAreCopiedWhole() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inner = try file("in/deep/a.txt", "1")
+        let source = root.appendingPathComponent("in")
+        let link = source.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "deep")
+        let copy = root.appendingPathComponent("copy")
+        let outcome = await ShelfTransfer.perform([ShelfMove(from: source, to: copy)], kind: .copy)
+        #expect(outcome.failures.isEmpty)
+        #expect(text(copy.appendingPathComponent("deep/a.txt")) == "1")
+        #expect(text(inner) == "1")
+        #expect(try FileManager.default.destinationOfSymbolicLink(
+            atPath: copy.appendingPathComponent("link").path) == "deep")
+    }
+
+    @Test func aLinkMayGoIntoTheFolderItPointsTo() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = try file("out/a.txt").deletingLastPathComponent()
+        let link = root.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        let plan = ShelfTransfer(kind: .move, files: [link], folder: folder)
+            .plan(.skip) { _ in false }
+        #expect(plan.insideItself.isEmpty)
+        #expect(plan.moves.map(\.from) == [link])
+    }
 }

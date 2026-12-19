@@ -118,17 +118,27 @@ final class AppModel {
     /// The chip whose name field is open.
     var shelfRenamingShelfID: UUID?
     var shelfNotice: ShelfNotice? {
-        didSet { deleteUnlistedOwnFiles() }
+        didSet {
+            if let shelfNotice, shelfNotice.id != oldValue?.id { shelfJobNotice = nil }
+            deleteUnlistedOwnFiles()
+        }
     }
-    /// The app's own files (copied images and text, zips) no shelf lists, kept only while the notice can undo their removal.
+    /// How a job ended, while `shelfNotice` still offers to put files back on the shelf.
+    var shelfJobNotice: ShelfNotice?
+    /// The app's own files (copied images and text, zips) no shelf lists, kept only while the notice can undo
+    /// their removal or an action still needs them.
     @ObservationIgnored var unlistedOwnFiles: [URL] = []
     /// Files being zipped, moved or copied.
-    var shelfJob: ShelfJob?
+    var shelfJob: ShelfJob? {
+        didSet { deleteUnlistedOwnFiles() }
+    }
     @ObservationIgnored var shelfJobTask: Task<Void, Never>?
     /// The footer's Share button, which the share picker points at.
     @ObservationIgnored weak var shelfShareAnchor: NSView?
-    /// Clicks in the share picker land outside the panel and must not close it.
-    @ObservationIgnored var isSharePickerOpen = false
+    /// The share whose picker is open. Clicks in it land outside the panel and must not close it.
+    @ObservationIgnored weak var openSharePicker: ShelfSharing?
+    /// Files waiting for a folder to be picked.
+    @ObservationIgnored var shelfFilesAwaitingFolder: [URL] = []
     /// Where the file drag over the open panel would land; nil with none over it.
     var shelfDropTarget: ShelfDropTarget?
     /// The notch opened for a file drag that is still going, so the Shelf tab offers a new shelf.
@@ -275,13 +285,13 @@ final class AppModel {
         pruneTask?.cancel()
         completionExpiryTask?.cancel()
         outboxTask?.cancel()
-        // A move that is cut short must still tell the shelf where its files are.
         shelfJobTask?.cancel()
-        await shelfJobTask?.value
         await broker?.cancelAll()
         server?.stop()
         await chat.stopAll()
         await simulator.finishRecording()
+        // Last, as a large move takes a while: the shelf must learn where its files went.
+        await shelfJobTask?.value
     }
 
     func decide(id: UUID, decision: ApprovalDecision) {
