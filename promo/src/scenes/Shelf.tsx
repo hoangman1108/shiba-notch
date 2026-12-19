@@ -6,7 +6,7 @@ import {
 import {PixelSprite} from '../PixelSprite';
 import {SPRITES} from '../sprites';
 import {FONT, WALLPAPER} from '../theme';
-import {Cursor, Headline, Ripple, Words} from '../ui';
+import {Captions, Cursor, Ripple, type CaptionEntry} from '../ui';
 
 type Kind = Exclude<FileKind, 'folder'>;
 type ShelfFile = {name: string; folder: string; size: string; kind: Kind};
@@ -341,29 +341,14 @@ const Wings: React.FC<{opacity: number; count: number}> = ({opacity, count}) => 
   </div>
 );
 
-const CAPTIONS: {from: number; title: string; detail: string; narrow?: boolean}[] = [
-  {from: 0, title: 'Drag a file onto the notch.', detail: 'It opens and takes it.', narrow: true},
-  {from: SWITCH_AT, title: 'Then grab more from any folder.', detail: 'The tray keeps count.', narrow: true},
-  {from: FINDER_OUT + 4, title: 'Kept until you need them.', detail: 'Drag them all out together, zip, AirDrop or Send to.'},
-  {from: PICK_AT + 6, title: 'Hand them to a chat or a session.', detail: 'They wait in the message field until you hit Send.'},
+const BESIDE = {top: 690, left: 90, width: 520};
+const BELOW = {top: 750, left: 110, width: 1010};
+const CAPTIONS: CaptionEntry[] = [
+  {from: 0, title: 'Drag a file onto the notch.', detail: 'It opens and takes it.'},
+  {from: SWITCH_AT, title: 'Then grab more from any folder.', detail: 'The tray keeps count.'},
+  {from: FINDER_OUT + 4, title: 'Kept until you need them.', detail: 'Drag them all out together, zip, AirDrop or Send to.', box: BELOW},
+  {from: PICK_AT + 6, title: 'Hand them to a chat or a session.', detail: 'They wait in the message field until you hit Send.', box: BELOW},
 ];
-
-const Caption: React.FC = () => {
-  const frame = useCurrentFrame();
-  const caption = CAPTIONS.filter((entry) => frame >= entry.from).at(-1);
-  if (!caption) return null;
-  const {title, detail, from, narrow} = caption;
-  return (
-    <AbsoluteFill style={{top: narrow ? 690 : 750, left: narrow ? 90 : 110, width: narrow ? 520 : 1010}}>
-      <Headline size={64} style={{textShadow: '0 2px 30px rgba(0,0,0,0.25)'}}>
-        <Words key={title} text={title} delay={from + 4} stagger={2} />
-      </Headline>
-      <Headline size={34} color="rgba(255,255,255,0.9)" style={{fontWeight: 500, marginTop: 18}}>
-        <Words key={detail} text={detail} delay={from + 14} stagger={2} />
-      </Headline>
-    </AbsoluteFill>
-  );
-};
 
 const PRESSES: [number, number][] = [
   [FIRST.grab, FIRST.drop], [SWITCH_AT, SWITCH_AT + 5], [MARQUEE.from, MARQUEE.to],
@@ -398,7 +383,7 @@ export const Shelf: React.FC = () => {
   return (
     <AbsoluteFill style={{background: WALLPAPER}}>
       <MenuBar />
-      <Caption />
+      <Captions entries={CAPTIONS} box={BESIDE} />
       <FinderStage />
       <NotchDrop
         width={interpolate(open, [0, 1], [NOTCH_WIDTH + WING * 2 * wing, PANEL.width])}

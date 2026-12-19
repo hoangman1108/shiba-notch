@@ -27,7 +27,7 @@ export function typed(text: string, frame: number, start: number, perFrame = 1.5
   return text.slice(0, Math.max(0, Math.floor((frame - start) * perFrame)));
 }
 
-export const MenuBar: React.FC = () => (
+export const MenuBar: React.FC<{app?: string}> = ({app = 'Claude'}) => (
   <div
     style={{
       position: 'absolute',
@@ -44,7 +44,7 @@ export const MenuBar: React.FC = () => (
       color: 'white',
     }}
   >
-    <span>Claude&nbsp;&nbsp;&nbsp;File&nbsp;&nbsp;&nbsp;Edit</span>
+    <span>{app}&nbsp;&nbsp;&nbsp;File&nbsp;&nbsp;&nbsp;Edit</span>
     <span>Fri 18 Dec&nbsp;&nbsp;9:41</span>
   </div>
 );

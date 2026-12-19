@@ -1,33 +1,45 @@
 import {AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig} from 'remotion';
+import {DRAFT, NotesWindow} from '../app-windows';
 import {Btn, MenuBar, MENU_HEIGHT, NotchDrop, NOTCH_WIDTH, Ring, typed, UI} from '../notch-ui';
 import {PixelSprite} from '../PixelSprite';
 import {SPRITES} from '../sprites';
 import {COLORS, FONT, MONO, WALLPAPER} from '../theme';
-import {Confetti, Cursor, Headline, Ripple, Words} from '../ui';
+import {Captions, Confetti, Cursor, Ripple, type CaptionEntry} from '../ui';
 
 const BANNER = {width: 1300, height: 250};
-const PRESS_AT = 82;
+export const BANNER_AT = 24;
+export const PRESS_AT = 84;
+const PAUSE_AT = 58;
+const RESUME_AT = PRESS_AT + 12;
 const ALLOW = {x: (1920 + BANNER.width) / 2 - 40 - 75, y: MENU_HEIGHT + (BANNER.height - MENU_HEIGHT) / 2};
+const CAPTIONS: CaptionEntry[] = [
+  {from: BANNER_AT, title: 'Approve without leaving your app.', detail: 'Click Allow. Your caret stays put.'},
+  {from: RESUME_AT + 14, title: 'Then keep typing.', detail: 'No answer? The agent asks the usual way.'},
+];
 const clamp = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 
 export const Approval: React.FC = () => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const open = spring({frame: frame - 4, fps, config: {damping: 14}});
+  const open = spring({frame: frame - BANNER_AT, fps, config: {damping: 14}});
   const close = spring({frame: frame - PRESS_AT - 10, fps, config: {damping: 16}});
   const t = open * (1 - close);
   const width = interpolate(t, [0, 1], [NOTCH_WIDTH, BANNER.width]);
   const height = interpolate(t, [0, 1], [MENU_HEIGHT, BANNER.height]);
 
-  const move = interpolate(frame, [36, PRESS_AT - 4], [0, 1], {...clamp, easing: Easing.inOut(Easing.cubic)});
+  const move = interpolate(frame, [PAUSE_AT, PRESS_AT - 4], [0, 1], {...clamp, easing: Easing.inOut(Easing.cubic)});
   const pressed = frame >= PRESS_AT && frame < PRESS_AT + 6;
   const flash = interpolate(frame, [PRESS_AT, PRESS_AT + 3, PRESS_AT + 12], [0, 1, 0], clamp);
   const toast = spring({frame: frame - PRESS_AT - 18, fps, config: {damping: 10}});
-  const seconds = Math.max(0, frame - 10) / 30;
+  const typing = frame < PAUSE_AT || frame >= RESUME_AT;
+  const typedFrames = Math.min(frame, PAUSE_AT) + Math.max(0, frame - RESUME_AT);
+  const seconds = Math.max(0, frame - BANNER_AT) / 30;
 
   return (
     <AbsoluteFill style={{background: WALLPAPER}}>
-      <MenuBar />
+      <MenuBar app="Notes" />
+      <NotesWindow draft={typed(DRAFT, typedFrames, 0, 0.85)} typing={typing} />
+      <Captions entries={CAPTIONS} box={{top: 560, left: 90, width: 530}} />
       <NotchDrop width={width} height={height}>
         <div style={{height: MENU_HEIGHT, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
           <PixelSprite sprite={SPRITES.catPlead} size={56} />
@@ -66,7 +78,7 @@ export const Approval: React.FC = () => {
               Run this command? <span style={{fontWeight: 400, color: UI.dim}}>api</span>
             </div>
             <div style={{fontFamily: MONO, fontSize: 28, marginTop: 6, height: 36, whiteSpace: 'nowrap'}}>
-              {typed('$ pnpm db:migrate --env staging', frame, 12, 1.4)}
+              {typed('$ pnpm db:migrate --env staging', frame, BANNER_AT + 6, 1.4)}
               <span style={{opacity: frame % 14 < 7 ? 1 : 0}}>▍</span>
             </div>
           </div>
@@ -97,18 +109,10 @@ export const Approval: React.FC = () => {
         <span style={{color: '#7fd18b', fontFamily: FONT, fontWeight: 700}}>✓ Allowed</span>
         &nbsp;&nbsp;pnpm db:migrate --env staging
       </div>
-      <AbsoluteFill style={{top: 470, alignItems: 'center'}}>
-        <Headline size={80} style={{textAlign: 'center'}}>
-          <Words text="Approve a command from any app." delay={12} />
-        </Headline>
-        <Headline size={40} color="rgba(255,255,255,0.9)" style={{fontWeight: 500, marginTop: 24, textAlign: 'center'}}>
-          <Words text="Allow, Deny or ⌘↩. No answer? The agent asks the usual way." delay={28} stagger={2} />
-        </Headline>
-      </AbsoluteFill>
-      {frame > 30 && frame < PRESS_AT + 20 ? (
+      {frame > PAUSE_AT - 4 && frame < PRESS_AT + 20 ? (
         <Cursor
-          x={interpolate(move, [0, 1], [1560, ALLOW.x - 4])}
-          y={interpolate(move, [0, 1], [900, ALLOW.y - 4])}
+          x={interpolate(move, [0, 1], [1250, ALLOW.x - 4])}
+          y={interpolate(move, [0, 1], [860, ALLOW.y - 4])}
           pressed={pressed}
         />
       ) : null}

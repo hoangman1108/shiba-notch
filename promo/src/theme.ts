@@ -22,16 +22,17 @@ export const OVERLAP = 12;
 export const SCENES = {
   hook: {from: 0, duration: 135},
   notch: {from: 135, duration: 165},
-  approval: {from: 300, duration: 150},
-  finished: {from: 450, duration: 120},
-  panels: {from: 570, duration: 180},
-  simulator: {from: 750, duration: 165},
-  chat: {from: 915, duration: 180},
-  shelf: {from: 1095, duration: 315},
-  cleaner: {from: 1410, duration: 150},
-  cast: {from: 1560, duration: 105},
-  settings: {from: 1665, duration: 150},
-  outro: {from: 1815, duration: 135},
+  approval: {from: 300, duration: 165},
+  finished: {from: 465, duration: 165},
+  beforeAfter: {from: 630, duration: 150},
+  panels: {from: 780, duration: 180},
+  simulator: {from: 960, duration: 165},
+  chat: {from: 1125, duration: 180},
+  shelf: {from: 1305, duration: 315},
+  cleaner: {from: 1620, duration: 150},
+  cast: {from: 1770, duration: 105},
+  settings: {from: 1875, duration: 150},
+  outro: {from: 2025, duration: 135},
 };
 
 export type SceneKey = keyof typeof SCENES;
