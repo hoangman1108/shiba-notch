@@ -2,20 +2,31 @@ import NotchCore
 import SwiftUI
 
 struct AgentsSettingsView: View {
-    let claude: AgentHooksModel
-    let codex: AgentHooksModel
+    let model: AppModel
     @Environment(\.appearsActive) private var appearsActive
 
     var body: some View {
         Form {
             AgentHooksSection(
-                title: "Claude Code", fileLabel: "Settings file", hooks: claude, isPrimary: true)
-            AgentHooksSection(title: "Codex", fileLabel: "Hooks file", hooks: codex) {
+                title: "Claude Code", fileLabel: "Settings file", hooks: model.agentHooks,
+                isPrimary: true)
+            AgentHooksSection(title: "Codex", fileLabel: "Hooks file", hooks: model.codexHooks) {
                 Text("Codex runs a new or changed hook only after you trust it. After Connect "
                     + "or Update, the next Codex session asks you to review the ShibaNotch hooks. "
                     + "In a session that is already open, type /hooks.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            Section("Agent files") {
+                Toggle("Keep agent screenshots", isOn: Binding(
+                    get: { model.keepAgentFiles },
+                    set: { model.keepAgentFiles = $0 }
+                ))
+                Text("Off: screenshots and files sent with the shiba command are deleted when "
+                    + "their session ends or their card is closed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Open folder") { ConfigFolder.open(model.agentFiles.root) }
             }
         }
         .formStyle(.grouped)
@@ -26,8 +37,8 @@ struct AgentsSettingsView: View {
     }
 
     private func refresh() {
-        claude.refresh()
-        codex.refresh()
+        model.agentHooks.refresh()
+        model.codexHooks.refresh()
     }
 }
 
