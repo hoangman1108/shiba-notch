@@ -31,7 +31,7 @@ carry a small "Codex" tag. You approve a
 command, answer a question or jump to a session from whatever app you are in, and the notch stays
 black and quiet when nothing needs you.
 
-https://github.com/user-attachments/assets/cc95c92a-5c30-4a0c-8828-d5a3b01dfd37
+https://github.com/user-attachments/assets/55c5b2c9-bef3-4c52-a033-a22088674a92
 
 ## At rest
 

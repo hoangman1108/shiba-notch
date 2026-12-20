@@ -22,8 +22,14 @@ ffmpeg -i out/shiba-notch-promo.mp4 -c:v libx264 -crf 28 -preset slow -pix_fmt y
 ```
 
 GitHub plays a README video inline only from a `user-attachments` URL, not from a file in the
-repo. To replace it, drag `docs/media/shiba-notch-promo.mp4` into any GitHub comment box, copy
-the URL it inserts and put it on its own line in the main README in place of the old one.
+repo. To replace it, attach the new file to a pull request, from the repo root:
+
+```bash
+gh pr edit <number> --attach docs/media/shiba-notch-promo.mp4
+```
+
+It adds the video to the end of the PR description. Copy that URL and put it on its own line in
+the main README in place of the old one.
 
 ## Layout
 
