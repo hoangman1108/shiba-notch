@@ -5,7 +5,7 @@ public enum WingActivity: Equatable, Sendable {
     case session(phase: AgentPhase, count: Int)
     /// Turns that finished moments ago, while their completions are still queued.
     case done(count: Int)
-    /// The user's own pull requests whose CI failed since the Inbox was last open.
+    /// The user's own pull requests with failing CI on a commit the open Inbox has not shown.
     case failingCI(count: Int)
     /// Files waiting on the shelf. The quietest activity: anything an agent does outranks it.
     case shelf(count: Int)
