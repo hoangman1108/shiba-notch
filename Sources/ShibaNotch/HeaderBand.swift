@@ -7,7 +7,6 @@ struct HeaderBand: View {
     let model: AppModel
     let notchWidth: CGFloat
     let height: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
@@ -47,7 +46,8 @@ struct HeaderBand: View {
             .font(.system(size: 12, weight: .semibold).monospacedDigit())
             .lineLimit(1)
             .fixedSize()
-            .contentTransition(reduceMotion ? .opacity : .numericText())
+            // .numericText() re-renders blurred glyphs on the CPU for every frame of the change.
+            .contentTransition(.opacity)
     }
 }
 
