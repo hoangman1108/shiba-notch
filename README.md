@@ -135,8 +135,7 @@ when it resets and how many agents are still working. Each shows once per limit 
   offers Undo) and Remove. Sort by date added, name, kind or size. The stack at the bottom drags
   every file, or just the selected ones, into Mail, Slack, Finder or any app in one go. The
   shelf only points at your files: Remove and Clear never touch them and offer Undo, and the
-  list survives a restart. While files wait, the collapsed notch shows a tray and how many are on
-  all your shelves.
+  list survives a restart. The Shelf tab's badge counts the files on all your shelves.
 
   Keep more than one shelf: the chips above the list switch between them, and "+" makes a new
   one. Double-click a chip to rename it; right-click to pin or delete it (the notice

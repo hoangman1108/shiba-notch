@@ -67,7 +67,7 @@ public enum PillMetrics {
 
     public static func showsCount(_ activity: WingActivity?) -> Bool {
         switch activity {
-        case .session(_, let count), .done(let count), .failingCI(let count), .shelf(let count):
+        case .session(_, let count), .done(let count), .failingCI(let count):
             count > 1
         case .limit, nil: false
         }
