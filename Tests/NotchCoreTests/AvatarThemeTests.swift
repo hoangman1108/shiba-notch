@@ -43,7 +43,6 @@ struct AvatarThemeTests {
         #expect(AvatarTheme.zoo.wingSprite(for: .done(count: 1)) == nil)
         #expect(AvatarTheme.shibapawpaw.wingSprite(for: .done(count: 1))?.name == "shiba-horn")
         #expect(AvatarTheme.zoo.wingSprite(for: .failingCI(count: 1))?.name == "chili-pepper")
-        #expect(AvatarTheme.shibapawpaw.wingSprite(for: .shelf(count: 1)) == nil)
         #expect(AvatarTheme.zoo.wingSprite(for: nil) == nil)
     }
 

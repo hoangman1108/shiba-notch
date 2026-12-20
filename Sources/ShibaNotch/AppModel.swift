@@ -157,7 +157,6 @@ final class AppModel {
         didSet {
             guard shelves != oldValue else { return }
             shelvesChanged(from: oldValue)
-            refreshCollapsedNotch()
         }
     }
     /// Rows selected on the active shelf.
@@ -301,7 +300,7 @@ final class AppModel {
             for: current, finishedCount: completions.entries.count,
             failingCICount: InboxFeed.failingCI(
                 in: prs, hiddenBy: ciDismissals, seenFailingCI).count,
-            shelfCount: shelves.fileCount, limitPercent: limit?.window.percent)
+            limitPercent: limit?.window.percent)
         let summary = CollapsedNotchView.spokenSummary(
             current, activity: activity, limit: limit)
         if limit != ringLimit { ringLimit = limit }
