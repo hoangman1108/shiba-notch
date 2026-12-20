@@ -86,6 +86,21 @@ import Testing
         #expect(items.map(\.id) == ["ci-o/r#2"])
     }
 
+    @Test func failingCISkipsDismissedSeenAndOtherPeoplesPRs() {
+        var dismissed = CIDismissals()
+        dismissed.dismiss(pr(1))
+        var seen = CIDismissals()
+        seen.dismiss(pr(2))
+        let prs = [
+            pr(1), pr(2), pr(3), pr(4, role: .reviewRequested), pr(5, draft: true),
+            pr(6, ci: .passing),
+        ]
+        let failing = InboxFeed.failingCI(in: prs, hiddenBy: dismissed, seen)
+        #expect(failing.map(\.number) == [3])
+        let pushed = InboxFeed.failingCI(in: [pr(2, sha: "b2")], hiddenBy: dismissed, seen)
+        #expect(pushed.map(\.number) == [2])
+    }
+
     @Test func dismissedCIReturnsOnANewCommit() {
         var dismissals = CIDismissals()
         dismissals.dismiss(pr(1, sha: "a1"))

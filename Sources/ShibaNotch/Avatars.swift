@@ -1,20 +1,21 @@
 import NotchCore
 import SwiftUI
 
-/// The expanded row's phase avatar: each phase is its own animal, and the row's text label
+/// The expanded row's phase avatar: each phase has its own art, and the row's text label
 /// repeats the phase, so neither motion nor art is the only channel. 28pt draws the 16px sprite
 /// at 3 device pixels per pixel on a 2x display.
 struct SessionAvatar: View {
     let phase: AgentPhase
     let isAnimating: Bool
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
     @AppStorage(AvatarStyle.defaultsKey) private var style: AvatarStyle = .pixel
 
     private static let size: CGFloat = 28
 
     var body: some View {
         PixelSpriteView(
-            sprite: phase.sprite,
-            isAnimating: isAnimating && phase != .ended,
+            sprite: theme.sprite(for: phase),
+            playback: isAnimating && phase != .ended ? .loop : .still,
             style: style
         )
             .id(phase)
@@ -25,46 +26,48 @@ struct SessionAvatar: View {
     }
 }
 
-/// Collapsed-wing avatar: frame 0 only, because a dismissed notch must never nag and this view
-/// stays mounted behind the expanded panel. An arriving approval auto-expands the panel instead.
-/// 16pt is exactly 2 device pixels per art pixel on a 2x display; smaller would round to 1.
+/// Collapsed-wing avatar: new art moves for about a second and a half, then holds frame 0. It
+/// never loops, because a dismissed notch must not nag and this view stays mounted behind the
+/// expanded panel. Any size under one point per pixel would round to 1 device pixel.
 struct MiniAvatar: View {
-    let phase: AgentPhase
+    let sprite: PixelSprite
     @AppStorage(AvatarStyle.defaultsKey) private var style: AvatarStyle = .pixel
 
-    private static let size: CGFloat = 16
-
     var body: some View {
-        PixelSpriteView(sprite: phase.sprite, isAnimating: false, style: style)
-            .id(phase)
+        PixelSpriteView(sprite: sprite, playback: .once, style: style)
+            // New art is a new view, which is what starts its one play.
+            .id(sprite.name)
             .transition(.opacity)
-            .frame(width: Self.size, height: Self.size)
-            .animation(.easeOut(duration: 0.2), value: phase)
+            .frame(width: sprite.wingWidth, height: sprite.wingWidth)
+            .animation(.easeOut(duration: 0.2), value: sprite.name)
     }
 }
 
-/// A finished turn's avatar, in the chosen mood (bobbing olives or swaying lily) and the user's
-/// avatar style (a halftone in dots). 24pt draws the 24px sprite at 2 device pixels per pixel
+/// A finished turn's avatar: the chosen mood (bobbing olives or swaying lily) in Zoo, the shiba's
+/// trumpet in Shibapawpaw. 24pt draws the 24px sprite at 2 device pixels per pixel
 /// on a 2x display. The row's "Finished" title carries the meaning, so the art stays decorative.
 struct FinishedAvatar: View {
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
     @AppStorage(FinishedMood.defaultsKey) private var mood: FinishedMood = .dark
     @AppStorage(AvatarStyle.defaultsKey) private var style: AvatarStyle = .pixel
 
     var body: some View {
-        PixelSpriteView(sprite: mood.sprite, isAnimating: true, style: style)
-            .id(mood)
+        let sprite = theme.finishedSprite(mood: mood)
+        PixelSpriteView(sprite: sprite, playback: .loop, style: style)
+            .id(sprite.name)
             .frame(width: 24, height: 24)
             .accessibilityHidden(true)
     }
 }
 
-/// A failing CI run's avatar: a glinting chili in the user's avatar style. The card's
+/// A failing CI run's avatar: a glinting chili, or the shiba under a rain cloud. The card's
 /// "CI failing" title carries the meaning, so the art stays decorative.
 struct CIFailingAvatar: View {
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
     @AppStorage(AvatarStyle.defaultsKey) private var style: AvatarStyle = .pixel
 
     var body: some View {
-        PixelSpriteView(sprite: .chiliPepper, isAnimating: true, style: style)
+        PixelSpriteView(sprite: theme.failingCISprite, playback: .loop, style: style)
             .frame(width: 24, height: 24)
             .accessibilityHidden(true)
     }

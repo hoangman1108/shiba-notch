@@ -18,7 +18,7 @@ struct InboxSection: View {
         let items = model.inboxItems
         VStack(alignment: .leading, spacing: 8) {
             if items.isEmpty {
-                HorseEmptyState(
+                CarouselEmptyState(
                     title: "Nothing needs you",
                     subtitle: "Approvals, questions, finished turns and failing CI land here."
                 )
@@ -33,6 +33,7 @@ struct InboxSection: View {
             }
         }
         .animation(.strongEaseOut(0.2), value: items.map(\.id))
+        .onChange(of: items, initial: true) { model.markFailingCISeen() }
     }
 
     @ViewBuilder private func row(_ item: InboxItem, firstPermissionID: UUID?) -> some View {

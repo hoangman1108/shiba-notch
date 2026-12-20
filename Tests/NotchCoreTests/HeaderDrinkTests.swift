@@ -15,16 +15,16 @@ struct HeaderDrinkTests {
     }
 
     @Test(arguments: [
-        (0, 0, "beer-mug"),
-        (8, 59, "beer-mug"),
-        (9, 0, "matcha-cup"),
-        (15, 59, "matcha-cup"),
-        (16, 0, "beer-mug"),
-        (23, 59, "beer-mug"),
+        (0, 0, true),
+        (8, 59, true),
+        (9, 0, false),
+        (15, 59, false),
+        (16, 0, true),
+        (23, 59, true),
     ])
-    func byDefaultBeerRunsFromFourPMToNineAM(hour: Int, minute: Int, name: String) throws {
+    func byDefaultBeerRunsFromFourPMToNineAM(hour: Int, minute: Int, isBeer: Bool) throws {
         let date = try Self.date(hour: hour, minute: minute)
-        #expect(HeaderDrink.sprite(at: date, calendar: Self.calendar).name == name)
+        #expect(HeaderDrink.isBeerTime(at: date, calendar: Self.calendar) == isBeer)
     }
 
     @Test(arguments: [(17, false), (18, true), (21, true), (22, false), (3, false)])

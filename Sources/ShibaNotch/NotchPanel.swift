@@ -419,7 +419,8 @@ final class NotchPanelController {
     /// Also the hover trigger under the banner: hovering the banner body (to reach Allow) must
     /// not open the full panel.
     private func collapsedRect(_ geometry: NotchGeometry) -> NSRect {
-        let width = geometry.collapsedWidth(for: model.wingActivity)
+        let width = geometry.collapsedWidth(
+            for: model.wingActivity, theme: AvatarTheme.stored())
         return geometry.visibleRect(width: width, height: geometry.collapsedHeight)
     }
 

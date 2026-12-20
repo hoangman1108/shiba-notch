@@ -22,17 +22,6 @@ struct PixelSpriteTests {
         }
     }
 
-    @Test(arguments: [
-        (AgentPhase.working, "rabbit-run"),
-        (.waitingForApproval, "cat-plead"),
-        (.needsInput, "shiba-ask"),
-        (.idle, "otter-sleep"),
-        (.ended, "otter-sleep"),
-    ])
-    func everyPhaseHasASprite(phase: AgentPhase, name: String) {
-        #expect(phase.sprite.name == name)
-    }
-
     @Test(arguments: [(FinishedMood.bright, "lily-bloom"), (.dark, "martini-olive")])
     func everyFinishedMoodHasAHalftoneSprite(mood: FinishedMood, name: String) {
         #expect(mood.sprite.name == name)
@@ -43,12 +32,13 @@ struct PixelSpriteTests {
         #expect(!PixelSprite.chiliPepper.halftone.isEmpty)
     }
 
-    @Test func theHorsesAreEveryDotWhite() {
-        let horses = PixelSprite.horseCarousel
-        #expect(horses.palette[PixelSprite.dotKey] == PixelColor(0xFFFFFF))
-        for index in horses.frames.indices {
-            let ink = horses.frames[index].joined().count { $0 != PixelSprite.transparent }
-            let outline = horses.outline(of: index).joined()
+    @Test(arguments: AvatarTheme.allCases)
+    func theCarouselsAreEveryDotWhite(theme: AvatarTheme) {
+        let carousel = theme.carousel
+        #expect(carousel.palette[PixelSprite.dotKey] == PixelColor(0xFFFFFF))
+        for index in carousel.frames.indices {
+            let ink = carousel.frames[index].joined().count { $0 != PixelSprite.transparent }
+            let outline = carousel.outline(of: index).joined()
             #expect(outline.count { $0 == PixelSprite.dotKey } == ink, "frame \(index)")
             #expect(Set(outline).isSubset(of: [PixelSprite.dotKey, PixelSprite.transparent]))
         }
@@ -88,7 +78,7 @@ struct PixelOutlineTests {
 
     @Test(arguments: PixelSprite.all)
     func everyOutlineFrameUsesOnlyDotsAccentsAndTransparency(sprite: PixelSprite) {
-        let allowed: Set<Character> = ["S", "E", "Z", "V", "P", PixelSprite.transparent]
+        let allowed: Set<Character> = ["S", "E", "Z", "V", "P", "R", PixelSprite.transparent]
         for index in sprite.frames.indices {
             let frame = sprite.outline(of: index)
             #expect(frame.count == sprite.height)

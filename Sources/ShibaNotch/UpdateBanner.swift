@@ -8,10 +8,11 @@ struct UpdateBanner: View {
     let cancel: () -> Void
     let restartNow: () -> Void
     let dismiss: () -> Void
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
 
     var body: some View {
         HStack(spacing: 10) {
-            PixelSpriteView(sprite: .dachshundRun.mirrored, isAnimating: update.isBusy)
+            PixelSpriteView(sprite: theme.runner.mirrored, playback: update.isBusy ? .loop : .still)
                 .frame(width: 32, height: 32)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

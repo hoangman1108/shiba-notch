@@ -19,7 +19,7 @@ struct SessionsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if sessions.isEmpty {
-                HorseEmptyState(
+                CarouselEmptyState(
                     title: "No sessions",
                     subtitle: "Claude Code sessions show up here once the ShibaNotch hooks are "
                         + "installed."
@@ -41,27 +41,27 @@ struct SessionsSection: View {
     }
 }
 
-/// White dot-matrix horses gallop round an oval above the hint. They play only while the
+/// White dot-matrix horses, or shibas, gallop round an oval above the hint. They play only while the
 /// expanded panel shows them; under Reduce Motion they hold frame 0.
-struct HorseEmptyState: View {
+struct CarouselEmptyState: View {
     let title: String
     let subtitle: String
-    // True until told otherwise, so a missed first callback never freezes the horses.
+    // True until told otherwise, so a missed first callback never freezes them.
     @State private var isOnScreen = true
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
 
-    private static let horses = PixelSprite.horseCarousel
     // 1.5pt is 3 device pixels per art pixel on a 2x display; PixelSpriteView only draws
     // whole device pixels, so any other size would round the dots down.
     private static let pointsPerPixel: CGFloat = 1.5
 
     var body: some View {
         VStack(spacing: 6) {
-            // Always dots, whatever the avatar style: the horses are dot-matrix art, and the
+            // Always dots, whatever the avatar style: the carousels are dot-matrix art, and the
             // pixel style would draw them as solid grey blocks.
-            PixelSpriteView(sprite: Self.horses, isAnimating: isOnScreen, style: .dots)
+            PixelSpriteView(sprite: theme.carousel, playback: isOnScreen ? .loop : .still, style: .dots)
                 .frame(
-                    width: CGFloat(Self.horses.width) * Self.pointsPerPixel,
-                    height: CGFloat(Self.horses.height) * Self.pointsPerPixel
+                    width: CGFloat(theme.carousel.width) * Self.pointsPerPixel,
+                    height: CGFloat(theme.carousel.height) * Self.pointsPerPixel
                 )
                 .accessibilityHidden(true)
             VStack(spacing: 2) {

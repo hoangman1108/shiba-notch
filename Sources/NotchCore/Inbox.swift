@@ -48,16 +48,26 @@ public enum InboxFeed {
         let waiting = approvals
             .sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
             .map(InboxItem.approval)
-        let failing = prs.filter(CIDismissals.isFailingCard).filter { !ciDismissals.hides($0) }
+        let failing = failingCI(in: prs, hiddenBy: ciDismissals)
         let rest = completions.map(InboxItem.completion)
             + failing.map(InboxItem.failingCI)
             + files.map(InboxItem.agentFiles)
         return waiting + rest.sorted { ($0.date, $0.id) > ($1.date, $1.id) }
     }
+
+    /// The failing-CI cards that no set in `hidden` covers.
+    public static func failingCI(
+        in prs: [PullRequest], hiddenBy hidden: CIDismissals...
+    ) -> [PullRequest] {
+        prs.filter { pr in
+            CIDismissals.isFailingCard(pr) && !hidden.contains { $0.hides(pr) }
+        }
+    }
 }
 
-/// Failing-CI cards the user closed, by PR id, each with the head SHA it failed on. A card
-/// stays hidden for that commit only, so the next push that fails brings it back.
+/// Failing-CI cards the user closed, or saw in the Inbox and so cleared from the notch, by PR id,
+/// each with the head SHA it failed on. A card stays hidden for that commit only, so the next push
+/// that fails brings it back.
 public struct CIDismissals: Equatable, Sendable {
     public private(set) var shaByPR: [String: String]
 

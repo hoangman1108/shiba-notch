@@ -4,23 +4,30 @@ import SwiftUI
 
 /// Draws a pixel sprite one square per pixel, or one round dot per outline pixel in the dots
 /// style, at the largest whole number of device pixels per art pixel that fits, so edges stay
-/// hard. Shows frame 0 unless animating, and always under Reduce Motion.
+/// hard. Shows frame 0 unless playing, and always under Reduce Motion.
 ///
 /// Core Animation plays the frames: a TimelineView here made SwiftUI lay out and commit the
 /// whole panel on every sprite tick.
 struct PixelSpriteView: NSViewRepresentable {
+    enum Playback {
+        case still
+        /// A few whole loops, about `onceDuration` in all, then frame 0.
+        case once
+        case loop
+    }
+
     let sprite: PixelSprite
-    let isAnimating: Bool
+    let playback: Playback
     var style: AvatarStyle = .pixel
 
     func makeNSView(context: Context) -> SpriteLayerView { SpriteLayerView() }
 
     func updateNSView(_ view: SpriteLayerView, context: Context) {
-        let plays = isAnimating && !context.environment.accessibilityReduceMotion
+        let isStill = context.environment.accessibilityReduceMotion || sprite.frames.count < 2
         view.content = SpriteLayerView.Content(
             sprite: sprite,
             style: style,
-            plays: plays && sprite.frames.count > 1,
+            playback: isStill ? .still : playback,
             displayScale: context.environment.displayScale
         )
     }
@@ -30,11 +37,12 @@ final class SpriteLayerView: NSView {
     struct Content: Equatable {
         let sprite: PixelSprite
         let style: AvatarStyle
-        let plays: Bool
+        let playback: PixelSpriteView.Playback
         let displayScale: CGFloat
     }
 
     private static let animationKey = "frames"
+    private static let onceDuration = 1.5
 
     private let spriteLayer = CALayer()
     private var shownScale = 0
@@ -92,7 +100,7 @@ final class SpriteLayerView: NSView {
         spriteLayer.removeAnimation(forKey: Self.animationKey)
         spriteLayer.contents = SpriteFrameCache.frame(
             0, of: sprite, style: content.style, scale: scale)
-        guard content.plays else { return }
+        guard content.playback != .still else { return }
         let count = sprite.frames.count
         let animation = CAKeyframeAnimation(keyPath: "contents")
         animation.values = sprite.frames.indices.compactMap {
@@ -101,11 +109,16 @@ final class SpriteLayerView: NSView {
         animation.calculationMode = .discrete
         animation.keyTimes = (0...count).map { NSNumber(value: Double($0) / Double(count)) }
         animation.duration = Double(count) / sprite.fps
-        animation.repeatCount = .infinity
-        animation.isRemovedOnCompletion = false
-        // Every sprite follows the wall clock, so rows in the same phase move in step.
-        animation.timeOffset = Date().timeIntervalSinceReferenceDate
-            .truncatingRemainder(dividingBy: animation.duration)
+        if content.playback == .once {
+            animation.repeatCount = max(
+                1, Float((Self.onceDuration / animation.duration).rounded()))
+        } else {
+            animation.repeatCount = .infinity
+            animation.isRemovedOnCompletion = false
+            // Every sprite follows the wall clock, so rows in the same phase move in step.
+            animation.timeOffset = Date().timeIntervalSinceReferenceDate
+                .truncatingRemainder(dividingBy: animation.duration)
+        }
         // Without a range the display refreshes at its full rate between sprite frames.
         let rate = Float(sprite.fps)
         animation.preferredFrameRateRange = CAFrameRateRange(
@@ -115,7 +128,7 @@ final class SpriteLayerView: NSView {
 }
 
 /// Rendered frames, kept for the app's life. The sprite list is fixed, so this stops growing; the
-/// empty-state horse is the largest at about 7 MB on a 2x display.
+/// empty-state carousels are the largest at about 7 MB each on a 2x display.
 @MainActor
 private enum SpriteFrameCache {
     private struct Key: Hashable {

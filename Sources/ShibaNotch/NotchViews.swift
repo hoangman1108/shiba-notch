@@ -60,6 +60,7 @@ struct NotchRootView: View {
     let onOpenApprovals: () -> Void
     let onOpenSessions: () -> Void
     let onShowChanges: (String) -> Void
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let collapsedRadius: CGFloat = 10
@@ -210,7 +211,7 @@ struct NotchRootView: View {
     private var collapsedShape: NotchShape {
         let radius = geometry.isPill ? geometry.collapsedHeight / 2 : Self.collapsedRadius
         return shape(
-            width: geometry.collapsedWidth(for: model.wingActivity),
+            width: geometry.collapsedWidth(for: model.wingActivity, theme: theme),
             height: geometry.collapsedHeight,
             radius: radius
         )
@@ -293,7 +294,7 @@ struct NotchRootView: View {
     }
 }
 
-/// Stays mounted at opacity 0 while expanded, so it runs no repeating effect: one would keep
+/// Stays mounted at opacity 0 while expanded, so it runs no endless effect: one would keep
 /// drawing behind the expanded panel, and a dismissed notch must not nag. Each wing holds one
 /// item of the current `WingActivity`: the leading wing its glyph, the trailing wing a count.
 struct CollapsedNotchView: View {
@@ -302,12 +303,14 @@ struct CollapsedNotchView: View {
     var ringPercent: Int?
     let summary: String
     let notchWidth: CGFloat
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let outerInset: CGFloat = 10
     private static let ringDiameter: CGFloat = 24
-    /// The ring is wider than a glyph, so it sits closer to the edge to stay clear of the housing.
-    private static let ringInset: CGFloat = 7
+    /// The ring and the 24pt sprites are wider than a 16pt glyph, so they sit closer to the edge
+    /// to stay clear of the housing.
+    private static let wideInset: CGFloat = 7
 
     var body: some View {
         HStack(spacing: 0) {
@@ -329,27 +332,32 @@ struct CollapsedNotchView: View {
     @ViewBuilder private var ringedLeading: some View {
         if let ringPercent {
             LimitRing(percent: ringPercent, diameter: Self.ringDiameter)
-                .overlay { leading }
-                .padding(.leading, Self.ringInset)
+                .overlay { leading.scaleEffect(sprite?.scaleInsideRing ?? 1) }
+                .padding(.leading, Self.wideInset)
         } else {
-            leading.padding(.leading, Self.outerInset)
+            leading.padding(.leading, isWide ? Self.wideInset : Self.outerInset)
         }
     }
 
+    private var sprite: PixelSprite? { theme.wingSprite(for: activity) }
+    private var isWide: Bool { (sprite?.wingWidth ?? 0) > PillMetrics.glyphSize }
+
     @ViewBuilder private var leading: some View {
-        switch activity {
-        case .session(let phase, _):
-            MiniAvatar(phase: phase).transition(.opacity)
-        case .done:
-            Image(systemName: "checkmark")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(Theme.statusSuccess)
-                .frame(width: 10, height: 10)
-                .transition(.opacity)
-        case .shelf:
-            ShelfWingGlyph(size: 11).transition(.opacity)
-        case .limit, nil:
-            EmptyView()
+        if let sprite {
+            MiniAvatar(sprite: sprite).transition(.opacity)
+        } else {
+            switch activity {
+            case .done:
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Theme.statusSuccess)
+                    .frame(width: 10, height: 10)
+                    .transition(.opacity)
+            case .shelf:
+                ShelfWingGlyph(size: 11).transition(.opacity)
+            case .session, .failingCI, .limit, nil:
+                EmptyView()
+            }
         }
     }
 
@@ -360,11 +368,13 @@ struct CollapsedNotchView: View {
             WingCount(count: count, color: phase.textColor)
         case .done(let count) where count > 1:
             WingCount(count: count, color: Theme.statusSuccess)
+        case .failingCI(let count) where count > 1:
+            WingCount(count: count, color: Theme.statusDangerText)
         case .shelf(let count) where count > 1:
             WingCount(count: count, color: Theme.textSecondary)
         case .limit(let percent):
             LimitPercent(percent: percent)
-        case .session, .done, .shelf, nil:
+        case .session, .done, .failingCI, .shelf, nil:
             EmptyView()
         }
     }
@@ -378,6 +388,9 @@ struct CollapsedNotchView: View {
             parts.append("\(limit.agent.displayName) limit \(limit.window.percent)% used")
         }
         if case .done(let count) = activity { parts.append("\(count) just finished") }
+        if case .failingCI(let count) = activity {
+            parts.append("CI failing on \(count) pull request\(count == 1 ? "" : "s")")
+        }
         if case .shelf(let count) = activity {
             parts.append(count == 1 ? "1 file on the shelf" : "\(count) files on the shelf")
         }
@@ -396,16 +409,25 @@ struct CollapsedNotchView: View {
 }
 
 /// The notchless stand-in for the wings: the same glyph and count in a capsule sized to them.
-/// With nothing running it shows a dim paw, so there is always something to hover.
+/// With nothing running it shows a dim paw, or Shibapawpaw's sleeping shiba, so there is always
+/// something to hover.
 struct CollapsedPillView: View {
     let activity: WingActivity?
     var ringPercent: Int?
     let summary: String
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var sprite: PixelSprite? {
+        if let sprite = theme.wingSprite(for: activity) { return sprite }
+        return activity == nil && theme == .shibapawpaw ? theme.sprite(for: .idle) : nil
+    }
 
     var body: some View {
         HStack(spacing: PillMetrics.spacing) {
-            ringedGlyph.frame(width: PillMetrics.glyphSize, height: PillMetrics.glyphSize)
+            ringedGlyph.frame(
+                width: PillMetrics.glyphWidth(for: activity, theme: theme),
+                height: PillMetrics.glyphSize)
             if case .limit(let percent) = activity {
                 LimitPercent(percent: percent).frame(width: PillMetrics.percentWidth)
             } else if PillMetrics.showsCount(activity) {
@@ -413,7 +435,7 @@ struct CollapsedPillView: View {
             }
         }
         .padding(.horizontal, PillMetrics.horizontalInset)
-        .frame(width: PillMetrics.width(for: activity))
+        .frame(width: PillMetrics.width(for: activity, theme: theme))
         .animation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0), value: activity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary)
@@ -423,30 +445,32 @@ struct CollapsedPillView: View {
         if let ringPercent {
             // Larger than the glyph's frame: it uses the pill's inset, so the width stays.
             LimitRing(percent: ringPercent, diameter: 20)
-                .overlay { glyph.scaleEffect(0.75) }
+                .overlay { glyph.scaleEffect((sprite?.scaleInsideRing ?? 1) * 0.75) }
         } else {
             glyph
         }
     }
 
     @ViewBuilder private var glyph: some View {
-        switch activity {
-        case .session(let phase, _):
-            MiniAvatar(phase: phase).transition(.opacity)
-        case .done:
-            Image(systemName: "checkmark")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Theme.statusSuccess)
-                .transition(.opacity)
-        case .shelf:
-            ShelfWingGlyph(size: 12).transition(.opacity)
-        case .limit:
-            EmptyView()
-        case nil:
-            PawGlyph()
-                .fill(Theme.textTertiary)
-                .frame(width: 11, height: 11)
-                .transition(.opacity)
+        if let sprite {
+            MiniAvatar(sprite: sprite).transition(.opacity)
+        } else {
+            switch activity {
+            case .done:
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Theme.statusSuccess)
+                    .transition(.opacity)
+            case .shelf:
+                ShelfWingGlyph(size: 12).transition(.opacity)
+            case .session, .failingCI, .limit:
+                EmptyView()
+            case nil:
+                PawGlyph()
+                    .fill(Theme.textTertiary)
+                    .frame(width: 11, height: 11)
+                    .transition(.opacity)
+            }
         }
     }
 
@@ -456,12 +480,19 @@ struct CollapsedPillView: View {
             WingCount(count: count, color: phase.textColor)
         case .done(let count):
             WingCount(count: count, color: Theme.statusSuccess)
+        case .failingCI(let count):
+            WingCount(count: count, color: Theme.statusDangerText)
         case .shelf(let count):
             WingCount(count: count, color: Theme.textSecondary)
         case .limit, nil:
             EmptyView()
         }
     }
+}
+
+extension PixelSprite {
+    /// Shrinks a 24pt sprite to the 16pt that fits inside the limit ring.
+    fileprivate var scaleInsideRing: CGFloat { PillMetrics.glyphSize / wingWidth }
 }
 
 /// The tray the wings show while files wait on the shelf.
