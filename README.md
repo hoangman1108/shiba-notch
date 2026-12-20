@@ -112,7 +112,9 @@ when it resets and how many agents are still working. Each shows once per limit 
   Claude's come from the `claude` CLI every 5 minutes, without sending a message; Codex's are as
   of its last answer.
 - **Cleaner** finds worktrees and developer caches you can safely reclaim, shows what each would
-  cost to delete and asks before it removes anything.
+  cost to delete and asks before it removes anything. It sizes Xcode DerivedData, DeviceSupport
+  and simulator caches, the CocoaPods, Gradle, npm, Yarn, pnpm and bun caches, Homebrew and
+  Playwright downloads, and lists what it never touches, such as Xcode Archives.
 - **Chat** asks Claude or Codex a question from the CLI already on your Mac. Chat answers in an
   empty folder with its tools off. Ask reads a project you pick and changes nothing. Code is a
   full Claude Code session in the project; each edit or command your settings don't already
@@ -127,6 +129,10 @@ when it resets and how many agents are still working. Each shows once per limit 
 
 <p align="center">
   <img src="docs/images/panel-chat-code.png" width="960" alt="A Code chat in the api project: Claude explains the change, the status line says Edit is waiting for your OK, and the approval card for editing retry.ts sits under it with Deny and Allow.">
+</p>
+
+<p align="center">
+  <img src="docs/images/panel-cleaner.png" width="960" alt="The Cleaner tab: 35.74 GB safe to reclaim, a Clean all button, and green Safe tiles for Xcode DerivedData at 18.84 GB, unavailable simulators, simulator caches, the CocoaPods cache, the pnpm store and the bun cache, each with its size and what happens after it is cleaned.">
 </p>
 
 - **Shelf** collects files from different folders so you can send them together. Drag files

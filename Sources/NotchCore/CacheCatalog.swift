@@ -72,6 +72,21 @@ public enum CacheCatalog {
                     arguments: ["simctl", "delete", "unavailable"])),
                 note: "Only devices whose runtime is gone"),
             CacheEntry(
+                id: "simulator-caches", title: "Simulator caches",
+                path: "\(dev)/CoreSimulator/Caches", safety: .safe, action: .trashContents,
+                note: "Rebuilt when a simulator boots"),
+            CacheEntry(
+                id: "device-support", title: "iOS DeviceSupport",
+                path: "\(dev)/Xcode/iOS DeviceSupport", safety: .review, action: .trashContents,
+                note: "Copied again on device connect"),
+            CacheEntry(
+                id: "cocoapods", title: "CocoaPods cache",
+                path: "\(home)/Library/Caches/CocoaPods",
+                safety: .safe, action: .trashContents, note: "Refilled on the next pod install"),
+            CacheEntry(
+                id: "gradle", title: "Gradle caches", path: "\(home)/.gradle/caches",
+                safety: .review, action: .trashContents, note: "Downloaded again on next build"),
+            CacheEntry(
                 id: "pnpm-store", title: "pnpm store", path: "\(home)/Library/pnpm/store",
                 safety: .safe,
                 action: .command(CleanCommand(
@@ -80,6 +95,12 @@ public enum CacheCatalog {
             CacheEntry(
                 id: "bun-cache", title: "bun cache", path: "\(home)/.bun/install/cache",
                 safety: .safe, action: .trashContents, note: "Refilled on the next bun install"),
+            CacheEntry(
+                id: "npm-cache", title: "npm cache", path: "\(home)/.npm/_cacache",
+                safety: .safe, action: .trashContents, note: "Refilled on the next npm install"),
+            CacheEntry(
+                id: "yarn-cache", title: "Yarn cache", path: "\(home)/Library/Caches/Yarn",
+                safety: .safe, action: .trashContents, note: "Refilled on the next yarn install"),
             CacheEntry(
                 id: "playwright", title: "Playwright browsers",
                 path: "\(home)/Library/Caches/ms-playwright", safety: .review,
