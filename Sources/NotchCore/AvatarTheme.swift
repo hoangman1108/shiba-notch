@@ -73,7 +73,7 @@ public enum AvatarTheme: String, Sendable, CaseIterable {
         case .session(let phase, _): sprite(for: phase)
         case .failingCI: failingCISprite
         case .done: self == .shibapawpaw ? .shibaHorn : nil
-        case .shelf, .limit, nil: nil
+        case .limit, nil: nil
         }
     }
 }

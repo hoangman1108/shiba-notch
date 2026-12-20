@@ -7,8 +7,6 @@ public enum WingActivity: Equatable, Sendable {
     case done(count: Int)
     /// The user's own pull requests with failing CI on a commit the open Inbox has not shown.
     case failingCI(count: Int)
-    /// Files waiting on the shelf. The quietest activity: anything an agent does outranks it.
-    case shelf(count: Int)
     /// A plan limit that is running out while nothing else shows. With anything else on the
     /// wings, the limit is a ring around its glyph instead.
     case limit(percent: Int)
@@ -22,7 +20,6 @@ public enum WingActivity: Equatable, Sendable {
         for sessions: [AgentSession],
         finishedCount: Int = 0,
         failingCICount: Int = 0,
-        shelfCount: Int = 0,
         limitPercent: Int? = nil
     ) -> WingActivity? {
         for phase in needsUser {
@@ -33,7 +30,6 @@ public enum WingActivity: Equatable, Sendable {
         if failingCICount > 0 { return .failingCI(count: failingCICount) }
         let working = sessions.filter { $0.phase == .working }.count
         if working > 0 { return .session(phase: .working, count: working) }
-        if shelfCount > 0 { return .shelf(count: shelfCount) }
         return limitPercent.map { .limit(percent: $0) }
     }
 }

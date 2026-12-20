@@ -353,8 +353,6 @@ struct CollapsedNotchView: View {
                     .foregroundStyle(Theme.statusSuccess)
                     .frame(width: 10, height: 10)
                     .transition(.opacity)
-            case .shelf:
-                ShelfWingGlyph(size: 11).transition(.opacity)
             case .session, .failingCI, .limit, nil:
                 EmptyView()
             }
@@ -370,11 +368,9 @@ struct CollapsedNotchView: View {
             WingCount(count: count, color: Theme.statusSuccess)
         case .failingCI(let count) where count > 1:
             WingCount(count: count, color: Theme.statusDangerText)
-        case .shelf(let count) where count > 1:
-            WingCount(count: count, color: Theme.textSecondary)
         case .limit(let percent):
             LimitPercent(percent: percent)
-        case .session, .done, .failingCI, .shelf, nil:
+        case .session, .done, .failingCI, nil:
             EmptyView()
         }
     }
@@ -390,9 +386,6 @@ struct CollapsedNotchView: View {
         if case .done(let count) = activity { parts.append("\(count) just finished") }
         if case .failingCI(let count) = activity {
             parts.append("CI failing on \(count) pull request\(count == 1 ? "" : "s")")
-        }
-        if case .shelf(let count) = activity {
-            parts.append(count == 1 ? "1 file on the shelf" : "\(count) files on the shelf")
         }
         if sessions.isEmpty {
             parts.append("No Claude sessions")
@@ -461,8 +454,6 @@ struct CollapsedPillView: View {
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Theme.statusSuccess)
                     .transition(.opacity)
-            case .shelf:
-                ShelfWingGlyph(size: 12).transition(.opacity)
             case .session, .failingCI, .limit:
                 EmptyView()
             case nil:
@@ -482,8 +473,6 @@ struct CollapsedPillView: View {
             WingCount(count: count, color: Theme.statusSuccess)
         case .failingCI(let count):
             WingCount(count: count, color: Theme.statusDangerText)
-        case .shelf(let count):
-            WingCount(count: count, color: Theme.textSecondary)
         case .limit, nil:
             EmptyView()
         }
@@ -493,18 +482,6 @@ struct CollapsedPillView: View {
 extension PixelSprite {
     /// Shrinks a 24pt sprite to the 16pt that fits inside the limit ring.
     fileprivate var scaleInsideRing: CGFloat { PillMetrics.glyphSize / wingWidth }
-}
-
-/// The tray the wings show while files wait on the shelf.
-struct ShelfWingGlyph: View {
-    let size: CGFloat
-
-    var body: some View {
-        Image(systemName: "tray.full.fill")
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(Theme.statusAttention)
-            .frame(width: size + 2, height: size + 2)
-    }
 }
 
 private struct WingCount: View {
