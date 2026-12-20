@@ -86,6 +86,36 @@ import Testing
         #expect(items.map(\.id) == ["ci-o/r#2"])
     }
 
+    @Test func failingCISkipsDismissedSeenAndOtherPeoplesPRs() {
+        var dismissed = CIDismissals()
+        dismissed.dismiss(pr(1))
+        var seen = CIDismissals()
+        seen.dismiss(pr(2))
+        let prs = [
+            pr(1), pr(2), pr(3), pr(4, role: .reviewRequested), pr(5, draft: true),
+            pr(6, ci: .passing),
+        ]
+        let failing = InboxFeed.failingCI(in: prs, hiddenBy: dismissed, seen)
+        #expect(failing.map(\.number) == [3])
+        let pushed = InboxFeed.failingCI(in: [pr(2, sha: "b2")], hiddenBy: dismissed, seen)
+        #expect(pushed.map(\.number) == [2])
+    }
+
+    @Test func aRefreshWithoutCIStatusKeepsTheLastKnownOne() {
+        let before = [pr(1), pr(2, ci: .passing)]
+        let fetched = [pr(1, ci: .none, sha: nil), pr(2, sha: "b2"), pr(3, ci: .none, sha: nil)]
+        let kept = PRService.keepingKnownStatus(in: fetched, from: before)
+        #expect(kept.map(\.ciState) == [.failing, .failing, .none])
+        #expect(kept.map(\.headSha) == ["a1", "b2", nil])
+        #expect(InboxFeed.failingCI(in: kept, hiddenBy: CIDismissals()).map(\.number) == [1, 2])
+    }
+
+    @Test func aRefreshWithoutCIStatusDropsClosedPRsAndLeavesWatchedOnesAlone() {
+        let before = [pr(1), pr(2)]
+        let watched = pr(2, role: .watchedRepo, ci: .passing, sha: nil)
+        #expect(PRService.keepingKnownStatus(in: [watched], from: before) == [watched])
+    }
+
     @Test func dismissedCIReturnsOnANewCommit() {
         var dismissals = CIDismissals()
         dismissals.dismiss(pr(1, sha: "a1"))

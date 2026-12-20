@@ -239,11 +239,12 @@ struct LimitBanner: View {
         let reset = "Resets \(LimitReset.label(alert.window.resetsAt, now: Date()))."
         return [reset, alert.workingLabel].compactMap(\.self).joined(separator: " ")
     }
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
 
     var body: some View {
         HStack(spacing: 10) {
             if alert.isReached {
-                PixelSpriteView(sprite: .otterSleep, isAnimating: true)
+                PixelSpriteView(sprite: theme.sprite(for: .idle), playback: .loop)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
             } else {

@@ -8,7 +8,7 @@ struct WelcomeBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            PixelSpriteView(sprite: .beerDrink, isAnimating: true)
+            PixelSpriteView(sprite: .beerDrink, playback: .loop)
                 .frame(width: 32, height: 32)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

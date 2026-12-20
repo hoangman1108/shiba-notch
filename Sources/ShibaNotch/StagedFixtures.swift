@@ -26,7 +26,10 @@ enum StagedFixtures {
             state.inboxCompletions = [docsDone(now: now), webappDone(now: now)]
         case .finished:
             state.completions = [docsDone(now: now), webappDone(now: now)]
-        case .limit, .limitRing, .simulatorShutdown, .welcome, .update:
+        case .limitRing:
+            // Failing CI would outrank the working avatar inside the ring.
+            state.prs = []
+        case .limit, .simulatorShutdown, .welcome, .update:
             break
         }
         return state

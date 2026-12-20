@@ -41,7 +41,7 @@ struct WhatsNewSettingsView: View {
     private func picture(_ media: Changelog.Media) -> some View {
         switch media {
         case .sprite(let sprite):
-            PixelSpriteView(sprite: sprite, isAnimating: true)
+            PixelSpriteView(sprite: sprite, playback: .loop)
                 .frame(width: 48, height: 48)
                 .background(Theme.notchBackground, in: .rect(cornerRadius: 8))
                 .accessibilityHidden(true)

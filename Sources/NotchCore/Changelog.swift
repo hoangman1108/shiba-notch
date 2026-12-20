@@ -36,6 +36,13 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: nil, entries: [
+            Entry("Pick who plays the avatars in Settings → Appearance: Zoo keeps the animals, "
+                + "Shibapawpaw is one shiba in every role, down to the header and the empty "
+                + "tabs. In both, the collapsed notch now shows failing CI until you open the "
+                + "Inbox, and a new avatar there moves for a moment before it holds still.",
+                  pullRequest: 65, media: .sprite(.shibaLeash)),
+        ]),
         Release(version: "0.3.0", entries: [
             Entry("See your plan limits before you hit them. From 70% used, a ring around the "
                 + "notch's avatar fills up; the Sessions tab lists Claude's and Codex's 5-hour "

@@ -9,7 +9,9 @@ final class AppModel {
     private(set) var approvals: [PendingApproval] = [] {
         didSet { refreshCollapsedNotch() }
     }
-    private(set) var prs: [PullRequest] = []
+    private(set) var prs: [PullRequest] = [] {
+        didSet { if prs != oldValue { refreshCollapsedNotch() } }
+    }
     /// False until the first gh fetch answers, so the PRs tab does not claim there are none.
     private(set) var prsLoaded = false
     private(set) var prsRefreshing = false
@@ -59,7 +61,21 @@ final class AppModel {
         shaByPR: UserDefaults.standard.dictionary(forKey: AppModel.ciDismissalsKey)
             as? [String: String] ?? [:]
     ) {
-        didSet { UserDefaults.standard.set(ciDismissals.shaByPR, forKey: Self.ciDismissalsKey) }
+        didSet {
+            UserDefaults.standard.set(ciDismissals.shaByPR, forKey: Self.ciDismissalsKey)
+            refreshCollapsedNotch()
+        }
+    }
+    /// Failing CI the open Inbox has shown, so the collapsed notch stops announcing it.
+    @ObservationIgnored var seenFailingCI = CIDismissals(
+        shaByPR: UserDefaults.standard.dictionary(forKey: AppModel.seenFailingCIKey)
+            as? [String: String] ?? [:]
+    ) {
+        didSet {
+            guard seenFailingCI != oldValue else { return }
+            UserDefaults.standard.set(seenFailingCI.shaByPR, forKey: Self.seenFailingCIKey)
+            refreshCollapsedNotch()
+        }
     }
     private(set) var activityLog = ToolActivityLog()
     var panelTab: PanelTab = .sessions
@@ -254,6 +270,7 @@ final class AppModel {
     static let keepEmptyShelvesKey = "keepEmptyShelves"
     static let keepAgentFilesKey = "keepAgentFiles"
     static let ciDismissalsKey = "ciDismissals"
+    static let seenFailingCIKey = "seenFailingCI"
     static let limitRingHiddenKey = "limitRingHidden"
     static let announcedLimitsKey = "announcedPlanLimits"
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
@@ -282,6 +299,8 @@ final class AppModel {
         let limit = fullest.flatMap { $0.window.level == .normal ? nil : $0 }
         let activity = WingActivity.current(
             for: current, finishedCount: completions.entries.count,
+            failingCICount: InboxFeed.failingCI(
+                in: prs, hiddenBy: ciDismissals, seenFailingCI).count,
             shelfCount: shelves.fileCount, limitPercent: limit?.window.percent)
         let summary = CollapsedNotchView.spokenSummary(
             current, activity: activity, limit: limit)
@@ -621,17 +640,19 @@ final class AppModel {
 
     private func refreshPRs(service: PRService, repos: [String]) async {
         do {
-            let fetched = try await service.fetch(watchedRepos: repos)
+            let fetched = PRService.keepingKnownStatus(
+                in: try await service.fetch(watchedRepos: repos), from: prs)
             guard !Task.isCancelled else { return }
             prs = fetched
             ciDismissals.prune(keeping: fetched)
+            seenFailingCI.prune(keeping: fetched)
             prsLoaded = true
             prsRefreshing = false
             prError = nil
         } catch {
             guard !Task.isCancelled else { return }
             if case let .partial(pullRequests, _)? = error as? PRServiceError {
-                prs = pullRequests
+                prs = PRService.keepingKnownStatus(in: pullRequests, from: prs)
             }
             prsLoaded = true
             prsRefreshing = false

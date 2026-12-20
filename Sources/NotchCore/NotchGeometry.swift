@@ -54,22 +54,29 @@ public enum PillMetrics {
     public static let shadowMargin: CGFloat = 16
 
     /// A count shows only past one, matching the notch's trailing wing.
-    public static func width(for activity: WingActivity?) -> CGFloat {
-        let glyphRow = 2 * horizontalInset + glyphSize
+    public static func width(for activity: WingActivity?, theme: AvatarTheme) -> CGFloat {
+        let glyphRow = 2 * horizontalInset + glyphWidth(for: activity, theme: theme)
         if case .limit = activity { return glyphRow + spacing + percentWidth }
         return showsCount(activity) ? glyphRow + spacing + countWidth : glyphRow
     }
 
+    /// The 24px sprites need 24pt: at 16pt they would round down to one device pixel per pixel.
+    public static func glyphWidth(for activity: WingActivity?, theme: AvatarTheme) -> CGFloat {
+        theme.wingSprite(for: activity)?.wingWidth ?? glyphSize
+    }
+
     public static func showsCount(_ activity: WingActivity?) -> Bool {
         switch activity {
-        case .session(_, let count), .done(let count), .shelf(let count): count > 1
+        case .session(_, let count), .done(let count), .failingCI(let count), .shelf(let count):
+            count > 1
         case .limit, nil: false
         }
     }
 }
 
 public struct NotchGeometry: Equatable, Sendable {
-    // 10pt outer inset + 16pt avatar + 12pt clear of the camera housing.
+    // 10pt outer inset + 16pt avatar + 12pt clear of the camera housing; a 24pt one sits 7pt in
+    // and keeps 7pt clear.
     public static let wingWidth: CGFloat = 38
     public static let expandedSize = CGSize(width: 560, height: 420)
     public static let bannerMinWidth: CGFloat = 500
@@ -159,8 +166,8 @@ public struct NotchGeometry: Equatable, Sendable {
 
     /// Dots go on wings beside the notch: pixels under the camera housing are not visible.
     /// A pill always shows, so the pointer has something to hover while nothing runs.
-    public func collapsedWidth(for activity: WingActivity?) -> CGFloat {
-        if isPill { return PillMetrics.width(for: activity) }
+    public func collapsedWidth(for activity: WingActivity?, theme: AvatarTheme) -> CGFloat {
+        if isPill { return PillMetrics.width(for: activity, theme: theme) }
         return notchSize.width + (activity != nil ? 2 * Self.wingWidth : 0)
     }
 
@@ -179,7 +186,7 @@ public struct NotchGeometry: Equatable, Sendable {
     }
 
     public var bannerWidth: CGFloat {
-        let widest = collapsedWidth(for: .session(phase: .working, count: 2))
+        let widest = collapsedWidth(for: .session(phase: .working, count: 2), theme: .zoo)
         return min(expandedWidth, max(Self.bannerMinWidth, widest))
     }
 

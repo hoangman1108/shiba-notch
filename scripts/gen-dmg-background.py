@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-DOG = ROOT / "design" / "sprites" / "dachshund-run.json"
+SPRITES = ROOT / "design" / "sprites"
 OUT = ROOT / "design" / "dmg"
 FONT = "/System/Library/Fonts/SFNS.ttf"
 SIZE = (680, 452)
@@ -25,15 +25,15 @@ SKY = "#d9effb"
 GRASS = "#8cc152"
 ARROW = "#3f6b2a"
 INK = "#1c3110"
-GROUND_TOP = 290
+GROUND_TOP = 316
 
 # x, y, width, height in points.
 CLOUDS = [(40, 40, 72, 16), (56, 24, 32, 16), (560, 56, 80, 16), (584, 40, 40, 16)]
 # x, top of each 8 pt blade.
 BLADES = [
-    (16, 274), (24, 282), (48, 282), (88, 274), (96, 266), (104, 282), (264, 282), (272, 274),
-    (336, 282), (392, 274), (400, 282), (424, 282), (592, 274), (600, 266), (608, 282),
-    (640, 282), (656, 274),
+    (16, 300), (24, 308), (48, 308), (88, 300), (96, 292), (104, 308), (264, 308), (272, 300),
+    (336, 308), (392, 300), (400, 308), (424, 308), (592, 300), (600, 292), (608, 308),
+    (640, 308), (656, 300),
 ]  # fmt: skip
 # The arrow in 8 pt cells from ARROW_ORIGIN.
 ARROW_ORIGIN = (272, 128)
@@ -41,9 +41,17 @@ ARROW_CELLS = [
     (0, 2, 2, 1), (3, 2, 2, 1), (6, 2, 2, 1), (9, 2, 2, 1), (12, 2, 4, 1), (14, 1, 1, 3),
     (13, 0, 1, 1), (13, 4, 1, 1),
 ]  # fmt: skip
-DOG_ORIGIN = (272, 230)
-DOG_PIXEL = 6
-DOG_FRAME = 1
+# Everyone stands on the grass; the runners face right, toward Applications.
+# sprite, frame, x, points per pixel, mirrored, empty rows under its feet.
+CAST = [
+    ("otter-sleep", 0, 28, 4, False, 0),
+    ("shiba-horn", 0, 112, 4, False, 1),
+    ("rabbit-run", 0, 232, 4, False, 2),
+    ("dachshund-run", 1, 318, 4, True, 0),
+    ("shiba-run", 0, 420, 4, False, 2),
+    ("cat-plead", 0, 506, 4, False, 1),
+    ("lily-bloom", 0, 584, 3, False, 0),
+]
 
 TITLE = "Drag ShibaNotch to Applications"
 HELP = "First open blocked? System Settings › Privacy & Security › Open Anyway"
@@ -72,17 +80,17 @@ def render(scale):
     for x, y, width, height in ARROW_CELLS:
         box(ARROW_ORIGIN[0] + x * 8, ARROW_ORIGIN[1] + y * 8, width * 8, height * 8, ARROW)
 
-    sprite = json.loads(DOG.read_text())
-    for row, cells in enumerate(sprite["frames"][DOG_FRAME]):
-        # The sprite faces left; reversed, it runs toward Applications.
-        for column, key in enumerate(reversed(cells)):
-            if color := sprite["palette"][key]:
-                x = DOG_ORIGIN[0] + column * DOG_PIXEL
-                box(x, DOG_ORIGIN[1] + row * DOG_PIXEL, DOG_PIXEL, DOG_PIXEL, color)
+    for name, frame, left, size, mirrored, empty_rows in CAST:
+        sprite = json.loads((SPRITES / f"{name}.json").read_text())
+        top = GROUND_TOP - (sprite["height"] - empty_rows) * size
+        for row, cells in enumerate(sprite["frames"][frame]):
+            for column, key in enumerate(reversed(cells) if mirrored else cells):
+                if color := sprite["palette"][key]:
+                    box(left + column * size, top + row * size, size, size, color)
 
     middle = SIZE[0] * scale / 2
-    draw.text((middle, 327 * scale), TITLE, INK, font(24 * scale, "Bold"), anchor="mm")
-    draw.text((middle, 357 * scale), HELP, INK, font(13 * scale, "Regular"), anchor="mm")
+    draw.text((middle, 353 * scale), TITLE, INK, font(24 * scale, "Bold"), anchor="mm")
+    draw.text((middle, 383 * scale), HELP, INK, font(13 * scale, "Regular"), anchor="mm")
     return image
 
 

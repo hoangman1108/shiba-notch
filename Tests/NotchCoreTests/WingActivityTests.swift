@@ -63,6 +63,17 @@ struct WingDoneTests {
         #expect(WingActivity.current(for: [], finishedCount: 1) == .done(count: 1))
     }
 
+    @Test func failingCIRanksUnderAFinishedTurnAndAboveWork() {
+        let working = [session("a", .working)]
+        #expect(WingActivity.current(for: working, finishedCount: 1, failingCICount: 2)
+            == .done(count: 1))
+        #expect(WingActivity.current(for: working, failingCICount: 2) == .failingCI(count: 2))
+        #expect(WingActivity.current(for: [session("b", .needsInput)], failingCICount: 2)
+            == .session(phase: .needsInput, count: 1))
+        #expect(WingActivity.current(for: [], failingCICount: 1, shelfCount: 3)
+            == .failingCI(count: 1))
+    }
+
     @Test func shelfShowsOnlyWhenNothingElseDoes() {
         #expect(WingActivity.current(for: [], shelfCount: 3) == .shelf(count: 3))
         #expect(WingActivity.current(for: [session("a", .idle)], shelfCount: 1) == .shelf(count: 1))

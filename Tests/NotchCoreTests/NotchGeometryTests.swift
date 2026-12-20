@@ -57,7 +57,7 @@ struct NotchGeometryTests {
         let geometry = try choose([external])
         #expect(geometry.topInset == 1)
         let pill = geometry.visibleRect(
-            width: geometry.collapsedWidth(for: nil), height: geometry.collapsedHeight)
+            width: geometry.collapsedWidth(for: nil, theme: .zoo), height: geometry.collapsedHeight)
         #expect(pill.maxY == 1079)
         #expect(pill.minY == 1057)
         #expect(pill.minY > external.visibleFrame.maxY)
@@ -77,20 +77,29 @@ struct NotchGeometryTests {
 
     @Test func pillWidthFollowsItsContent() throws {
         let geometry = try choose([external])
-        let idle = geometry.collapsedWidth(for: nil)
-        let one = geometry.collapsedWidth(for: .session(phase: .working, count: 1))
-        let three = geometry.collapsedWidth(for: .session(phase: .working, count: 3))
-        let done = geometry.collapsedWidth(for: .done(count: 2))
+        let idle = geometry.collapsedWidth(for: nil, theme: .zoo)
+        let one = geometry.collapsedWidth(for: .session(phase: .working, count: 1), theme: .zoo)
+        let three = geometry.collapsedWidth(for: .session(phase: .working, count: 3), theme: .zoo)
+        let done = geometry.collapsedWidth(for: .done(count: 2), theme: .zoo)
         #expect(idle == 32)
         #expect(one == idle)
         #expect(three == 50)
         #expect(done == three)
     }
 
+    @Test func pillGrowsForA24PixelSprite() throws {
+        let geometry = try choose([external])
+        let ci = WingActivity.failingCI(count: 1)
+        #expect(geometry.collapsedWidth(for: ci, theme: .zoo) == 40)
+        #expect(geometry.collapsedWidth(for: ci, theme: .shibapawpaw) == 32)
+        #expect(geometry.collapsedWidth(for: .done(count: 1), theme: .zoo) == 32)
+        #expect(geometry.collapsedWidth(for: .done(count: 2), theme: .shibapawpaw) == 58)
+    }
+
     @Test func notchWidensOnlyForActivity() throws {
         let geometry = try choose([builtIn])
-        #expect(geometry.collapsedWidth(for: nil) == 185)
-        #expect(geometry.collapsedWidth(for: .done(count: 1)) == CGFloat(185 + 2 * 38))
+        #expect(geometry.collapsedWidth(for: nil, theme: .zoo) == 185)
+        #expect(geometry.collapsedWidth(for: .done(count: 1), theme: .zoo) == CGFloat(185 + 2 * 38))
     }
 
     @Test func pillUsesItsOwnHeights() throws {

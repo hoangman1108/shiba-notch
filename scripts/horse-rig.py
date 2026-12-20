@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""Write design/sprites/horse-carousel.json: white dot-matrix horses galloping round an oval.
+"""Write design/sprites/{horse,shiba}-carousel.json: dot-matrix animals galloping round an oval.
 
 Usage: python3 -I scripts/horse-rig.py, then scripts/gen-sprites.py and render-sprites.py.
 
-Each horse is a handful of capsules (round-ended tubes) posed per gallop phase. Every frame
-turns each horse to face along the track, projects it flat (a capsule projects to a 2D capsule)
+Each animal is a handful of capsules (round-ended tubes) posed per gallop phase. Every frame
+turns each one to face along the track, projects it flat (a capsule projects to a 2D capsule)
 and fills the union of those shapes, every covered cell one dot. Edge cells that are only partly
 covered draw by chance, so the outline breaks up like stippling, and the tail and mane thin out
 toward their tips. One model gives every view angle, so the side, back, front and
-three-quarter views stay consistent round the ring.
+three-quarter views stay consistent round the ring. The shibas share the horses' track and gait.
 
-Horse space: x forward, y up, z to the horse's left; one unit is about the barrel length.
+Body space: x forward, y up, z to the animal's left; one unit is about the barrel length.
 """
 
 import json
 import math
+from itertools import pairwise
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "design" / "sprites" / "horse-carousel.json"
-PALETTE_SOURCE = ROOT / "design" / "sprites" / "rabbit-run.json"
+SPRITES = ROOT / "design" / "sprites"
+PALETTE_SOURCE = SPRITES / "rabbit-run.json"
 INK = "G"
 
 COLS, ROWS = 160, 78
@@ -127,6 +128,10 @@ def at_depth(caps, z):
     return [((a[0], a[1], z), (b[0], b[1], z), r0, r1) for a, b, r0, r1 in caps]
 
 
+def lifted(caps, bob):
+    return [((a[0], a[1] + bob, a[2]), (b[0], b[1] + bob, b[2]), r0, r1) for a, b, r0, r1 in caps]
+
+
 def horse(t):
     """(solid, frayed) 3D capsules for gait phase t in [0, 1); frayed parts thin to the tips."""
     nod = 0.06 * math.sin(2 * math.pi * t + 0.8)
@@ -142,16 +147,45 @@ def horse(t):
     solid = at_depth(body(hx, hy) + root, 0) + width + legs
     frayed = at_depth(mane(t, hx, hy) + strands, 0)
     bob = 0.04 * math.sin(2 * math.pi * t)
+    return lifted(solid, bob), lifted(frayed, bob)
 
-    def lifted(caps):
-        return [((a[0], a[1] + bob, a[2]), (b[0], b[1] + bob, b[2]), r0, r1)
-                for a, b, r0, r1 in caps]
 
-    return lifted(solid), lifted(frayed)
+def shiba_leg(phase, hip, bend):
+    swing, fold = leg_cycle(phase)
+    lower = swing - bend - 1.3 * fold
+    return chain(hip, [
+        (0.27, swing + bend, 0.115, 0.07),
+        (0.25, lower, 0.062, 0.05),
+        (0.08, lower + 0.9, 0.055, 0.055),
+    ])
+
+
+def shiba(t):
+    """As horse(t): a short thick body, pointed ears and a curled tail, with nothing frayed."""
+    nod = 0.05 * math.sin(2 * math.pi * t + 0.8)
+    hx, hy = 0.50, 1.27 - nod
+    curl = [(-0.46, 0.92), (-0.60, 1.12), (-0.54, 1.33), (-0.34, 1.38), (-0.22, 1.24),
+            (-0.32, 1.15)]
+    middle = [
+        ((-0.34, 0.82), (0.20, 0.84), 0.20, 0.23),
+        ((0.26, 0.90), (hx - 0.06, hy - 0.06), 0.20, 0.18),
+        ((hx + 0.10, hy - 0.08), (hx + 0.25, hy - 0.09), 0.11, 0.085),
+    ] + [(a, b, 0.065, 0.065) for a, b in pairwise(curl)]
+    # Skull, chest and rump as wide as they are deep, so the dog has body seen end-on.
+    width = [((x, y, 0.07), (x, y, -0.07), r, r)
+             for x, y, r in ((hx, hy, 0.205), (0.2, 0.84, 0.2), (-0.34, 0.82, 0.18))]
+    ears = [((hx - 0.04 + z / 2, hy + 0.14, z), (hx - 0.06 + z / 2, hy + 0.36, z * 1.25),
+             0.08, 0.012) for z in (0.14, -0.14)]
+    hind, front = (-0.34, 0.74), (0.22, 0.72)
+    legs = (at_depth(shiba_leg(t % 1, hind, 0.25), 0.12)
+            + at_depth(shiba_leg((t - 0.1) % 1, hind, 0.25), -0.12)
+            + at_depth(shiba_leg((t - 0.35) % 1, front, 0), -0.11)
+            + at_depth(shiba_leg((t - 0.45) % 1, front, 0), 0.11))
+    return lifted(at_depth(middle, 0) + width + ears + legs, 0.05 * math.sin(2 * math.pi * t)), []
 
 
 class View:
-    """Places one horse on the track: turned along it, shrunk with distance, projected flat."""
+    """Places one animal on the track: turned along it, shrunk with distance, projected flat."""
 
     def __init__(self, theta):
         self.tx, self.tz = TRACK_RX * math.cos(theta), TRACK_RZ * math.sin(theta)
@@ -208,8 +242,8 @@ def cell_range(caps, left, top):
             range(max(0, first_row - 1), min(ROWS, last_row + 2)))
 
 
-def draw_horse(grid, view, gait, index, origin):
-    solid, frayed = (view.flatten(caps) for caps in horse(gait))
+def draw_animal(grid, view, body, index, origin):
+    solid, frayed = (view.flatten(caps) for caps in body)
     left, top = origin
     cols, rows = cell_range(solid + frayed, left, top)
     for row in rows:
@@ -226,23 +260,23 @@ def draw_horse(grid, view, gait, index, origin):
                 grid[row][col] = INK
 
 
-def frame(index, origin):
+def frame(animal, index, origin):
     grid = [["."] * COLS for _ in range(ROWS)]
     spacing = 2 * math.pi / HORSES
-    gait = ((index + GAIT_SHIFT) % GAIT) / GAIT
+    body = animal(((index + GAIT_SHIFT) % GAIT) / GAIT)
     for k in range(HORSES):
         theta = -math.pi / 2 + k * spacing + spacing * index / LOOP
-        draw_horse(grid, View(theta), gait, index, origin)
+        draw_animal(grid, View(theta), body, index, origin)
     return ["".join(row) for row in grid]
 
 
-def grid_origin():
+def grid_origin(animal):
     """Top-left corner centred on everything the ring ever draws, so no frame clips."""
     lows, highs = [], []
     for k in range(HORSES * 4):
         view = View(2 * math.pi * k / (HORSES * 4))
         for g in range(GAIT):
-            for caps in horse(g / GAIT):
+            for caps in animal(g / GAIT):
                 for (_, ay), (_, by), r0, r1 in view.flatten(caps):
                     lows.append(min(ay - r0, by - r1))
                     highs.append(max(ay + r0, by + r1))
@@ -251,18 +285,21 @@ def grid_origin():
 
 
 def main():
-    origin = grid_origin()
     palette = json.loads(PALETTE_SOURCE.read_text())["palette"]
-    sprite = {
-        "name": "horse-carousel",
-        "width": COLS,
-        "height": ROWS,
-        "fps": FPS,
-        "palette": palette,
-        "frames": [frame(index, origin) for index in range(LOOP)],
-    }
-    OUT.write_text(json.dumps(sprite, indent=2) + "\n")
-    print(OUT.relative_to(ROOT))
+    for animal in (horse, shiba):
+        name = f"{animal.__name__}-carousel"
+        origin = grid_origin(animal)
+        sprite = {
+            "name": name,
+            "width": COLS,
+            "height": ROWS,
+            "fps": FPS,
+            "palette": palette,
+            "frames": [frame(animal, index, origin) for index in range(LOOP)],
+        }
+        out = SPRITES / f"{name}.json"
+        out.write_text(json.dumps(sprite, indent=2) + "\n")
+        print(out.relative_to(ROOT))
 
 
 if __name__ == "__main__":

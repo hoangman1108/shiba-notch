@@ -1,3 +1,5 @@
+import CoreGraphics
+
 /// A 24-bit sRGB color from the shared sprite palette.
 public struct PixelColor: Sendable, Equatable {
     public let red: UInt8
@@ -28,6 +30,9 @@ public struct PixelSprite: Sendable, Equatable {
 
     public var palette: [Character: PixelColor] { Self.palette }
 
+    /// Its width on the collapsed notch: one point per pixel, two device pixels on a 2x display.
+    public var wingWidth: CGFloat { CGFloat(width) }
+
     /// The same animation facing the other way. Named apart because rendered frames are cached
     /// by name.
     public var mirrored: PixelSprite {
@@ -47,18 +52,6 @@ public struct PixelSprite: Sendable, Equatable {
     }
 }
 
-extension AgentPhase {
-    /// Ended has no animal of its own: it shows the sleeping otter, held still by the view.
-    public var sprite: PixelSprite {
-        switch self {
-        case .working: .rabbitRun
-        case .waitingForApproval: .catPlead
-        case .needsInput: .shibaAsk
-        case .idle, .ended: .otterSleep
-        }
-    }
-}
-
 /// How avatars are drawn. Stored in UserDefaults under `defaultsKey`, so
 /// `defaults write dev.shiba.notch avatarStyle dots` switches it too.
 public enum AvatarStyle: String, Sendable, CaseIterable {
@@ -68,8 +61,8 @@ public enum AvatarStyle: String, Sendable, CaseIterable {
     public static let defaultsKey = "avatarStyle"
 }
 
-/// The art that marks a finished turn: the dark martini (yang, the default) or the bright lily
-/// (yin). Stored in UserDefaults under `defaultsKey`, so
+/// The art that marks a finished turn in the Zoo theme: the dark martini (yang, the default) or
+/// the bright lily (yin). Stored in UserDefaults under `defaultsKey`, so
 /// `defaults write dev.shiba.notch finishedMood bright` switches it too.
 public enum FinishedMood: String, Sendable, CaseIterable {
     case dark
@@ -88,8 +81,9 @@ public enum FinishedMood: String, Sendable, CaseIterable {
 extension PixelSprite {
     /// Keys the art uses as drawn lines. With the silhouette edge they form the dot outline.
     static let lineKeys: Set<Character> = ["K", "G", "r"]
-    /// Keys that keep their color in the dot style: the z, the ?, the water and the pink blush.
-    static let accentKeys: Set<Character> = ["Z", "V", "P"]
+    /// Keys that keep their color in the dot style: the z, the ?, the water, the pink blush
+    /// and the red leash.
+    static let accentKeys: Set<Character> = ["Z", "V", "P", "R"]
     public static let dotKey: Character = "S"
     /// Eyes and noses: inked as solid blocks in the dot color, so a nose reads heavier than the
     /// outline the way it does in a line-drawn face.

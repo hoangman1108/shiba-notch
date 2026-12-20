@@ -5,6 +5,8 @@ public enum WingActivity: Equatable, Sendable {
     case session(phase: AgentPhase, count: Int)
     /// Turns that finished moments ago, while their completions are still queued.
     case done(count: Int)
+    /// The user's own pull requests with failing CI on a commit the open Inbox has not shown.
+    case failingCI(count: Int)
     /// Files waiting on the shelf. The quietest activity: anything an agent does outranks it.
     case shelf(count: Int)
     /// A plan limit that is running out while nothing else shows. With anything else on the
@@ -15,9 +17,11 @@ public enum WingActivity: Equatable, Sendable {
 
     /// `finishedCount` ranks below anything that needs the user and above work in progress:
     /// it lasts seconds, and below .working it would rarely show while other agents run.
+    /// Failing CI ranks right under it for the same reason, and leaves once the Inbox is opened.
     public static func current(
         for sessions: [AgentSession],
         finishedCount: Int = 0,
+        failingCICount: Int = 0,
         shelfCount: Int = 0,
         limitPercent: Int? = nil
     ) -> WingActivity? {
@@ -26,6 +30,7 @@ public enum WingActivity: Equatable, Sendable {
             if count > 0 { return .session(phase: phase, count: count) }
         }
         if finishedCount > 0 { return .done(count: finishedCount) }
+        if failingCICount > 0 { return .failingCI(count: failingCICount) }
         let working = sessions.filter { $0.phase == .working }.count
         if working > 0 { return .session(phase: .working, count: working) }
         if shelfCount > 0 { return .shelf(count: shelfCount) }

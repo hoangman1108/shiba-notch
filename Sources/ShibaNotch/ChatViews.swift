@@ -280,9 +280,11 @@ struct ChatField: View {
 }
 
 private struct ChatEmptyState: View {
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
+
     var body: some View {
         VStack(spacing: 10) {
-            PixelSpriteView(sprite: .dachshundRun, isAnimating: false)
+            PixelSpriteView(sprite: theme.runner, playback: .still)
                 .frame(width: 48, height: 24)
                 .accessibilityHidden(true)
             Text("Ask a quick question, or about a project")

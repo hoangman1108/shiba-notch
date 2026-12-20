@@ -29,7 +29,7 @@ struct HeaderBand: View {
     private var identity: some View {
         let parts = model.headerSummaryParts
         return HStack(spacing: 8) {
-            LogoMark()
+            LogoMark(working: model.workingCount)
             ViewThatFits(in: .horizontal) {
                 summary(parts.isEmpty ? HeaderSummary.quiet : parts.joined(separator: " · "))
                 summary(parts.first ?? HeaderSummary.quiet)
@@ -51,27 +51,41 @@ struct HeaderBand: View {
     }
 }
 
-/// A dachshund chasing an iced matcha, or a beer in the hours set in Settings. The header only
+/// The theme's dog chasing an iced matcha, or a beer in the hours set in Settings; with a crowd of
+/// agents at work, Shibapawpaw's shiba runs round the drink instead. The header only
 /// exists while the panel is expanded, so the run cycle never plays behind a collapsed notch.
 private struct LogoMark: View {
+    let working: Int
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
     @AppStorage(HeaderDrink.beerFromKey) private var beerFrom = HeaderDrink.defaultBeerFrom
     @AppStorage(HeaderDrink.beerUntilKey) private var beerUntil = HeaderDrink.defaultBeerUntil
 
+    // 1.5pt per art pixel (3 device pixels at 2x) makes the 10-row sprites cap-height tall.
+    private static let pointsPerPixel: CGFloat = 1.5
+
     var body: some View {
-        // 1.5pt per art pixel (3 device pixels at 2x) makes the 10-row sprites cap-height tall.
-        HStack(spacing: 3) {
-            TimelineView(.everyMinute) { context in
-                PixelSpriteView(
-                    sprite: HeaderDrink.sprite(
-                        at: context.date, beerFrom: beerFrom, beerUntil: beerUntil),
-                    isAnimating: false
-                )
+        TimelineView(.everyMinute) { context in
+            let isBeer = HeaderDrink.isBeerTime(
+                at: context.date, beerFrom: beerFrom, beerUntil: beerUntil)
+            if let circle = theme.circleSprite(working: working, isBeer: isBeer) {
+                // 22 rows at 1.5pt would be taller than the pill's header.
+                sprite(circle, playback: .loop, scale: 1)
+            } else {
+                HStack(spacing: 3) {
+                    sprite(isBeer ? .beerMug : .matchaCup, playback: .still)
+                    sprite(theme.runner, playback: .loop)
+                }
             }
-            .frame(width: 12, height: 15)
-            PixelSpriteView(sprite: .dachshundRun, isAnimating: true)
-                .frame(width: 30, height: 15)
         }
         .accessibilityHidden(true)
+    }
+
+    private func sprite(
+        _ sprite: PixelSprite, playback: PixelSpriteView.Playback,
+        scale: CGFloat = LogoMark.pointsPerPixel
+    ) -> some View {
+        PixelSpriteView(sprite: sprite, playback: playback)
+            .frame(width: CGFloat(sprite.width) * scale, height: CGFloat(sprite.height) * scale)
     }
 }
 

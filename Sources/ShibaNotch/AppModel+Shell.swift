@@ -15,6 +15,10 @@ extension AppModel {
         HeaderSummary.parts(sessions: sessions, approvals: approvals)
     }
 
+    var workingCount: Int {
+        sessions.count { $0.phase == .working }
+    }
+
     var isAnyoneWaiting: Bool {
         !approvals.isEmpty
             || sessions.contains { $0.phase == .waitingForApproval || $0.phase == .needsInput }
@@ -78,6 +82,12 @@ extension AppModel {
 
     func dismissFailingCI(_ pr: PullRequest) {
         ciDismissals.dismiss(pr)
+    }
+
+    func markFailingCISeen() {
+        var seen = seenFailingCI
+        InboxFeed.failingCI(in: prs, hiddenBy: ciDismissals).forEach { seen.dismiss($0) }
+        seenFailingCI = seen
     }
 
     func openPullRequest(_ pr: PullRequest) {

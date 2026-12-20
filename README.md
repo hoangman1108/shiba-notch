@@ -41,6 +41,8 @@ https://github.com/user-attachments/assets/cc95c92a-5c30-4a0c-8828-d5a3b01dfd37
 
 Collapsed, ShibaNotch is the notch. Two small wings grow out of it only while something is going
 on: the left one shows the session that most needs you, the right one how many share that state.
+A new avatar moves for a second or two, then holds still. A turn that finished shows for a few
+seconds, and failing CI on your own pull requests stays until you open the Inbox.
 Hover the notch, or press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd>, to open the panel.
 On a display without a notch, a small pill in the middle of the menu bar shows the same avatar
 and count, and the panel opens from it.
@@ -190,36 +192,68 @@ list before you click.
 Every session gets a pixel avatar for its state, so you can read the notch from across the desk.
 The label always repeats the state, so color and motion are never the only signal.
 
-<table align="center">
-  <tr>
-    <td align="center"><img src="docs/images/sprite-rabbit-run.gif" height="64" alt=""><br><sub>Working</sub></td>
-    <td align="center"><img src="docs/images/sprite-cat-plead.gif" height="64" alt=""><br><sub>Waiting for approval</sub></td>
-    <td align="center"><img src="docs/images/sprite-shiba-ask.gif" height="64" alt=""><br><sub>Needs input</sub></td>
-    <td align="center"><img src="docs/images/sprite-otter-sleep.gif" height="64" alt=""><br><sub>Idle</sub></td>
-  </tr>
-</table>
-
-A finished turn gets a drink of its own. **Dark** (the default) is a martini with bobbing
-olives; **Bright** is a pink lily swaying on its stem. A failing CI run gets a glinting chili.
-The first-open banner pours a beer that sways and drains to the last drop.
-Up in the header, the dachshund chases an iced matcha by day and a beer from 4 pm to 9 am;
-Settings → **Appearance** changes both hours.
+Two themes can play the part. **Zoo** (the default) has a different animal for each state;
+**Shibapawpaw** is one shiba with a lot of feelings. Switch between them in Settings →
+**Appearance**.
 
 <table align="center">
   <tr>
-    <td align="center"><img src="docs/images/sprite-martini-olive.gif" height="64" alt=""><br><sub>Finished, Dark</sub></td>
-    <td align="center"><img src="docs/images/sprite-lily-bloom.gif" height="64" alt=""><br><sub>Finished, Bright</sub></td>
-    <td align="center"><img src="docs/images/sprite-chili-pepper.gif" height="64" alt=""><br><sub>CI failing</sub></td>
-    <td align="center"><img src="docs/images/sprite-beer-drink.gif" height="64" alt=""><br><sub>First open</sub></td>
-    <td align="center"><img src="docs/images/sprite-matcha-cup.png" height="64" alt=""><br><sub>Day</sub></td>
-    <td align="center"><img src="docs/images/sprite-beer-mug.png" height="64" alt=""><br><sub>Evening</sub></td>
+    <th></th>
+    <th><sub>Working</sub></th>
+    <th><sub>Waiting for approval</sub></th>
+    <th><sub>Needs input</sub></th>
+    <th><sub>Idle</sub></th>
+    <th><sub>Finished</sub></th>
+    <th><sub>CI failing</sub></th>
+  </tr>
+  <tr>
+    <th align="left">Zoo</th>
+    <td align="center"><img src="docs/images/sprite-rabbit-run.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-cat-plead.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-shiba-ask.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-otter-sleep.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-martini-olive.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-chili-pepper.gif" height="48" alt=""></td>
+  </tr>
+  <tr>
+    <th align="left">Shibapawpaw</th>
+    <td align="center"><img src="docs/images/sprite-shiba-run.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-shiba-leash.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-shiba-ask.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-shiba-sleep.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-shiba-horn.gif" height="48" alt=""></td>
+    <td align="center"><img src="docs/images/sprite-shiba-droop.gif" height="48" alt=""></td>
   </tr>
 </table>
+
+In Zoo, a finished turn gets a drink of its own: **Dark** (the default) is a martini with bobbing
+olives, and **Bright** is a pink lily swaying on its stem. Shibapawpaw always blows the trumpet.
+The first-open banner pours a beer that sways and drains to the last drop. Up in the header, the
+dachshund or the shiba chases an iced matcha by day and a beer from 4 pm to 9 am; Settings →
+**Appearance** changes both hours. With three or more agents working, the shiba runs round the
+drink. An empty Sessions tab or Inbox gets a carousel of horses, or of shibas.
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/images/sprite-lily-bloom.gif" height="48" alt=""><br><sub>Finished, Bright (Zoo)</sub></td>
+    <td align="center"><img src="docs/images/sprite-beer-drink.gif" height="48" alt=""><br><sub>First open</sub></td>
+    <td align="center"><img src="docs/images/sprite-matcha-cup.png" height="48" alt=""><br><sub>Day</sub></td>
+    <td align="center"><img src="docs/images/sprite-beer-mug.png" height="48" alt=""><br><sub>Evening</sub></td>
+    <td align="center"><img src="docs/images/sprite-shiba-circle-matcha.gif" height="48" alt=""><br><sub>Three agents, day</sub></td>
+    <td align="center"><img src="docs/images/sprite-shiba-circle-beer.gif" height="48" alt=""><br><sub>Three agents, evening</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/sprite-shiba-carousel.gif" width="320" alt="Eight shibas, drawn in gray pixels, gallop round an oval."><br>
+  <sub>Nothing to show, in Shibapawpaw. The app draws them as white dots.</sub>
+</p>
 
 Settings (<kbd>⌘</kbd><kbd>,</kbd> from the paw menu) has a sidebar with General, Appearance,
-Agents and What's new. **Appearance** switches the avatars between **Pixel** and **Dots** and the
-Finished mood between **Dark** and **Bright**, and picks the menu bar icon. In Dots, the martini,
-the lily and the chili draw as a halftone. Reduce Motion keeps every avatar still.
+Agents and What's new. **Appearance** picks the theme, switches the avatars between **Pixel** and
+**Dots** and Zoo's Finished mood between **Dark** and **Bright**, and picks the menu bar icon. In
+Dots, the martini, the lily and the chili draw as a halftone. Reduce Motion keeps every avatar
+still.
 
 ## Requirements
 
@@ -411,7 +445,7 @@ For each release:
 - `scripts/readme-shots.sh` re-renders every image in `docs/images` from the real panel views,
   fed the made-up sessions in `Sources/ShibaNotch/StagedFixtures.swift`. It needs `ffmpeg` for the
   sprite GIFs and leaves a running ShibaNotch alone.
-- `scripts/gen-dmg-background.py` draws the disk image's window from the dachshund sprite;
+- `scripts/gen-dmg-background.py` draws the disk image's window, with the cast on the grass;
   `scripts/dmg-settings.py` places the icons on it.
 - Sprites live as JSON in `design/sprites`; `scripts/gen-sprites.py` turns them into Swift. A
   sprite with a `halftone` map (palette key to dot size, 0 to 1) draws as a halftone in the Dots

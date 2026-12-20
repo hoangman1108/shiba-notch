@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AppearanceSettingsView: View {
     @AppStorage(MenuBarIcon.defaultsKey) private var menuBarIcon: MenuBarIcon = .shiba
+    @AppStorage(AvatarTheme.defaultsKey) private var theme: AvatarTheme = .zoo
     @AppStorage(AvatarStyle.defaultsKey) private var avatarStyle: AvatarStyle = .pixel
     @AppStorage(FinishedMood.defaultsKey) private var finishedMood: FinishedMood = .dark
     @AppStorage(HeaderDrink.beerFromKey) private var beerFrom = HeaderDrink.defaultBeerFrom
@@ -26,6 +27,11 @@ struct AppearanceSettingsView: View {
                 .background(ThinScroller())
             }
             Section("Avatars") {
+                Picker("Theme", selection: $theme) {
+                    Text("Zoo").tag(AvatarTheme.zoo)
+                    Text("Shibapawpaw").tag(AvatarTheme.shibapawpaw)
+                }
+                .pickerStyle(.segmented)
                 Picker("Style", selection: $avatarStyle) {
                     Text("Pixel").tag(AvatarStyle.pixel)
                     Text("Dots").tag(AvatarStyle.dots)
@@ -33,13 +39,16 @@ struct AppearanceSettingsView: View {
                 .pickerStyle(.segmented)
                 avatarPreview
             }
-            Section("Finished") {
-                Picker("Mood", selection: $finishedMood) {
-                    Text("Dark · martini").tag(FinishedMood.dark)
-                    Text("Bright · lily").tag(FinishedMood.bright)
+            // Shibapawpaw always blows the trumpet, so the mood would change nothing.
+            if theme == .zoo {
+                Section("Finished") {
+                    Picker("Mood", selection: $finishedMood) {
+                        Text("Dark · martini").tag(FinishedMood.dark)
+                        Text("Bright · lily").tag(FinishedMood.bright)
+                    }
+                    .pickerStyle(.segmented)
+                    finishedPreview
                 }
-                .pickerStyle(.segmented)
-                finishedPreview
             }
             Section("Header drink") {
                 hourPicker("Beer from", selection: $beerFrom)
@@ -59,7 +68,8 @@ struct AppearanceSettingsView: View {
         HStack(spacing: 20) {
             ForEach(Self.previewPhases, id: \.self) { phase in
                 VStack(spacing: 6) {
-                    PixelSpriteView(sprite: phase.sprite, isAnimating: true, style: avatarStyle)
+                    PixelSpriteView(
+                        sprite: theme.sprite(for: phase), playback: .loop, style: avatarStyle)
                         .frame(width: 48, height: 48)
                         .background(Theme.notchBackground, in: .rect(cornerRadius: 8))
                         .accessibilityHidden(true)
@@ -87,7 +97,7 @@ struct AppearanceSettingsView: View {
     private var finishedPreview: some View {
         HStack(spacing: 20) {
             ForEach(FinishedMood.allCases, id: \.self) { mood in
-                PixelSpriteView(sprite: mood.sprite, isAnimating: true, style: avatarStyle)
+                PixelSpriteView(sprite: mood.sprite, playback: .loop, style: avatarStyle)
                     .frame(width: 48, height: 48)
                     .background(Theme.notchBackground, in: .rect(cornerRadius: 8))
                     .opacity(mood == finishedMood ? 1 : 0.4)
