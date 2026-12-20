@@ -36,7 +36,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
-        Release(version: nil, entries: [
+        Release(version: "0.4.0", entries: [
             Entry("Pick who plays the avatars in Settings → Appearance: Zoo keeps the animals, "
                 + "Shibapawpaw is one shiba in every role, down to the header and the empty "
                 + "tabs. In both, the collapsed notch now shows failing CI until you open the "
