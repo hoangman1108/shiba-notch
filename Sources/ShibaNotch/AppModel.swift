@@ -640,7 +640,8 @@ final class AppModel {
 
     private func refreshPRs(service: PRService, repos: [String]) async {
         do {
-            let fetched = try await service.fetch(watchedRepos: repos)
+            let fetched = PRService.keepingKnownStatus(
+                in: try await service.fetch(watchedRepos: repos), from: prs)
             guard !Task.isCancelled else { return }
             prs = fetched
             ciDismissals.prune(keeping: fetched)
@@ -651,7 +652,7 @@ final class AppModel {
         } catch {
             guard !Task.isCancelled else { return }
             if case let .partial(pullRequests, _)? = error as? PRServiceError {
-                prs = pullRequests
+                prs = PRService.keepingKnownStatus(in: pullRequests, from: prs)
             }
             prsLoaded = true
             prsRefreshing = false

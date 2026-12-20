@@ -446,6 +446,31 @@ extension PRService {
         return enriched
     }
 
+    /// Gives PRs whose GraphQL status did not arrive the last one known, so one failed refresh
+    /// does not read as "no CI". Watched-repo listings never carry a SHA and stay as they are.
+    public static func keepingKnownStatus(
+        in fetched: [PullRequest], from previous: [PullRequest]
+    ) -> [PullRequest] {
+        let known = Dictionary(previous.filter { $0.headSha != nil }.map { ($0.id, $0) }) {
+            first, _ in first
+        }
+        return fetched.map { pr in
+            guard pr.headSha == nil, pr.role != .watchedRepo, let last = known[pr.id] else {
+                return pr
+            }
+            var kept = pr
+            kept.ciState = last.ciState
+            kept.checksPassed = last.checksPassed
+            kept.checksTotal = last.checksTotal
+            kept.reviewDecision = last.reviewDecision
+            kept.mergeStateStatus = last.mergeStateStatus
+            kept.headRefName = last.headRefName
+            kept.unresolvedThreads = last.unresolvedThreads
+            kept.headSha = last.headSha
+            return kept
+        }
+    }
+
     static func deduplicate(_ prs: [PullRequest]) -> [PullRequest] {
         var byID: [String: PullRequest] = [:]
         for pr in prs {
