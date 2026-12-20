@@ -61,8 +61,8 @@ public enum AvatarStyle: String, Sendable, CaseIterable {
     public static let defaultsKey = "avatarStyle"
 }
 
-/// The art that marks a finished turn in the Zoo theme: the dark martini (yang, the default) or the bright lily
-/// (yin). Stored in UserDefaults under `defaultsKey`, so
+/// The art that marks a finished turn in the Zoo theme: the dark martini (yang, the default) or
+/// the bright lily (yin). Stored in UserDefaults under `defaultsKey`, so
 /// `defaults write dev.shiba.notch finishedMood bright` switches it too.
 public enum FinishedMood: String, Sendable, CaseIterable {
     case dark

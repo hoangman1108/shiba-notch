@@ -41,8 +41,8 @@ struct SessionsSection: View {
     }
 }
 
-/// White dot-matrix horses, or shibas, gallop round an oval above the hint. They play only while the
-/// expanded panel shows them; under Reduce Motion they hold frame 0.
+/// White dot-matrix horses, or shibas, gallop round an oval above the hint. They play only while
+/// the expanded panel shows them; under Reduce Motion they hold frame 0.
 struct CarouselEmptyState: View {
     let title: String
     let subtitle: String
@@ -58,7 +58,8 @@ struct CarouselEmptyState: View {
         VStack(spacing: 6) {
             // Always dots, whatever the avatar style: the carousels are dot-matrix art, and the
             // pixel style would draw them as solid grey blocks.
-            PixelSpriteView(sprite: theme.carousel, playback: isOnScreen ? .loop : .still, style: .dots)
+            PixelSpriteView(
+                sprite: theme.carousel, playback: isOnScreen ? .loop : .still, style: .dots)
                 .frame(
                     width: CGFloat(theme.carousel.width) * Self.pointsPerPixel,
                     height: CGFloat(theme.carousel.height) * Self.pointsPerPixel
