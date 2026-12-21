@@ -132,8 +132,10 @@ rows:
 - The second word, `codex`, makes the script send an `X-Shiba-Agent: codex` header, and the
   app marks the session as Codex. It also drops `CLAUDE_CODE_HOST_SESSION_ID`,
   `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_MESSAGING_SOCKET`, which a Codex started from inside
-  a Claude Code session inherits; only `TERM_PROGRAM` and `TMUX_PANE` describe a Codex session.
-  With no known terminal, Open brings the ChatGPT app (Codex's desktop app) forward.
+  a Claude Code session inherits; only `TERM_PROGRAM`, `__CFBundleIdentifier` and `TMUX_PANE`
+  describe a Codex session. Open brings forward the app Codex runs in, which is Claude for a
+  Codex started inside the Claude desktop app; with no known app, it opens ChatGPT (Codex's
+  desktop app).
 - New groups go after the ones already in the file. Codex records trust per hook as
   `<file>:<event>:<group>:<hook>`, so hooks already there keep their position and their trust.
   Disconnect can move hooks added after ShibaNotch's up a slot, and Codex then asks to trust

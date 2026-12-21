@@ -45,7 +45,7 @@ public enum SessionFocuser {
 
     public static func action(
         for target: FocusTarget, agent: ChatAgent = .claude,
-        installedApp: InstalledApp = { _ in nil }
+        installedApp: InstalledApp
     ) -> FocusAction {
         // A CLI started from inside a desktop session can inherit the host id; only a session
         // the desktop app runs itself should open the desktop app.
@@ -63,20 +63,22 @@ public enum SessionFocuser {
     }
 
     /// The bundle id goes first because terminals borrow TERM_PROGRAM: cmux says "ghostty" and
-    /// Cursor "vscode". Rex's shells belong to a server that can inherit the id of whatever
-    /// terminal started it, so there the name is the one to trust.
+    /// Cursor "vscode". But an app started from another terminal's shell can inherit that
+    /// terminal's id, so when both name a known terminal and disagree, TERM_PROGRAM is newer.
+    /// Rex's shells belong to a server that can inherit any id, so there only the name counts.
     private static func hostApp(
         of target: FocusTarget, named: FocusApp?, installedApp: InstalledApp
     ) -> FocusApp? {
         if named == .rex { return named }
         guard let id = target.appBundleId, isValidBundleID(id) else { return named }
+        if let named, terminals.values.contains(where: { $0.bundleID == id }) { return named }
         return installedApp(id) ?? named
     }
 
     /// The app "Open session" brings forward, for an "Open in Ghostty" label.
     public static func appName(
         for target: FocusTarget, agent: ChatAgent = .claude,
-        installedApp: InstalledApp = { _ in nil }
+        installedApp: InstalledApp
     ) -> String {
         switch action(for: target, agent: agent, installedApp: installedApp) {
         case .openURL: FocusApp.claude.name

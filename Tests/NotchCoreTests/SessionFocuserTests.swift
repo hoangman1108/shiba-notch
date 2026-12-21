@@ -3,6 +3,16 @@ import Testing
 
 @testable import NotchCore
 
+extension SessionFocuser {
+    static func action(for target: FocusTarget, agent: ChatAgent = .claude) -> FocusAction {
+        action(for: target, agent: agent) { _ in nil }
+    }
+
+    static func appName(for target: FocusTarget, agent: ChatAgent = .claude) -> String {
+        appName(for: target, agent: agent) { _ in nil }
+    }
+}
+
 @Suite struct SessionFocuserTests {
     private let ghostty = FocusApp(name: "Ghostty", bundleID: "com.mitchellh.ghostty")
 
@@ -104,6 +114,18 @@ import Testing
         #expect(action(for: target) == .activate(Self.cmux))
         let name = SessionFocuser.appName(for: target) { _ in Self.cmux }
         #expect(name == "cmux")
+    }
+
+    @Test func termProgramWinsOverTheInheritedIDOfAnotherKnownTerminal() {
+        let target = FocusTarget(termProgram: "WezTerm", appBundleId: ghostty.bundleID)
+        let action = SessionFocuser.action(for: target) { _ in ghostty }
+        #expect(action == .activate(FocusApp(name: "WezTerm", bundleID: "com.github.wez.wezterm")))
+    }
+
+    @Test func aCodexInsideTheClaudeAppOpensClaude() {
+        let target = FocusTarget(appBundleId: FocusApp.claude.bundleID)
+        let action = SessionFocuser.action(for: target, agent: .codex) { _ in .claude }
+        #expect(action == .activate(.claude))
     }
 
     @Test func rexIgnoresTheBundleIDOfTheTerminalThatStartedItsServer() {
