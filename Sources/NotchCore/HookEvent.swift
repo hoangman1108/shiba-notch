@@ -18,6 +18,8 @@ public struct HookEvent: Codable, Sendable, Equatable {
     public let focus: FocusTarget?
     /// PermissionRequest only: the rules Claude Code would save for "don't ask again".
     public let permissionSuggestions: JSONValue?
+    /// Set when a subagent or teammate, not the main conversation, caused the event.
+    public let agentId: String?
     /// Not in the payload: the hook script names the agent in the `X-Shiba-Agent` header.
     public var agent: ChatAgent = .claude
 
@@ -35,6 +37,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         case reason
         case focus
         case permissionSuggestions = "permission_suggestions"
+        case agentId = "agent_id"
     }
 
     public init(
@@ -51,6 +54,7 @@ public struct HookEvent: Codable, Sendable, Equatable {
         reason: String? = nil,
         focus: FocusTarget? = nil,
         permissionSuggestions: JSONValue? = nil,
+        agentId: String? = nil,
         agent: ChatAgent = .claude
     ) {
         self.hookEventName = hookEventName
@@ -66,7 +70,15 @@ public struct HookEvent: Codable, Sendable, Equatable {
         self.reason = reason
         self.focus = focus
         self.permissionSuggestions = permissionSuggestions
+        self.agentId = agentId
         self.agent = agent
+    }
+
+    /// The main conversation moved on, so a question it had open was answered in Claude, which
+    /// leaves the hook that offered it to the notch waiting.
+    public var settlesOpenQuestion: Bool {
+        guard agentId == nil else { return false }
+        return ["PreToolUse", "Stop", "UserPromptSubmit", "SessionEnd"].contains(hookEventName)
     }
 
     public static func decode(_ data: Data) throws -> HookEvent {

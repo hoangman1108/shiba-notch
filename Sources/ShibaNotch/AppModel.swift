@@ -469,6 +469,14 @@ final class AppModel {
         }
     }
 
+    /// A Code chat's question has no other place to be answered, so it always waits.
+    private func dropAnsweredQuestions(sessionID: String) {
+        guard chat.codeChat(owning: sessionID) == nil else { return }
+        for approval in approvals where approval.sessionId == sessionID && approval.question != nil {
+            decide(id: approval.id, decision: .passthrough)
+        }
+    }
+
     /// Claude Code sends no hook event between the answer and its next tool call, so without
     /// this the session would read "Waiting for approval" after the user already answered.
     /// Claude continues after a deny too, hence .working for both answers.
@@ -503,6 +511,7 @@ final class AppModel {
         let before = sessionsByID[event.sessionId]
         SessionReducer.apply(event, to: &sessionsByID, now: now)
         activityLog.apply(event, now: now)
+        if event.settlesOpenQuestion { dropAnsweredQuestions(sessionID: event.sessionId) }
         if event.hookEventName == "SessionEnd", selectedAgentID == event.sessionId {
             selectedAgentID = nil
         }
