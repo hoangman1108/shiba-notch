@@ -342,6 +342,14 @@ final class CleanerModel {
         }
     }
 
+    #if DEBUG
+    /// README shot: made-up cache sizes, without running du or reading repos.conf.
+    func stageShot(cacheKilobytes: [String: Int64]) {
+        hasScanned = true
+        cacheUsage = cacheKilobytes.mapValues { Optional(DiskUsage(kilobytes: $0)) }
+    }
+    #endif
+
     private func apply(_ update: ScanUpdate) {
         switch update {
         case let .repo(scan): repos.append(scan)

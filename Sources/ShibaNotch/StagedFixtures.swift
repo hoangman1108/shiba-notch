@@ -19,7 +19,7 @@ enum StagedFixtures {
             ]
         )
         switch scene {
-        case .agents, .prs, .wings, .approval, .simulator, .shelf:
+        case .agents, .prs, .wings, .approval, .simulator, .shelf, .cleaner:
             state.approvals = [approval(now: now)]
         case .inbox:
             state.approvals = [approval(now: now)]
