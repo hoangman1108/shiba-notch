@@ -32,7 +32,7 @@
   AskUserQuestion; it was checked with the Claude desktop app only, not in a terminal. Only a
   single, single-choice question gets chips; any other shape, a timeout (`approvalWindowSeconds`),
   a closed app or an error prints `{}`.
-- No hook reports an answer given in Claude, so the chips leave at the session's next
+- None of the installed hooks reports an answer given in Claude, so the chips leave at the session's next
   `PreToolUse`, `Stop`, `UserPromptSubmit` or `SessionEnd`. Events with an `agent_id` come from a
   subagent and do not count.
 - The app treats end-of-input on an approval connection as the hook having gone away and answers
