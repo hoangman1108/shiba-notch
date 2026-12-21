@@ -37,6 +37,10 @@ public enum Changelog {
 
     public static let releases: [Release] = [
         Release(version: nil, entries: [
+            Entry("Cleaner now sizes simulator caches, iOS DeviceSupport and the CocoaPods, "
+                + "Gradle, npm and Yarn caches. DeviceSupport and Gradle stay out of Clean all, "
+                + "since they take a while to come back.",
+                  pullRequest: 68, media: .screenshot("panel-cleaner.png")),
             Entry("The collapsed notch no longer shows a tray for files on your shelves, so you "
                 + "can keep them there. The Shelf tab still counts them.", pullRequest: 67),
             Entry("Pick who plays the avatars in Settings → Appearance: Zoo keeps the animals, "

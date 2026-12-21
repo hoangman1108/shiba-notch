@@ -71,6 +71,7 @@ enum ShotScene: String, CaseIterable {
     case prs = "panel-prs"
     case simulator = "panel-simulator"
     case shelf = "panel-shelf"
+    case cleaner = "panel-cleaner"
     case approval = "banner-approval"
     case finished = "banner-finished"
     case limit = "banner-limit"
@@ -88,6 +89,7 @@ enum ShotScene: String, CaseIterable {
         case .prs: CGSize(width: 960, height: 345)
         case .simulator: CGSize(width: 960, height: 640)
         case .shelf: CGSize(width: 960, height: 460)
+        case .cleaner: CGSize(width: 960, height: 440)
         case .approval, .finished, .limit, .simulatorShutdown, .update:
             CGSize(width: 760, height: 120)
         case .welcome: CGSize(width: 960, height: 220)
@@ -135,6 +137,9 @@ enum ShotScene: String, CaseIterable {
         case .shelf:
             model.panelTab = .shelf
             ShelfShot.stage(model, now: now)
+        case .cleaner:
+            model.panelTab = .cleaner
+            model.cleaner.stageShot(cacheKilobytes: CleanerShot.cacheKilobytes)
         case .simulatorShutdown:
             model.simulatorOffer = SimulatorShutdownOffer(
                 booted: [SimDevice(
@@ -160,11 +165,23 @@ enum ShotScene: String, CaseIterable {
 
     private var mode: NotchMode {
         switch self {
-        case .agents, .inbox, .prs, .simulator, .shelf: .expanded
+        case .agents, .inbox, .prs, .simulator, .shelf, .cleaner: .expanded
         case .approval, .finished, .limit, .simulatorShutdown, .welcome, .update: .banner
         case .wings, .limitRing: .collapsed
         }
     }
+}
+
+/// Made-up sizes for every measured cache, so the shot never shows this Mac's disk.
+enum CleanerShot {
+    static let cacheKilobytes: [String: Int64] = [
+        "derived-data": 18_400_000, "simulator-caches": 2_100_000, "device-support": 9_600_000,
+        "cocoapods": 1_300_000, "gradle": 6_200_000, "pnpm-store": 4_800_000,
+        "bun-cache": 900_000, "npm-cache": 3_100_000, "yarn-cache": 1_700_000,
+        "playwright": 1_100_000, "homebrew": 2_600_000, "android-images": 12_000_000,
+        "coresimulator": 21_000_000, "protected-~/.expo": 180_000,
+        "protected-Hugging Face": 3_000_000, "protected-Xcode Archives": 5_400_000,
+    ]
 }
 
 /// The first-open confetti, held still with the same pieces on every run.

@@ -217,13 +217,18 @@ private struct Harness {
         #expect(h.fs.trashed.isEmpty)
     }
 
-    @Test func trashContentsKeepsTheFolder() async throws {
+    @Test(arguments: [
+        "derived-data", "simulator-caches", "device-support", "cocoapods", "gradle", "npm-cache",
+        "yarn-cache",
+    ])
+    func trashContentsKeepsTheFolder(_ id: String) async throws {
         let h = Harness()
-        let derived = try #require(entry("derived-data"))
-        let folder = try #require(derived.path)
+        let cache = try #require(entry(id))
+        let folder = try #require(cache.path)
         h.fs.state.withLock { $0.children[folder] = [folder + "/A-1", folder + "/B-2"] }
-        try await h.cleaner.clean(derived)
+        try await h.cleaner.clean(cache)
         #expect(h.fs.trashed == [folder + "/A-1", folder + "/B-2"])
+        #expect(h.runner.calls.isEmpty)
     }
 
     @Test(arguments: [
