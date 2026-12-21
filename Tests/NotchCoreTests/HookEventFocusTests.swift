@@ -4,6 +4,17 @@ import Testing
 @testable import NotchCore
 
 @Suite struct HookEventFocusTests {
+    @Test(arguments: [
+        ("PreToolUse", nil, true), ("Stop", nil, true), ("UserPromptSubmit", nil, true),
+        ("SessionEnd", nil, true), ("PermissionRequest", nil, false),
+        ("Notification", nil, false), ("PreToolUse", "sub-1", false), ("Stop", "sub-1", false),
+    ] as [(String, String?, Bool)])
+    func onlyTheMainConversationSettlesAQuestion(name: String, agent: String?, settles: Bool) throws {
+        let id = agent.map { #","agent_id":"\#($0)""# } ?? ""
+        let json = #"{"hook_event_name":"\#(name)","session_id":"s","cwd":"/x"\#(id)}"#
+        #expect(try HookEvent.decode(Data(json.utf8)).settlesOpenQuestion == settles)
+    }
+
     @Test func focusFieldsDecode() throws {
         let json = #"""
             {"hook_event_name":"Stop","session_id":"s","cwd":"/p","focus":{

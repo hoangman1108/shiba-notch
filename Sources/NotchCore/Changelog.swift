@@ -37,10 +37,10 @@ public enum Changelog {
 
     public static let releases: [Release] = [
         Release(version: nil, entries: [
-            Entry("Sessions lists every running Claude Code session, including ones that were "
-                + "open before ShibaNotch started. Ones idle for over 30 minutes move to the "
-                + "bottom instead of disappearing, and a crashed one leaves within a minute."),
-            Entry("Sessions that need you or are working move to the top of the list."),
+            Entry("Sessions lists every running Claude Code session, even one opened before "
+                + "ShibaNotch. Those that need you or are working come first, and ones idle for "
+                + "over 30 minutes move to the bottom instead of disappearing.",
+                  pullRequest: 72, media: .screenshot("panel-agents.png")),
         ]),
         Release(version: "0.4.0", entries: [
             Entry("Cleaner now sizes simulator caches, iOS DeviceSupport and the CocoaPods, "

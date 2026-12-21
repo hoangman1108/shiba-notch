@@ -56,17 +56,41 @@ public struct AskedQuestion: Codable, Sendable, Equatable {
         return answered(text, toolInput: toolInput)
     }
 
-    private static func answered(_ answer: String, toolInput: JSONValue) -> Data? {
+    /// The PermissionRequest stdout that answers the question. While this hook waits, Claude Code
+    /// keeps its own question open, so either side can answer first.
+    static func permissionResponse(for decision: ApprovalDecision, toolInput: JSONValue) -> Data? {
+        guard let asked = chipEligible(from: toolInput) else { return nil }
+        let answer: String? =
+            switch decision {
+            case .answer(let label): asked.options.contains(label) ? label : nil
+            case .typedAnswer(let text): TypedNote.trimmed(text)
+            case .allow, .allowInRepo, .deny, .denyWithNote, .passthrough: nil
+            }
+        guard let answer, let input = answeredInput(answer, toolInput: toolInput) else { return nil }
+        return JSONValue.sortedData(.object([
+            "hookSpecificOutput": .object([
+                "hookEventName": .string("PermissionRequest"),
+                "decision": .object(["behavior": .string("allow"), "updatedInput": input]),
+            ])
+        ]))
+    }
+
+    private static func answeredInput(_ answer: String, toolInput: JSONValue) -> JSONValue? {
         guard case .object(var input) = toolInput,
             case .array(let questions)? = input["questions"],
             let rawQuestion = questions.first?["question"]?.stringValue
         else { return nil }
         input["answers"] = .object([rawQuestion: .string(answer)])
+        return .object(input)
+    }
+
+    private static func answered(_ answer: String, toolInput: JSONValue) -> Data? {
+        guard let input = answeredInput(answer, toolInput: toolInput) else { return nil }
         let output: JSONValue = .object([
             "hookSpecificOutput": .object([
                 "hookEventName": .string("PreToolUse"),
                 "permissionDecision": .string("allow"),
-                "updatedInput": .object(input),
+                "updatedInput": input,
             ])
         ])
         return JSONValue.sortedData(output)

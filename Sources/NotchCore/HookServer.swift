@@ -359,10 +359,14 @@ public final class HookServer: Sendable {
             return .error(400, "approval event has no tool_name")
         }
         await onEvent(event)
-        // Claude Code asks this after a question hook returned {}. An Allow here carries no
-        // answer, so the question goes straight to Claude Code's own prompt.
         if toolName == "AskUserQuestion" {
-            return .json(200, Self.hookResponse(for: .passthrough))
+            // A Code chat was already asked through its question hook.
+            guard await windowOverride(event.sessionId) == nil,
+                let (decision, toolInput) = await askQuestion(event)
+            else { return .json(200, Self.hookResponse(for: .passthrough)) }
+            return .json(
+                200, AskedQuestion.permissionResponse(for: decision, toolInput: toolInput)
+                    ?? Data("{}".utf8))
         }
         let now = Date()
         let approval = PendingApproval(
@@ -388,9 +392,19 @@ public final class HookServer: Sendable {
             return .error(400, "invalid hook event JSON: \(error)")
         }
         let passthrough = HTTPResponse.json(200, Data("{}".utf8))
+        // Claude Code locks its own question while this hook waits, so only a Code chat, whose
+        // `-p` run has no question of its own, is asked here; others at the PermissionRequest.
+        guard await windowOverride(event.sessionId) != nil,
+            let (decision, toolInput) = await askQuestion(event)
+        else { return passthrough }
+        return .json(200, Self.questionResponse(for: decision, toolInput: toolInput))
+    }
+
+    /// nil when the notch cannot show the question as chips.
+    private func askQuestion(_ event: HookEvent) async -> (ApprovalDecision, JSONValue)? {
         guard event.toolName == "AskUserQuestion", let toolInput = event.toolInput,
             let asked = AskedQuestion.chipEligible(from: toolInput)
-        else { return passthrough }
+        else { return nil }
         let now = Date()
         let approval = PendingApproval(
             id: UUID(),
@@ -402,8 +416,7 @@ public final class HookServer: Sendable {
             deadline: now.addingTimeInterval(await windowSeconds(for: event.sessionId)),
             question: asked
         )
-        let decision = await broker.request(approval)
-        return .json(200, Self.questionResponse(for: decision, toolInput: toolInput))
+        return (await broker.request(approval), toolInput)
     }
 
     /// Codex fails closed on `updatedPermissions`, so its Allow in repo stays a plain allow.

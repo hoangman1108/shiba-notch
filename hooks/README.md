@@ -24,19 +24,25 @@
   payload is posted unchanged and click-to-focus falls back to activating Claude. On a Mac
   without the Command Line Tools, `/usr/bin/python3` is a stub that offers to install them, so
   keep `jq` (shipped in `/usr/bin` since macOS 15) on PATH.
-- `notch-hook.sh question` posts an AskUserQuestion call and prints the notch's answer as
-  `allow` plus `updatedInput` with `answers`. Only a single, single-choice question gets chips;
-  any other shape, a timeout, a closed app or an error prints `{}` and Claude Code shows its own
-  question. It uses the same `approvalWindowSeconds`. While it waits, the app or terminal does
-  not show the question, so keep that window short.
 - The app also reads `~/.claude/sessions/*.json`, which Claude Code writes for each running
   session, at launch, every minute, and every 3 seconds while one is busy. It lists sessions that
   have sent no hook yet and drops crashed ones. For a terminal session without a hook it reads
   `TERM_PROGRAM`, `__CFBundleIdentifier` and `TMUX_PANE` from the process. A session with no such
   file, as in Codex, leaves after 30 minutes without an event.
-- After a `{}` from the question hook, Claude Code also sends a `PermissionRequest` for
-  `AskUserQuestion`. The app answers that one `{}` at once, so the question is not offered a
-  second time as an Allow/Deny banner.
+- `notch-hook.sh question` posts an AskUserQuestion call before Claude Code shows it. Claude Code
+  locks its own question while this hook waits, so the app answers `{}` at once, except for a Code
+  chat: its `claude -p` run has no question of its own, so the chips' answer goes back here as
+  `allow` plus `updatedInput` with `answers`.
+- After that `{}`, Claude Code opens its question and sends a `PermissionRequest` for
+  `AskUserQuestion`. The app holds that one and shows chips; an answer goes back as `allow` plus
+  `updatedInput` with `answers` inside `decision`. The question in Claude stays usable meanwhile,
+  and the first answer counts. The hooks reference documents `updatedInput` here but not for
+  AskUserQuestion; it was checked with the Claude desktop app only, not in a terminal. Only a
+  single, single-choice question gets chips; any other shape, a timeout (`approvalWindowSeconds`),
+  a closed app or an error prints `{}`.
+- None of the installed hooks reports an answer given in Claude, so the chips leave at the session's next
+  `PreToolUse`, `Stop`, `UserPromptSubmit` or `SessionEnd`. Events with an `agent_id` come from a
+  subagent and do not count.
 - The app treats end-of-input on an approval connection as the hook having gone away and answers
   `{}` at once. A custom client must keep its write side open until the reply arrives; curl does.
 
