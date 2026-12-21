@@ -1,4 +1,4 @@
-import {AbsoluteFill} from 'remotion';
+import {AbsoluteFill, Img} from 'remotion';
 import approvalBanner from '../../docs/images/banner-approval.png';
 import {UI} from './notch-ui';
 import {PixelSprite, type SpriteData} from './PixelSprite';
@@ -67,10 +67,11 @@ const NotchBanner: React.FC = () => (
         bottom: 22,
         width: BANNER_ROW.width,
         height: BANNER_ROW.height,
-        backgroundImage: `url(${approvalBanner})`,
-        backgroundPosition: `-${BANNER_ROW.x}px -${BANNER_ROW.y}px`,
+        overflow: 'hidden',
       }}
-    />
+    >
+      <Img src={approvalBanner} style={{position: 'absolute', left: -BANNER_ROW.x, top: -BANNER_ROW.y}} />
+    </div>
   </div>
 );
 
