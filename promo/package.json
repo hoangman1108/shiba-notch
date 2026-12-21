@@ -7,7 +7,8 @@
     "studio": "remotion studio src/index.ts",
     "render": "remotion render src/index.ts Promo out/shiba-notch-promo.mp4",
     "typecheck": "tsc --noEmit",
-    "poster": "remotion still src/index.ts Poster out/poster.png --frame=0"
+    "poster": "remotion still src/index.ts Poster out/poster.png --frame=0",
+    "social": "remotion still src/index.ts SocialPreview ../docs/images/social-preview.png --frame=0"
   },
   "dependencies": {
     "@react-three/fiber": "9.8.2",

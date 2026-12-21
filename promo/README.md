@@ -10,6 +10,7 @@ npm ci
 npm run audio      # writes the music and sound effects to public/audio
 npm run render     # out/shiba-notch-promo.mp4
 npm run poster     # out/poster.png
+npm run social     # ../docs/images/social-preview.png, 1280x640
 ```
 
 `npm run studio` opens the Remotion editor for scrubbing the timeline.
@@ -30,6 +31,9 @@ gh pr edit <number> --attach docs/media/shiba-notch-promo.mp4
 
 It adds the video to the end of the PR description. Copy that URL and put it on its own line in
 the main README in place of the old one.
+
+The social preview is the card a link to the repo shows. GitHub takes it only by hand: upload
+`docs/images/social-preview.png` under Settings → General → Social preview.
 
 ## Layout
 
