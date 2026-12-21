@@ -36,7 +36,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
-        Release(version: nil, entries: [
+        Release(version: "0.5.0", entries: [
             Entry("Sessions lists every running Claude Code session, even one opened before "
                 + "ShibaNotch. Those that need you or are working come first, and ones idle for "
                 + "over 30 minutes move to the bottom instead of disappearing.",
