@@ -24,6 +24,11 @@
   payload is posted unchanged and click-to-focus falls back to activating Claude. On a Mac
   without the Command Line Tools, `/usr/bin/python3` is a stub that offers to install them, so
   keep `jq` (shipped in `/usr/bin` since macOS 15) on PATH.
+- The app also reads `~/.claude/sessions/*.json`, which Claude Code writes for each running
+  session, at launch, every minute, and every 3 seconds while one is busy. It lists sessions that
+  have sent no hook yet and drops crashed ones. For a terminal session without a hook it reads
+  `TERM_PROGRAM`, `__CFBundleIdentifier` and `TMUX_PANE` from the process. A session with no such
+  file, as in Codex, leaves after 30 minutes without an event.
 - `notch-hook.sh question` posts an AskUserQuestion call before Claude Code shows it. Claude Code
   locks its own question while this hook waits, so the app answers `{}` at once, except for a Code
   chat: its `claude -p` run has no question of its own, so the chips' answer goes back here as

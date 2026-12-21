@@ -105,12 +105,14 @@ when it resets and how many agents are still working. Each shows once per limit 
   </tr>
 </table>
 
-- **Sessions** shows every live session with its branch, linked PR and current tool. Click a row to
-  open its detail and send it a message from the notch. Each row counts the tokens the session
-  used, without cached input. Claude's and Codex's 5-hour and weekly limits sit at the bottom;
-  a limit your plan does not report is left out, and clicking **Limits** folds them to one line.
-  Claude's come from the `claude` CLI every 5 minutes, without sending a message; Codex's are as
-  of its last answer.
+- **Sessions** shows every live session with its branch, linked PR and current tool. Ones that need
+  you come first, then working ones, with sessions idle for over 30 minutes at the bottom; rows
+  hold still while the pointer is over them. Claude Code sessions already running when the app
+  opens are listed too. Click a row to open its detail and send it a message from the notch. Each
+  row counts the tokens the session used, without cached input. Claude's and Codex's 5-hour and
+  weekly limits sit at the bottom; a limit your plan does not report is left out, and clicking
+  **Limits** folds them to one line. Claude's come from the `claude` CLI every 5 minutes, without
+  sending a message; Codex's are as of its last answer.
 - **Cleaner** finds worktrees and developer caches you can safely reclaim, shows what each would
   cost to delete and asks before it removes anything. It sizes Xcode DerivedData, DeviceSupport
   and simulator caches, the CocoaPods, Gradle, npm, Yarn, pnpm and bun caches, Homebrew and

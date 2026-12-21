@@ -10,6 +10,12 @@ struct SessionsSection: View {
     var tokens: [String: Int] = [:]
     let onOpen: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Set while the pointer is over the rows, so none moves away from a click.
+    @State private var heldOrder: [String]?
+
+    private var rows: [AgentSession] {
+        heldOrder.map(sessions.holding(order:)) ?? sessions
+    }
 
     private static let rowTransition = AnyTransition.asymmetric(
         insertion: .opacity,
@@ -21,11 +27,10 @@ struct SessionsSection: View {
             if sessions.isEmpty {
                 CarouselEmptyState(
                     title: "No sessions",
-                    subtitle: "Claude Code sessions show up here once the ShibaNotch hooks are "
-                        + "installed."
+                    subtitle: "Claude Code sessions show up here while they run."
                 )
             }
-            ForEach(sessions) { session in
+            ForEach(rows) { session in
                 SessionRow(
                     session: session,
                     link: links[session.id],
@@ -37,7 +42,8 @@ struct SessionsSection: View {
                     .transition(reduceMotion ? .opacity : Self.rowTransition)
             }
         }
-        .animation(.strongEaseOut(0.2), value: sessions.map(\.id))
+        .animation(.strongEaseOut(0.2), value: rows.map(\.id))
+        .onHover { heldOrder = $0 ? rows.map(\.id) : nil }
     }
 }
 

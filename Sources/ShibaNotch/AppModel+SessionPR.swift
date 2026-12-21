@@ -19,15 +19,20 @@ extension AppModel {
     func refreshGitContext(for event: HookEvent) async {
         // The reducer already dropped the row; resolving now would re-add its cwd and run gh.
         guard event.hookEventName != "SessionEnd" else { return }
-        let trigger = GitRefreshTrigger(hookEventName: event.hookEventName)
-        let context = await gitResolver.context(for: event.cwd, trigger: trigger)
-        if gitContexts[event.cwd] != context { gitContexts[event.cwd] = context }
-        if !gitResolvedCwds.contains(event.cwd) { gitResolvedCwds.insert(event.cwd) }
+        await refreshGitContext(
+            cwd: event.cwd, trigger: GitRefreshTrigger(hookEventName: event.hookEventName))
+    }
+
+    func refreshGitContext(cwd: String, trigger: GitRefreshTrigger) async {
+        let context = await gitResolver.context(for: cwd, trigger: trigger)
+        if gitContexts[cwd] != context { gitContexts[cwd] = context }
+        if !gitResolvedCwds.contains(cwd) { gitResolvedCwds.insert(cwd) }
         if let context { await lookUpPR(for: context) }
     }
 
     func lookUpUnmatchedPRs() async {
-        let contexts = Set(sessions.compactMap { gitContexts[$0.cwd] }.map(LookupTarget.init))
+        let contexts = Set(
+            activeSessions.compactMap { gitContexts[$0.cwd] }.map(LookupTarget.init))
         for target in contexts {
             await lookUpPR(for: target.context)
         }
