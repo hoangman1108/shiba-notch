@@ -258,13 +258,14 @@ final class AppModel {
     @ObservationIgnored private var approvalTask: Task<Void, Never>?
     @ObservationIgnored private var prTask: Task<Void, Never>?
     @ObservationIgnored private var pruneTask: Task<Void, Never>?
-    /// Sessions that sent SessionEnd, until their file in `~/.claude/sessions` is gone.
-    @ObservationIgnored private var endedSessionIDs: Set<String> = []
+    /// When sessions sent SessionEnd, until their file in `~/.claude/sessions` is gone.
+    @ObservationIgnored private var sessionEnds: [String: Date] = [:]
+    @ObservationIgnored private var gitCatchUpTask: Task<Void, Never>?
     private let liveSessions = LiveSessionReader()
 
     private static let pruneInterval: Duration = .seconds(60)
-    /// While a session works: Esc in Claude sends no hook, so only its file says the turn ended.
-    private static let workingScanInterval: Duration = .seconds(3)
+    /// While a session is busy: Esc in Claude sends no hook, so only its file says it is idle.
+    private static let busyScanInterval: Duration = .seconds(3)
     private static let maxIdle: TimeInterval = 30 * 60
     /// How long files of a reply are kept when its session never said it ended.
     static let attachmentLifetime: TimeInterval = 7 * 24 * 60 * 60
@@ -365,6 +366,7 @@ final class AppModel {
         approvalTask?.cancel()
         prTask?.cancel()
         pruneTask?.cancel()
+        gitCatchUpTask?.cancel()
         limitsTask?.cancel()
         limitAlertTask?.cancel()
         completionExpiryTask?.cancel()
@@ -521,9 +523,9 @@ final class AppModel {
         SessionReducer.apply(event, to: &sessionsByID, now: now)
         activityLog.apply(event, now: now)
         if event.hookEventName == "SessionEnd" {
-            endedSessionIDs.insert(event.sessionId)
+            sessionEnds[event.sessionId] = now
         } else {
-            endedSessionIDs.remove(event.sessionId)
+            sessionEnds[event.sessionId] = nil
         }
         if event.hookEventName == "SessionEnd", selectedAgentID == event.sessionId {
             selectedAgentID = nil
@@ -690,13 +692,13 @@ final class AppModel {
                 if lastPrune.map({ $0.duration(to: .now) >= Self.pruneInterval }) ?? true {
                     lastPrune = .now
                     await self?.prune()
-                } else if self?.sessionsByID.values.contains(where: { $0.phase == .working })
+                } else if self?.sessionsByID.values.contains(where: { $0.phase != .idle })
                     == true
                 {
                     await self?.refreshLiveSessions()
                 }
                 do {
-                    try await Task.sleep(for: Self.workingScanInterval)
+                    try await Task.sleep(for: Self.busyScanInterval)
                 } catch {
                     return
                 }
@@ -712,8 +714,20 @@ final class AppModel {
         deleteUnlistedOwnFiles()
         pruneGitContexts()
         pruneTokens(keeping: Array(sessionsByID.values))
-        for cwd in Set(sessionsByID.values.map(\.cwd)).subtracting(gitResolvedCwds) {
-            await refreshGitContext(cwd: cwd, trigger: .other)
+        catchUpGitContexts()
+    }
+
+    /// Apart from the scan loop: git and gh can take seconds per folder.
+    private func catchUpGitContexts() {
+        guard gitCatchUpTask == nil else { return }
+        gitCatchUpTask = Task { [weak self] in
+            defer { self?.gitCatchUpTask = nil }
+            guard let self else { return }
+            let known = gitResolvedCwds
+            for cwd in Set(sessionsByID.values.map(\.cwd)).subtracting(known) {
+                guard !Task.isCancelled else { return }
+                await refreshGitContext(cwd: cwd, trigger: .other)
+            }
         }
     }
 
@@ -723,8 +737,8 @@ final class AppModel {
         guard !Task.isCancelled else { return }
         var sessions = sessionsByID
         SessionReducer.reconcile(
-            &sessions, with: scan, ended: endedSessionIDs, now: Date(), maxIdle: Self.maxIdle)
-        endedSessionIDs.formIntersection(scan.running.keys)
+            &sessions, with: scan, ended: sessionEnds, now: Date(), maxIdle: Self.maxIdle)
+        sessionEnds = sessionEnds.filter { scan.running[$0.key] != nil }
         guard sessions != sessionsByID else { return }
         let before = Set(sessionsByID.keys)
         sessionsByID = sessions

@@ -9,6 +9,8 @@ public struct LiveSession: Decodable, Sendable, Equatable {
     public var kind: String?
     public var name: String?
     public var status: String?
+    /// What a `waiting` status waits for, such as "permission prompt".
+    public var waitingFor: String?
     /// The process's start as `ctime` prints it, in UTC. A reused pid has another one.
     public var procStart: String?
     /// Milliseconds since 1970, as are the other times.
@@ -18,7 +20,18 @@ public struct LiveSession: Decodable, Sendable, Equatable {
     public var hostSessionId: String?
     public var messagingSocketPath: String?
 
-    var phase: AgentPhase { status == "busy" ? .working : .idle }
+    /// Nil for a status that says nothing about the turn, such as an open settings dialog.
+    var phase: AgentPhase? {
+        switch (status, waitingFor) {
+        case ("busy", _): .working
+        case ("idle", _), ("shell", _): .idle
+        case ("waiting", "permission prompt"): .waitingForApproval
+        case ("waiting", "input needed"): .needsInput
+        default: nil
+        }
+    }
+    /// `claude -p` also calls itself interactive. The app runs it for limits and chats.
+    var isUserSession: Bool { kind == "interactive" && entrypoint != "sdk-cli" }
     var startDate: Date? { startedAt.map(Self.date) }
     var statusDate: Date? { statusUpdatedAt.map(Self.date) }
 

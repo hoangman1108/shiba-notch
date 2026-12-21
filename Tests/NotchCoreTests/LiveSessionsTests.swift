@@ -7,13 +7,14 @@ private let start = Date(timeIntervalSince1970: 1_797_700_000)
 private let maxIdle: TimeInterval = 1800
 
 private func live(
-    _ id: String = "s1", status: String = "idle", since: Date = start, kind: String = "interactive"
+    _ id: String = "s1", status: String = "idle", since: Date = start, waitingFor: String? = nil,
+    entrypoint: String = "cli"
 ) -> LiveSessionScan.Entry {
     LiveSessionScan.Entry(
         session: LiveSession(
-            pid: 1, sessionId: id, cwd: "/tmp/app", kind: kind, name: "Fix login", status: status,
-            startedAt: start.timeIntervalSince1970 * 1000,
-            statusUpdatedAt: since.timeIntervalSince1970 * 1000),
+            pid: 1, sessionId: id, cwd: "/tmp/app", kind: "interactive", name: "Fix login",
+            status: status, waitingFor: waitingFor, startedAt: start.timeIntervalSince1970 * 1000,
+            statusUpdatedAt: since.timeIntervalSince1970 * 1000, entrypoint: entrypoint),
         focus: FocusTarget(entrypoint: "cli", termProgram: "ghostty"))
 }
 
@@ -25,7 +26,7 @@ private func row(_ id: String = "s1", phase: AgentPhase = .idle, at: Date = star
 
 private func reconciled(
     _ rows: [AgentSession], running: [LiveSessionScan.Entry] = [], crashed: Set<String> = [],
-    ended: Set<String> = [], after seconds: TimeInterval
+    ended: [String: Date] = [:], after seconds: TimeInterval
 ) -> [String: AgentSession] {
     var sessions = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
     let scan = LiveSessionScan(
@@ -71,11 +72,37 @@ private func reconciled(
     }
 
     @Test func aSessionThatJustEndedIsNotAddedBack() {
-        #expect(reconciled([], running: [live()], ended: ["s1"], after: 5).isEmpty)
+        #expect(reconciled([], running: [live()], ended: ["s1": start + 5], after: 5).isEmpty)
     }
 
-    @Test func onlyInteractiveSessionsAreAdded() {
-        #expect(reconciled([], running: [live(kind: "print")], after: 5).isEmpty)
+    @Test func aSessionResumedAfterItEndedIsAdded() {
+        #expect(reconciled([], running: [live()], ended: ["s1": start - 5], after: 5).count == 1)
+    }
+
+    @Test func aRowKnownOnlyFromItsFileLeavesWithIt() {
+        let known = reconciled([], running: [live()], after: 0)
+        #expect(reconciled(Array(known.values), after: 5).isEmpty)
+    }
+
+    @Test func printModeRunsAreNotAdded() {
+        #expect(reconciled([], running: [live(entrypoint: "sdk-cli")], after: 5).isEmpty)
+    }
+
+    @Test(arguments: [
+        ("permission prompt", AgentPhase.waitingForApproval), ("input needed", .needsInput),
+        ("dialog open", .idle),
+    ])
+    func aWaitingFileSetsANewRowsPhase(waitingFor: String, expected: AgentPhase) {
+        let entry = live(status: "waiting", waitingFor: waitingFor)
+        #expect(reconciled([], running: [entry], after: 5)["s1"]?.phase == expected)
+    }
+
+    @Test(arguments: ["dialog open", "permission prompt"])
+    func aWaitDoesNotEndATurn(waitingFor: String) {
+        let entry = live(status: "waiting", since: start + 20, waitingFor: waitingFor)
+        let session = reconciled([row(phase: .working)], running: [entry], after: 60)["s1"]
+        #expect(session?.phase == .working)
+        #expect(session?.turnStartedAt == start)
     }
 
     @Test func untilAHookArrivesTheFileSetsThePhase() {
@@ -102,12 +129,10 @@ private func reconciled(
         #expect(session?.phase == .working)
     }
 
-    @Test(arguments: [(60.0, AgentPhase.waitingForApproval), (maxIdle + 1, .idle)])
-    func aWaitIsGivenUpOnOnlyOnceItIsOld(seconds: TimeInterval, expected: AgentPhase) {
+    @Test(arguments: [AgentPhase.waitingForApproval, .needsInput])
+    func escAtAPromptEndsTheWait(phase: AgentPhase) {
         let idle = live(since: start.addingTimeInterval(20))
-        let session = reconciled(
-            [row(phase: .waitingForApproval)], running: [idle], after: seconds)["s1"]
-        #expect(session?.phase == expected)
+        #expect(reconciled([row(phase: phase)], running: [idle], after: 30)["s1"]?.phase == .idle)
     }
 
     @Test func aHookWakesAQuietRow() throws {
