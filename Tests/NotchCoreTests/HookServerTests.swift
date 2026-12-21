@@ -131,13 +131,17 @@ private struct Harness {
     let directory: URL
     var socketPath: String { directory.appendingPathComponent("n.sock").path }
 
-    init(window: Duration = .seconds(30), directory: URL = Harness.uniqueDirectory()) {
+    init(
+        window: Duration = .seconds(30), codeChat: Bool = false,
+        directory: URL = Harness.uniqueDirectory()
+    ) {
         self.directory = directory
         let log = events
         server = HookServer(
             socketURL: directory.appendingPathComponent("n.sock"),
             broker: broker,
             approvalWindow: window,
+            windowOverride: { _ in codeChat ? window : nil },
             onEvent: { await log.append($0) },
             snapshot: { Data(#"{"sessions":[]}"#.utf8) },
             summarize: { tool, _ in "summary of \(tool)" }
@@ -324,8 +328,10 @@ private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
 }
 
 @Suite struct HookServerSocketTests {
-    private func started(window: Duration = .seconds(30)) throws -> Harness {
-        let harness = Harness(window: window)
+    private func started(
+        window: Duration = .seconds(30), codeChat: Bool = false
+    ) throws -> Harness {
+        let harness = Harness(window: window, codeChat: codeChat)
         try harness.server.start()
         return harness
     }
@@ -710,8 +716,40 @@ private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
         #expect(error.map { "\($0)" }?.contains("Permission denied") == true)
     }
 
-    @Test func permissionRequestForAQuestionPassesThroughAtOnce() async throws {
+    @Test func questionHookNeverHoldsAnOrdinarySession() async throws {
         let harness = try started()
+        defer { harness.cleanUp() }
+        let response = try await UnixClient.request(
+            "POST", "/question", body: askEvent, to: harness.socketPath)
+        #expect(response.text == "{}")
+        #expect(await harness.broker.pending().isEmpty)
+    }
+
+    @Test(arguments: [
+        (ApprovalDecision.answer("Blue"), "Blue"), (.typedAnswer(" Green "), "Green"),
+        (.answer("Nope"), nil), (.passthrough, nil), (.allow, nil),
+    ] as [(ApprovalDecision, String?)])
+    func permissionRequestCarriesTheAnswer(decision: ApprovalDecision, answer: String?) async throws {
+        let harness = try started()
+        defer { harness.cleanUp() }
+        let path = harness.socketPath
+        let body = askEvent.replacingOccurrences(of: "PreToolUse", with: "PermissionRequest")
+        let reply = Task { try await UnixClient.request("POST", "/approval", body: body, to: path) }
+        try await HookFixtures.waitUntil { await harness.broker.pending().count == 1 }
+        let pending = try #require(await harness.broker.pending().first)
+        #expect(pending.question?.options == ["Red", "Blue"])
+        await harness.broker.resolve(id: pending.id, decision: decision)
+
+        let json = try JSONDecoder().decode(JSONValue.self, from: try await reply.value.body)
+        let output = json["hookSpecificOutput"]
+        #expect(output?["decision"]?["updatedInput"]?["answers"]?["Which color?"]?.stringValue == answer)
+        #expect(output?["decision"]?["updatedInput"]?["questions"] == (answer == nil ? nil : askInput["questions"]))
+        #expect(output?["decision"]?["behavior"]?.stringValue == (answer == nil ? nil : "allow"))
+        #expect(output?["hookEventName"]?.stringValue == (answer == nil ? nil : "PermissionRequest"))
+    }
+
+    @Test func codeChatPermissionRequestForAQuestionPassesThroughAtOnce() async throws {
+        let harness = try started(codeChat: true)
         defer { harness.cleanUp() }
         let body = askEvent.replacingOccurrences(of: "PreToolUse", with: "PermissionRequest")
         let clock = ContinuousClock()
@@ -732,7 +770,7 @@ private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
     }
 
     @Test func questionWaitsForAChipAndEchoesTheInput() async throws {
-        let harness = try started()
+        let harness = try started(codeChat: true)
         defer { harness.cleanUp() }
         let path = harness.socketPath
         let reply = Task {
@@ -754,7 +792,7 @@ private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
     }
 
     @Test func questionWithoutChipsRepliesAtOnce() async throws {
-        let harness = try started()
+        let harness = try started(codeChat: true)
         defer { harness.cleanUp() }
         let multi = askEvent.replacingOccurrences(
             of: #""multiSelect":false"#,
@@ -776,7 +814,7 @@ private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
     }
 
     @Test func unansweredQuestionRepliesExactlyEmptyObject() async throws {
-        let harness = try started(window: .milliseconds(100))
+        let harness = try started(window: .milliseconds(100), codeChat: true)
         defer { harness.cleanUp() }
 
         let response = try await UnixClient.request(
@@ -791,7 +829,7 @@ private let askInput = try! HookEvent.decode(Data(askEvent.utf8)).toolInput!
     }
 
     @Test func hookScriptRelaysTheChipAnswer() async throws {
-        let harness = try started()
+        let harness = try started(codeChat: true)
         defer { harness.cleanUp() }
         let home = try HookScript.home(linkingTo: harness.socketPath, in: harness.directory)
         let script = Task { try await HookScript.run(["question"], stdin: askEvent, home: home) }
