@@ -26,6 +26,8 @@ public enum SessionReducer {
         session.cwd = event.cwd
         session.transcriptPath = event.transcriptPath ?? session.transcriptPath
         session.lastEventAt = now
+        session.hasSentHook = true
+        session.isQuiet = false
         if let nextPhase {
             session.phase = nextPhase
         }
@@ -65,13 +67,55 @@ public enum SessionReducer {
         }
     }
 
-    /// Drops sessions with no event for `maxIdle` seconds (a crashed CLI never sends SessionEnd).
-    public static func prune(
+    /// Brings the rows in line with the sessions folder: running sessions stay however long they
+    /// are silent, crashed ones go at once, and any other goes after `maxIdle` without an event.
+    /// `ended` names sessions that sent SessionEnd and whose file may not be gone yet.
+    public static func reconcile(
         _ sessions: inout [String: AgentSession],
+        with scan: LiveSessionScan,
+        ended: Set<String> = [],
         now: Date,
         maxIdle: TimeInterval
     ) {
-        sessions = sessions.filter { now.timeIntervalSince($0.value.lastEventAt) <= maxIdle }
+        sessions = sessions.filter { id, session in
+            if scan.running[id] != nil { return true }
+            return !scan.crashed.contains(id)
+                && now.timeIntervalSince(session.lastEventAt) <= maxIdle
+        }
+        for (id, entry) in scan.running {
+            if var session = sessions[id] {
+                update(&session, from: entry.session, now: now, maxIdle: maxIdle)
+                sessions[id] = session
+            } else if entry.session.kind == "interactive", !ended.contains(id) {
+                sessions[id] = AgentSession(entry, now: now)
+            }
+        }
+        for (id, session) in sessions {
+            sessions[id]?.isQuiet = session.phase == .idle
+                && now.timeIntervalSince(session.lastEventAt) > maxIdle
+        }
+    }
+
+    private static func update(
+        _ session: inout AgentSession, from live: LiveSession, now: Date, maxIdle: TimeInterval
+    ) {
+        guard session.hasSentHook else {
+            session.phase = live.phase
+            session.lastEventAt = live.statusDate ?? session.lastEventAt
+            return
+        }
+        // An interrupted turn sends no hook, so the row would read as busy until the next prompt.
+        guard live.phase == .idle, let idleSince = live.statusDate,
+            idleSince > session.lastEventAt
+        else { return }
+        // Whether the file says idle during a permission prompt is unknown, so a wait is only
+        // given up on once it is old.
+        let isOld = now.timeIntervalSince(session.lastEventAt) > maxIdle
+        guard session.phase == .working || isOld else { return }
+        session.phase = .idle
+        session.activity = nil
+        session.activityAt = nil
+        session.turnStartedAt = nil
     }
 
     private static func updateActivity(
@@ -125,6 +169,18 @@ public enum SessionReducer {
         let line = TextClip.collapseWhitespace(raw)
         guard !line.isEmpty else { return nil }
         return TextClip.truncateAtWord(line, limit: messageLimit)
+    }
+}
+
+extension AgentSession {
+    fileprivate init(_ entry: LiveSessionScan.Entry, now: Date) {
+        let live = entry.session
+        self.init(
+            id: live.sessionId, cwd: live.cwd, phase: live.phase,
+            startedAt: live.startDate, lastEventAt: live.statusDate ?? now, focus: entry.focus,
+            // `.ai`, so that a title from the transcript replaces it.
+            title: live.name.flatMap { $0.isEmpty ? nil : SessionTitle(text: $0, source: .ai) },
+            hasSentHook: false)
     }
 }
 

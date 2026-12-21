@@ -13,7 +13,7 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     public let agent: ChatAgent
     public var cwd: String
     public var phase: AgentPhase
-    /// When ShibaNotch first saw the session; rows sort by it so a phase change never moves them.
+    /// When the session's process started, or when ShibaNotch first saw it.
     public let startedAt: Date
     public var lastEventAt: Date
     public var lastMessage: String?
@@ -30,6 +30,10 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
     public var focus: FocusTarget
     public var transcriptPath: String?
     public var title: SessionTitle?
+    /// False for a session known only from its file, whose phase then comes from there too.
+    public var hasSentHook: Bool
+    /// Idle for so long that it sits below the others and keeps nothing else in the app busy.
+    public var isQuiet = false
 
     public var projectName: String {
         URL(fileURLWithPath: cwd).lastPathComponent
@@ -40,9 +44,24 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         title?.text ?? projectName
     }
 
-    /// Oldest first, id as the tiebreak: a total order that ignores everything an event changes.
+    /// Sessions that wait for the user, then working ones, idle ones and quiet ones. The latest
+    /// prompt leads among the busy; the idle keep the order they started in.
     public static func displayOrder(_ lhs: AgentSession, _ rhs: AgentSession) -> Bool {
-        (lhs.startedAt, lhs.id) < (rhs.startedAt, rhs.id)
+        if lhs.displayRank != rhs.displayRank { return lhs.displayRank < rhs.displayRank }
+        if lhs.phase != .idle {
+            let left = lhs.turnStartedAt ?? .distantPast
+            let right = rhs.turnStartedAt ?? .distantPast
+            if left != right { return left > right }
+        }
+        return (lhs.startedAt, lhs.id) < (rhs.startedAt, rhs.id)
+    }
+
+    private var displayRank: Int {
+        switch phase {
+        case .waitingForApproval, .needsInput: 0
+        case .working: 1
+        case .idle, .ended: isQuiet ? 3 : 2
+        }
     }
 
     public init(
@@ -60,7 +79,8 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         turn: Int = 0,
         focus: FocusTarget = FocusTarget(),
         transcriptPath: String? = nil,
-        title: SessionTitle? = nil
+        title: SessionTitle? = nil,
+        hasSentHook: Bool = true
     ) {
         self.id = id
         self.agent = agent
@@ -77,6 +97,19 @@ public struct AgentSession: Identifiable, Codable, Sendable, Equatable {
         self.focus = focus
         self.transcriptPath = transcriptPath
         self.title = title
+        self.hasSentHook = hasSentHook
+    }
+}
+
+extension [AgentSession] {
+    /// The rows in the order of `ids`, with any session `ids` does not name after them.
+    public func holding(order ids: [String]) -> [AgentSession] {
+        let places = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        return enumerated().sorted { lhs, rhs in
+            let left = places[lhs.element.id] ?? ids.count
+            let right = places[rhs.element.id] ?? ids.count
+            return (left, lhs.offset) < (right, rhs.offset)
+        }.map(\.element)
     }
 }
 

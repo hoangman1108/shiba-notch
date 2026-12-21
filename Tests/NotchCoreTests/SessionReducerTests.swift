@@ -182,23 +182,6 @@ import Testing
         #expect(message.count <= 140)
         #expect(message.hasSuffix("👩‍👩‍👧…"))
     }
-
-    @Test func pruneDropsOnlySessionsIdleLongerThanMaxIdle() {
-        var sessions: [String: AgentSession] = [:]
-        SessionReducer.apply(event("Stop", session: "stale"), to: &sessions, now: start)
-        let edgeTime = start.addingTimeInterval(40)
-        SessionReducer.apply(event("Stop", session: "edge"), to: &sessions, now: edgeTime)
-        let freshTime = start.addingTimeInterval(90)
-        SessionReducer.apply(event("Stop", session: "fresh"), to: &sessions, now: freshTime)
-        SessionReducer.prune(&sessions, now: start.addingTimeInterval(100), maxIdle: 60)
-        #expect(Set(sessions.keys) == ["edge", "fresh"])
-    }
-
-    @Test func pruneOnEmptyMapIsNoOp() {
-        var sessions: [String: AgentSession] = [:]
-        SessionReducer.prune(&sessions, now: start, maxIdle: 0)
-        #expect(sessions.isEmpty)
-    }
 }
 
 @Suite struct SessionReducerFocusTests {
@@ -249,17 +232,30 @@ import Testing
         sessions.values.sorted(by: AgentSession.displayOrder).map(\.id)
     }
 
-    @Test func phaseChangesNeverMoveARow() {
+    @Test func theLatestPromptLeadsAndIdleRowsKeepTheirOrder() {
         var sessions: [String: AgentSession] = [:]
-        SessionReducer.apply(event("UserPromptSubmit", session: "b"), to: &sessions, now: start)
+        for (offset, id) in ["a", "b", "c"].enumerated() {
+            SessionReducer.apply(
+                event("SessionStart", session: id), to: &sessions, now: start + Double(offset))
+        }
+        #expect(ordered(sessions) == ["a", "b", "c"])
+        SessionReducer.apply(event("UserPromptSubmit", session: "b"), to: &sessions, now: start + 5)
+        SessionReducer.apply(event("UserPromptSubmit", session: "c"), to: &sessions, now: start + 6)
+        #expect(ordered(sessions) == ["c", "b", "a"])
+        SessionReducer.apply(event("PreToolUse", session: "b"), to: &sessions, now: start + 7)
+        #expect(ordered(sessions) == ["c", "b", "a"])
         SessionReducer.apply(
-            event("UserPromptSubmit", session: "a"), to: &sessions, now: start + 5)
-        #expect(ordered(sessions) == ["b", "a"])
-        SessionReducer.apply(
-            event("PermissionRequest", session: "a"), to: &sessions, now: start + 10)
-        SessionReducer.apply(event("Stop", session: "b"), to: &sessions, now: start + 11)
-        #expect(ordered(sessions) == ["b", "a"])
-        #expect(sessions["a"]?.startedAt == start + 5)
+            event("PermissionRequest", session: "b"), to: &sessions, now: start + 8)
+        #expect(ordered(sessions) == ["b", "c", "a"])
+        SessionReducer.apply(event("Stop", session: "c"), to: &sessions, now: start + 9)
+        #expect(ordered(sessions) == ["b", "a", "c"])
+    }
+
+    @Test func aHeldOrderKeepsRowsInPlaceAndPutsNewOnesLast() {
+        let rows = ["new", "b", "a"].map {
+            AgentSession(id: $0, cwd: "/tmp", phase: .idle, lastEventAt: start)
+        }
+        #expect(rows.holding(order: ["a", "gone", "b"]).map(\.id) == ["a", "b", "new"])
     }
 
     @Test func sessionsStartedTogetherSortById() {

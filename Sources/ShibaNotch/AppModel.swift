@@ -258,8 +258,13 @@ final class AppModel {
     @ObservationIgnored private var approvalTask: Task<Void, Never>?
     @ObservationIgnored private var prTask: Task<Void, Never>?
     @ObservationIgnored private var pruneTask: Task<Void, Never>?
+    /// Sessions that sent SessionEnd, until their file in `~/.claude/sessions` is gone.
+    @ObservationIgnored private var endedSessionIDs: Set<String> = []
+    private let liveSessions = LiveSessionReader()
 
     private static let pruneInterval: Duration = .seconds(60)
+    /// While a session works: Esc in Claude sends no hook, so only its file says the turn ended.
+    private static let workingScanInterval: Duration = .seconds(3)
     private static let maxIdle: TimeInterval = 30 * 60
     /// How long files of a reply are kept when its session never said it ended.
     static let attachmentLifetime: TimeInterval = 7 * 24 * 60 * 60
@@ -275,7 +280,10 @@ final class AppModel {
     private static let tmuxCandidates = ["/opt/homebrew/bin/tmux", "/usr/local/bin/tmux"]
     nonisolated private static let log = Logger(subsystem: "dev.shiba.notch", category: "focus")
 
-    /// In the order they started, so a row never moves under the pointer; the row shows the phase.
+    /// Left out: sessions idle for so long that they should not light the notch or poll for news.
+    var activeSessions: [AgentSession] { sessions.filter { !$0.isQuiet } }
+
+    /// In `AgentSession.displayOrder`; the Sessions tab holds it still under the pointer.
     var sessions: [AgentSession] {
         // A question's only hook event is a PreToolUse, which reads as working.
         let asking = Set(approvals.filter { $0.question != nil }.map(\.sessionId))
@@ -292,7 +300,7 @@ final class AppModel {
 
     /// Assigns only on a real change, so views reading these are not invalidated per event.
     private func refreshCollapsedNotch() {
-        let current = sessions
+        let current = activeSessions
         let fullest = showsLimitRing
             ? PlanLimits.ringWindow(in: planLimits, running: Set(current.map(\.agent))) : nil
         let limit = fullest.flatMap { $0.window.level == .normal ? nil : $0 }
@@ -512,6 +520,11 @@ final class AppModel {
         let before = sessionsByID[event.sessionId]
         SessionReducer.apply(event, to: &sessionsByID, now: now)
         activityLog.apply(event, now: now)
+        if event.hookEventName == "SessionEnd" {
+            endedSessionIDs.insert(event.sessionId)
+        } else {
+            endedSessionIDs.remove(event.sessionId)
+        }
         if event.hookEventName == "SessionEnd", selectedAgentID == event.sessionId {
             selectedAgentID = nil
         }
@@ -672,23 +685,49 @@ final class AppModel {
 
     private func startPruning() {
         pruneTask = Task { [weak self] in
+            var lastPrune: ContinuousClock.Instant?
             while !Task.isCancelled {
+                if lastPrune.map({ $0.duration(to: .now) >= Self.pruneInterval }) ?? true {
+                    lastPrune = .now
+                    await self?.prune()
+                } else if self?.sessionsByID.values.contains(where: { $0.phase == .working })
+                    == true
+                {
+                    await self?.refreshLiveSessions()
+                }
                 do {
-                    try await Task.sleep(for: Self.pruneInterval)
+                    try await Task.sleep(for: Self.workingScanInterval)
                 } catch {
                     return
                 }
-                self?.prune()
             }
         }
     }
 
-    private func prune() {
+    private func prune() async {
+        await refreshLiveSessions()
+        guard !Task.isCancelled else { return }
         clearExpiredShelves()
         // A reply may have held on to some until its session ended.
         deleteUnlistedOwnFiles()
+        pruneGitContexts()
+        pruneTokens(keeping: Array(sessionsByID.values))
+        for cwd in Set(sessionsByID.values.map(\.cwd)).subtracting(gitResolvedCwds) {
+            await refreshGitContext(cwd: cwd, trigger: .other)
+        }
+    }
+
+    private func refreshLiveSessions() async {
+        let reader = liveSessions
+        let scan = await Task.detached(priority: .utility) { reader.scan() }.value
+        guard !Task.isCancelled else { return }
+        var sessions = sessionsByID
+        SessionReducer.reconcile(
+            &sessions, with: scan, ended: endedSessionIDs, now: Date(), maxIdle: Self.maxIdle)
+        endedSessionIDs.formIntersection(scan.running.keys)
+        guard sessions != sessionsByID else { return }
         let before = Set(sessionsByID.keys)
-        SessionReducer.prune(&sessionsByID, now: Date(), maxIdle: Self.maxIdle)
+        sessionsByID = sessions
         activityLog.retain(sessionIDs: Set(sessionsByID.keys))
         let dropped = before.subtracting(sessionsByID.keys)
         forgetTurnDiffs(sessionIds: dropped)
@@ -698,8 +737,6 @@ final class AppModel {
             replyAttachments[id] = nil
             replyNotices[id] = nil
         }
-        pruneGitContexts()
-        pruneTokens(keeping: Array(sessionsByID.values))
     }
 }
 

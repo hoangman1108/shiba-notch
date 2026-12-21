@@ -29,6 +29,11 @@
   any other shape, a timeout, a closed app or an error prints `{}` and Claude Code shows its own
   question. It uses the same `approvalWindowSeconds`. While it waits, the app or terminal does
   not show the question, so keep that window short.
+- The app also reads `~/.claude/sessions/*.json`, which Claude Code writes for each running
+  session, at launch, every minute, and every 3 seconds while one works. It lists sessions that
+  have sent no hook yet and drops crashed ones. For a terminal session without a hook it reads
+  `TERM_PROGRAM`, `__CFBundleIdentifier` and `TMUX_PANE` from the process. A session with no such
+  file, as in Codex, leaves after 30 minutes without an event.
 - After a `{}` from the question hook, Claude Code also sends a `PermissionRequest` for
   `AskUserQuestion`. The app answers that one `{}` at once, so the question is not offered a
   second time as an Allow/Deny banner.

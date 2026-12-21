@@ -29,7 +29,7 @@ extension AppModel {
     private func refreshLimits() async {
         let now = Date()
         let age = limitsReadAt.map { now.timeIntervalSince($0) } ?? .infinity
-        guard !sessions.isEmpty || age >= Self.idleLimitsAge else {
+        guard !activeSessions.isEmpty || age >= Self.idleLimitsAge else {
             planLimits = planLimits.compactMap { $0.current(at: now) }
             return
         }
@@ -102,7 +102,7 @@ extension AppModel {
 
     /// The window the header shows at any level; the wings show it only from the warning step.
     var fullestLimit: AgentLimitWindow? {
-        PlanLimits.ringWindow(in: planLimits, running: Set(sessions.map(\.agent)))
+        PlanLimits.ringWindow(in: planLimits, running: Set(activeSessions.map(\.agent)))
     }
 
     func showSessionsTab() {

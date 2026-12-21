@@ -36,6 +36,12 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
+        Release(version: nil, entries: [
+            Entry("Sessions lists every running Claude Code session, including ones that were "
+                + "open before ShibaNotch started. Ones idle for over 30 minutes move to the "
+                + "bottom instead of disappearing, and a crashed one leaves within a minute."),
+            Entry("Sessions that need you or are working move to the top of the list."),
+        ]),
         Release(version: "0.4.0", entries: [
             Entry("Cleaner now sizes simulator caches, iOS DeviceSupport and the CocoaPods, "
                 + "Gradle, npm and Yarn caches. DeviceSupport and Gradle stay out of Clean all, "
