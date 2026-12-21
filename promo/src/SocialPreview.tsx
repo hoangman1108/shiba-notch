@@ -1,7 +1,7 @@
-import {AbsoluteFill, Sequence} from 'remotion';
+import {AbsoluteFill} from 'remotion';
 import approvalBanner from '../../docs/images/banner-approval.png';
 import {UI} from './notch-ui';
-import {PixelSprite} from './PixelSprite';
+import {PixelSprite, type SpriteData} from './PixelSprite';
 import {SPRITES} from './sprites';
 import {COLORS, FONT, WALLPAPER} from './theme';
 import {Headline} from './ui';
@@ -12,9 +12,20 @@ const BEZEL = 20;
 const MENU_HEIGHT = 56;
 const MARGIN = 88;
 const HORN_CELL = 18;
-const PUFFED_CHEEK_FRAME = 10;
 const NOTCH = {width: 1000, height: 172};
 const BANNER_ROW = {x: 280, y: 88, width: 960, height: 66};
+const PUFFED_CHEEK_FRAME = 2;
+const NOTE = {rows: 5, column: 18};
+
+// The music note keeps its direction: mirrored, its heads sit on the wrong side of the stems.
+const HORN_FACING_LEFT: SpriteData = {
+  ...SPRITES.shibaHorn,
+  frames: SPRITES.shibaHorn.frames.slice(PUFFED_CHEEK_FRAME, PUFFED_CHEEK_FRAME + 1).map((rows) =>
+    rows.map((row, y) =>
+      y < NOTE.rows ? row.slice(NOTE.column).padEnd(row.length, '.') : [...row].reverse().join(''),
+    ),
+  ),
+};
 
 const MenuBar: React.FC = () => (
   <div
@@ -87,12 +98,10 @@ export const SocialPreview: React.FC = () => (
         living in your notch.
       </Headline>
     </div>
-    <Sequence from={-PUFFED_CHEEK_FRAME} layout="none">
-      <PixelSprite
-        sprite={SPRITES.shibaHorn}
-        size={SPRITES.shibaHorn.width * HORN_CELL}
-        style={{position: 'absolute', left: 786, bottom: -HORN_CELL}}
-      />
-    </Sequence>
+    <PixelSprite
+      sprite={HORN_FACING_LEFT}
+      size={HORN_FACING_LEFT.width * HORN_CELL}
+      style={{position: 'absolute', left: 794, bottom: -HORN_CELL}}
+    />
   </AbsoluteFill>
 );
