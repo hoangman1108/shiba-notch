@@ -400,11 +400,20 @@ final class AppModel {
     func focusAppName(sessionID: String) -> String? {
         if chat.codeChat(owning: sessionID) != nil { return "Chat" }
         guard let session = sessionsByID[sessionID] else { return nil }
-        return SessionFocuser.appName(for: session.focus, agent: session.agent)
+        return SessionFocuser.appName(
+            for: session.focus, agent: session.agent, installedApp: Self.installedApp)
+    }
+
+    private static func installedApp(bundleID: String) -> FocusApp? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map {
+            FocusApp(name: $0.deletingPathExtension().lastPathComponent, bundleID: bundleID)
+        }
     }
 
     func focus(target: FocusTarget, agent: ChatAgent = .claude) {
-        switch SessionFocuser.action(for: target, agent: agent) {
+        let action = SessionFocuser.action(
+            for: target, agent: agent, installedApp: Self.installedApp)
+        switch action {
         case let .openURL(url):
             if !NSWorkspace.shared.open(url) {
                 Self.log.error("Could not open \(url.absoluteString, privacy: .public)")

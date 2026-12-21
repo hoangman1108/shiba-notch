@@ -3,6 +3,16 @@ import Testing
 
 @testable import NotchCore
 
+extension SessionFocuser {
+    static func action(for target: FocusTarget, agent: ChatAgent = .claude) -> FocusAction {
+        action(for: target, agent: agent) { _ in nil }
+    }
+
+    static func appName(for target: FocusTarget, agent: ChatAgent = .claude) -> String {
+        appName(for: target, agent: agent) { _ in nil }
+    }
+}
+
 @Suite struct SessionFocuserTests {
     private let ghostty = FocusApp(name: "Ghostty", bundleID: "com.mitchellh.ghostty")
 
@@ -75,6 +85,7 @@ import Testing
         ("Apple_Terminal", "com.apple.Terminal"),
         ("WezTerm", "com.github.wez.wezterm"),
         ("vscode", "com.microsoft.VSCode"),
+        ("rex", "com.superlogical.rex"),
     ])
     func knownTermProgramActivatesItsApp(termProgram: String, bundleID: String) {
         let action = SessionFocuser.action(for: FocusTarget(termProgram: termProgram))
@@ -89,6 +100,67 @@ import Testing
     func unknownTermProgramActivatesClaude(termProgram: String) {
         let action = SessionFocuser.action(for: FocusTarget(termProgram: termProgram))
         #expect(action == .activate(.claude))
+    }
+
+    private static let cmux = FocusApp(name: "cmux", bundleID: "com.cmuxterm.app")
+
+    private func action(for target: FocusTarget) -> FocusAction {
+        SessionFocuser.action(for: target) { $0 == Self.cmux.bundleID ? Self.cmux : nil }
+    }
+
+    @Test(arguments: ["ghostty", "Hyper", nil] as [String?])
+    func installedBundleIDWinsOverTermProgram(termProgram: String?) {
+        let target = FocusTarget(termProgram: termProgram, appBundleId: "com.cmuxterm.app")
+        #expect(action(for: target) == .activate(Self.cmux))
+        let name = SessionFocuser.appName(for: target) { _ in Self.cmux }
+        #expect(name == "cmux")
+    }
+
+    @Test func termProgramWinsOverTheInheritedIDOfAnotherKnownTerminal() {
+        let target = FocusTarget(termProgram: "WezTerm", appBundleId: ghostty.bundleID)
+        let action = SessionFocuser.action(for: target) { _ in ghostty }
+        #expect(action == .activate(FocusApp(name: "WezTerm", bundleID: "com.github.wez.wezterm")))
+    }
+
+    @Test func aCodexInsideTheClaudeAppOpensClaude() {
+        let target = FocusTarget(appBundleId: FocusApp.claude.bundleID)
+        let action = SessionFocuser.action(for: target, agent: .codex) { _ in .claude }
+        #expect(action == .activate(.claude))
+    }
+
+    @Test func rexIgnoresTheBundleIDOfTheTerminalThatStartedItsServer() {
+        let target = FocusTarget(termProgram: "rex", appBundleId: "com.cmuxterm.app")
+        #expect(action(for: target) == .activate(.rex))
+    }
+
+    @Test func bundleIDOfAnAppNotInstalledFallsBackToTermProgram() {
+        let target = FocusTarget(termProgram: "ghostty", appBundleId: "no.such.app")
+        #expect(action(for: target) == .activate(ghostty))
+    }
+
+    @Test(arguments: [
+        "", "com.cmuxterm.app\n", "../cmux", "com cmux", String(repeating: "a", count: 156),
+    ])
+    func invalidBundleIDIsNeverLookedUp(id: String) {
+        let target = FocusTarget(termProgram: "ghostty", appBundleId: id)
+        let action = SessionFocuser.action(for: target) { _ in Self.cmux }
+        #expect(action == .activate(ghostty))
+    }
+
+    /// A tmux server keeps the environment of the terminal that started it, which may not be
+    /// the one attached now.
+    @Test func tmuxPaneIgnoresTheBundleID() {
+        let target = FocusTarget(
+            termProgram: "tmux", appBundleId: "com.cmuxterm.app", tmuxPane: "%3")
+        #expect(action(for: target) == .tmux(pane: "%3", thenActivate: nil))
+    }
+
+    @Test func desktopSessionIgnoresTheBundleID() throws {
+        let target = FocusTarget(
+            hostSessionId: "local_a", entrypoint: "claude-desktop",
+            appBundleId: "com.cmuxterm.app")
+        let url = try #require(URL(string: "claude://code/continue?session=local_a"))
+        #expect(action(for: target) == .openURL(url))
     }
 
     @Test func emptyTargetActivatesClaude() {

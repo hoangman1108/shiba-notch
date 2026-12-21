@@ -111,14 +111,14 @@ public enum ChatCommand {
         return arguments
     }
 
-    /// Variables that tie a process to the Claude session that launched ShibaNotch (a dev run
-    /// from inside one). Passed on, they would make a chat's hooks focus or reply to that
-    /// session instead of the chat. Provider settings such as Bedrock stay.
+    /// Variables that tie a process to ShibaNotch itself (its bundle id) or to the Claude
+    /// session that launched it (a dev run from inside one). Passed on, they would make a chat's hooks focus the notch, or
+    /// focus or reply to that session instead of the chat. Provider settings such as Bedrock stay.
     static let hostSessionVariables: Set<String> = [
         "CLAUDECODE", "CLAUDE_PID", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID",
         "CLAUDE_CODE_HOST_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR",
         "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
-        "CLAUDE_CODE_SESSION_ATTENDED",
+        "CLAUDE_CODE_SESSION_ATTENDED", "__CFBundleIdentifier",
     ]
 
     public static func environment(_ base: [String: String], mode: ChatMode) -> [String: String] {

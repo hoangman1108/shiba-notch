@@ -92,9 +92,10 @@ import Testing
         let base = [
             "CLAUDE_CODE_SESSION_ID": "host", "CLAUDE_CODE_ENTRYPOINT": "sdk",
             "CLAUDE_CODE_MESSAGING_SOCKET": "/tmp/s", "CLAUDE_CODE_USE_BEDROCK": "1",
-            "PATH": "/bin",
+            "PATH": "/bin", "__CFBundleIdentifier": "dev.shiba.notch",
         ]
         let ask = ChatCommand.environment(base, mode: .ask)
+        #expect(ask["__CFBundleIdentifier"] == nil)
         #expect(ask["CLAUDE_CODE_SESSION_ID"] == nil)
         #expect(ask["CLAUDE_CODE_ENTRYPOINT"] == nil)
         #expect(ask["CLAUDE_CODE_MESSAGING_SOCKET"] == nil)

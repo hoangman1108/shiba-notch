@@ -11,9 +11,12 @@
   prompt as usual. If nobody clicks in the notch within `approvalWindowSeconds` (default 30,
   set in `~/.config/shiba-notch/config.json`), the app answers `{}` the same way.
 - Both modes add a `focus` object to the payload with `host_session_id`, `entrypoint`,
-  `term_program`, `tmux_pane` and `messaging_socket`, read from
-  `CLAUDE_CODE_HOST_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, `TERM_PROGRAM`, `TMUX_PANE` and
-  `CLAUDE_CODE_MESSAGING_SOCKET`; unset ones are left out. The messaging socket is where a
+  `term_program`, `app_bundle_id`, `tmux_pane` and `messaging_socket`, read from
+  `CLAUDE_CODE_HOST_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, `TERM_PROGRAM`,
+  `__CFBundleIdentifier`, `TMUX_PANE` and `CLAUDE_CODE_MESSAGING_SOCKET`; unset ones are left
+  out. macOS sets `__CFBundleIdentifier` for the terminal app, so outside tmux a terminal the
+  app has no entry for still comes forward, as does one whose `TERM_PROGRAM` names another app
+  (cmux says `ghostty`). The messaging socket is where a
   reply typed in the notch is sent. `CLAUDE_CODE_MESSAGING_TOKEN` is deliberately not
   forwarded: without it the session frames a notch reply as a message from another sender. Clicking a
   session row uses it to switch the Claude desktop app to that session, or to switch the tmux
@@ -135,8 +138,10 @@ rows:
 - The second word, `codex`, makes the script send an `X-Shiba-Agent: codex` header, and the
   app marks the session as Codex. It also drops `CLAUDE_CODE_HOST_SESSION_ID`,
   `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_MESSAGING_SOCKET`, which a Codex started from inside
-  a Claude Code session inherits; only `TERM_PROGRAM` and `TMUX_PANE` describe a Codex session.
-  With no known terminal, Open brings the ChatGPT app (Codex's desktop app) forward.
+  a Claude Code session inherits; only `TERM_PROGRAM`, `__CFBundleIdentifier` and `TMUX_PANE`
+  describe a Codex session. Open brings forward the app Codex runs in, which is Claude for a
+  Codex started inside the Claude desktop app; with no known app, it opens ChatGPT (Codex's
+  desktop app).
 - New groups go after the ones already in the file. Codex records trust per hook as
   `<file>:<event>:<group>:<hook>`, so hooks already there keep their position and their trust.
   Disconnect can move hooks added after ShibaNotch's up a slot, and Codex then asks to trust
