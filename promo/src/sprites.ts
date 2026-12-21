@@ -8,6 +8,7 @@ import martiniOlive from './data/martini-olive.json';
 import otterSleep from './data/otter-sleep.json';
 import rabbitRun from './data/rabbit-run.json';
 import shibaAsk from './data/shiba-ask.json';
+import shibaHorn from './data/shiba-horn.json';
 import shibaMark from './data/shiba-mark.json';
 import type {SpriteData} from './PixelSprite';
 
@@ -22,6 +23,7 @@ export const SPRITES = {
   otterSleep: otterSleep as SpriteData,
   rabbitRun: rabbitRun as SpriteData,
   shibaAsk: shibaAsk as SpriteData,
+  shibaHorn: shibaHorn as SpriteData,
 };
 
 export const SHIBA_MARK: string[] = shibaMark;
