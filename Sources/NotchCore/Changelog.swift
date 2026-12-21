@@ -36,7 +36,7 @@ public enum Changelog {
     }
 
     public static let releases: [Release] = [
-        Release(version: nil, entries: [
+        Release(version: "0.4.0", entries: [
             Entry("Cleaner now sizes simulator caches, iOS DeviceSupport and the CocoaPods, "
                 + "Gradle, npm and Yarn caches. DeviceSupport and Gradle stay out of Clean all, "
                 + "since they take a while to come back.",
