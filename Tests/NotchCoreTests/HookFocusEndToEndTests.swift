@@ -77,6 +77,7 @@ private let focusEnv = [
     "CLAUDE_CODE_HOST_SESSION_ID": "local_0259fd01-51f9-40d0-9f78-1067df784ff6",
     "CLAUDE_CODE_ENTRYPOINT": "claude-desktop",
     "TERM_PROGRAM": "ghostty",
+    "__CFBundleIdentifier": "com.cmuxterm.app",
     "TMUX_PANE": "%7",
     "CLAUDE_CODE_MESSAGING_SOCKET": "/tmp/cc-socks/4242.sock",
     "CLAUDE_CODE_MESSAGING_TOKEN": "tok-e2e",
@@ -102,6 +103,7 @@ private let prompt = #"""
             hostSessionId: "local_0259fd01-51f9-40d0-9f78-1067df784ff6",
             entrypoint: "claude-desktop",
             termProgram: "ghostty",
+            appBundleId: "com.cmuxterm.app",
             tmuxPane: "%7",
             messagingSocket: "/tmp/cc-socks/4242.sock"
         ))

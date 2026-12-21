@@ -33,6 +33,7 @@ add_focus() {
       --arg host_session_id "${CLAUDE_CODE_HOST_SESSION_ID:-}" \
       --arg entrypoint "${CLAUDE_CODE_ENTRYPOINT:-}" \
       --arg term_program "${TERM_PROGRAM:-}" \
+      --arg app_bundle_id "${__CFBundleIdentifier:-}" \
       --arg tmux_pane "${TMUX_PANE:-}" \
       --arg messaging_socket "${CLAUDE_CODE_MESSAGING_SOCKET:-}" \
       '. + {focus: ($ARGS.named | with_entries(select(.value != "")))}'
@@ -41,7 +42,8 @@ add_focus() {
 import json, os, sys
 payload = json.load(sys.stdin)
 names = {"host_session_id": "CLAUDE_CODE_HOST_SESSION_ID", "entrypoint": "CLAUDE_CODE_ENTRYPOINT",
-         "term_program": "TERM_PROGRAM", "tmux_pane": "TMUX_PANE",
+         "term_program": "TERM_PROGRAM", "app_bundle_id": "__CFBundleIdentifier",
+         "tmux_pane": "TMUX_PANE",
          "messaging_socket": "CLAUDE_CODE_MESSAGING_SOCKET"}
 payload["focus"] = {key: os.environ[var] for key, var in names.items() if os.environ.get(var)}
 json.dump(payload, sys.stdout, separators=(",", ":"))

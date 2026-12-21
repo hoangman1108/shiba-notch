@@ -28,6 +28,11 @@ import Testing
         #expect(focus.messagingSocket == "/tmp/cc-socks/42.sock")
     }
 
+    @Test func mergeKeepsTheBundleIDAnEventLeftOut() {
+        let old = FocusTarget(appBundleId: "com.cmuxterm.app")
+        #expect(old.merged(with: FocusTarget()) == old)
+    }
+
     @Test func mergeKeepsTheSocketAnEventLeftOut() {
         let old = FocusTarget(messagingSocket: "/tmp/cc-socks/1.sock")
         #expect(old.merged(with: FocusTarget(tmuxPane: "%1")) == FocusTarget(

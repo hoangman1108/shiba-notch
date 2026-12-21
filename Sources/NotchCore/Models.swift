@@ -85,6 +85,8 @@ public struct FocusTarget: Codable, Sendable, Equatable {
     public var hostSessionId: String?
     public var entrypoint: String?
     public var termProgram: String?
+    /// `__CFBundleIdentifier`: macOS sets it for an app it launches, and the shells inherit it.
+    public var appBundleId: String?
     public var tmuxPane: String?
     /// `CLAUDE_CODE_MESSAGING_SOCKET`: the session's inbox socket, used to send it a reply.
     public var messagingSocket: String?
@@ -93,6 +95,7 @@ public struct FocusTarget: Codable, Sendable, Equatable {
         case hostSessionId = "host_session_id"
         case entrypoint
         case termProgram = "term_program"
+        case appBundleId = "app_bundle_id"
         case tmuxPane = "tmux_pane"
         case messagingSocket = "messaging_socket"
     }
@@ -101,12 +104,14 @@ public struct FocusTarget: Codable, Sendable, Equatable {
         hostSessionId: String? = nil,
         entrypoint: String? = nil,
         termProgram: String? = nil,
+        appBundleId: String? = nil,
         tmuxPane: String? = nil,
         messagingSocket: String? = nil
     ) {
         self.hostSessionId = hostSessionId
         self.entrypoint = entrypoint
         self.termProgram = termProgram
+        self.appBundleId = appBundleId
         self.tmuxPane = tmuxPane
         self.messagingSocket = messagingSocket
     }
@@ -118,6 +123,7 @@ public struct FocusTarget: Codable, Sendable, Equatable {
             hostSessionId: Self.nonEmpty(newer.hostSessionId) ?? hostSessionId,
             entrypoint: Self.nonEmpty(newer.entrypoint) ?? entrypoint,
             termProgram: Self.nonEmpty(newer.termProgram) ?? termProgram,
+            appBundleId: Self.nonEmpty(newer.appBundleId) ?? appBundleId,
             tmuxPane: Self.nonEmpty(newer.tmuxPane) ?? tmuxPane,
             messagingSocket: Self.nonEmpty(newer.messagingSocket) ?? messagingSocket
         )

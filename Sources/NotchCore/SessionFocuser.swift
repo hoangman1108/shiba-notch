@@ -14,6 +14,7 @@ public struct FocusApp: Sendable, Equatable {
     public static let claude = FocusApp(name: "Claude", bundleID: "com.anthropic.claudefordesktop")
     /// The desktop app that runs Codex sessions ships as ChatGPT under Codex's bundle id.
     public static let codex = FocusApp(name: "ChatGPT", bundleID: "com.openai.codex")
+    static let rex = FocusApp(name: "Rex", bundleID: "com.superlogical.rex")
 }
 
 public enum FocusAction: Sendable, Equatable {
@@ -26,6 +27,9 @@ public enum FocusAction: Sendable, Equatable {
 /// Turns hook-reported data into an action. Every value is validated here because it comes
 /// from a hook payload, and it ends up in a URL or a tmux argument.
 public enum SessionFocuser {
+    /// Looks up a bundle id; nil when no such app is installed.
+    public typealias InstalledApp = (String) -> FocusApp?
+
     /// TERM_PROGRAM values of terminals the notch knows how to activate. Inside tmux the value is
     /// "tmux", which is deliberately absent: it names no app.
     static let terminals: [String: FocusApp] = [
@@ -34,11 +38,15 @@ public enum SessionFocuser {
         "Apple_Terminal": FocusApp(name: "Terminal", bundleID: "com.apple.Terminal"),
         "WezTerm": FocusApp(name: "WezTerm", bundleID: "com.github.wez.wezterm"),
         "vscode": FocusApp(name: "Visual Studio Code", bundleID: "com.microsoft.VSCode"),
+        "rex": .rex,
     ]
 
     static let desktopEntrypoint = "claude-desktop"
 
-    public static func action(for target: FocusTarget, agent: ChatAgent = .claude) -> FocusAction {
+    public static func action(
+        for target: FocusTarget, agent: ChatAgent = .claude,
+        installedApp: InstalledApp = { _ in nil }
+    ) -> FocusAction {
         // A CLI started from inside a desktop session can inherit the host id; only a session
         // the desktop app runs itself should open the desktop app.
         if target.entrypoint == desktopEntrypoint, let id = target.hostSessionId,
@@ -50,12 +58,27 @@ public enum SessionFocuser {
         if let pane = target.tmuxPane, isValidPane(pane) {
             return .tmux(pane: pane, thenActivate: terminal)
         }
-        return .activate(terminal ?? (agent == .codex ? .codex : .claude))
+        let app = hostApp(of: target, named: terminal, installedApp: installedApp)
+        return .activate(app ?? (agent == .codex ? .codex : .claude))
+    }
+
+    /// The bundle id goes first because terminals borrow TERM_PROGRAM: cmux says "ghostty" and
+    /// Cursor "vscode". Rex's shells belong to a server that can inherit the id of whatever
+    /// terminal started it, so there the name is the one to trust.
+    private static func hostApp(
+        of target: FocusTarget, named: FocusApp?, installedApp: InstalledApp
+    ) -> FocusApp? {
+        if named == .rex { return named }
+        guard let id = target.appBundleId, isValidBundleID(id) else { return named }
+        return installedApp(id) ?? named
     }
 
     /// The app "Open session" brings forward, for an "Open in Ghostty" label.
-    public static func appName(for target: FocusTarget, agent: ChatAgent = .claude) -> String {
-        switch action(for: target, agent: agent) {
+    public static func appName(
+        for target: FocusTarget, agent: ChatAgent = .claude,
+        installedApp: InstalledApp = { _ in nil }
+    ) -> String {
+        switch action(for: target, agent: agent, installedApp: installedApp) {
         case .openURL: FocusApp.claude.name
         case let .tmux(_, app): app?.name ?? "tmux"
         case let .activate(app): app.name
@@ -66,6 +89,10 @@ public enum SessionFocuser {
     // newline, which would let "local_x\n" into the URL.
     static func isValidHostSessionID(_ id: String) -> Bool {
         id.wholeMatch(of: /local_[A-Za-z0-9-]{1,64}/) != nil
+    }
+
+    static func isValidBundleID(_ id: String) -> Bool {
+        id.wholeMatch(of: /[A-Za-z0-9.-]{1,155}/) != nil
     }
 
     static func isValidPane(_ pane: String) -> Bool {
