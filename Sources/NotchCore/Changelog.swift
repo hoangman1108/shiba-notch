@@ -40,7 +40,7 @@ public enum Changelog {
             Entry("Storage's safe-to-reclaim total no longer counts the pnpm store and Homebrew "
                 + "cache: their tools keep what projects still use, so those tiles now read "
                 + "\"Cleaned by pnpm\" or \"Cleaned by brew\" instead.",
-                  media: .screenshot("panel-cleaner.png")),
+                  pullRequest: 85, media: .screenshot("panel-cleaner.png")),
             Entry("Before / After shows only the latest turn's images, leaves out pages that "
                   + "did not change or are JSON, and its right arrow goes to the next turn.",
                   pullRequest: 84),
