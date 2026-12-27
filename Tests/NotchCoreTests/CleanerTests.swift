@@ -225,10 +225,21 @@ private struct Harness {
         let h = Harness()
         let cache = try #require(entry(id))
         let folder = try #require(cache.path)
-        h.fs.state.withLock { $0.children[folder] = [folder + "/A-1", folder + "/B-2"] }
+        h.fs.state.withLock {
+            $0.existing.insert(folder)
+            $0.children[folder] = [folder + "/A-1", folder + "/B-2"]
+        }
         try await h.cleaner.clean(cache)
         #expect(h.fs.trashed == [folder + "/A-1", folder + "/B-2"])
         #expect(h.runner.calls.isEmpty)
+    }
+
+    @Test func missingCacheFolderIsAlreadyClean() async throws {
+        let h = Harness()
+        let cache = try #require(entry("cocoapods"))
+        #expect(!h.fs.exists(try #require(cache.path)))
+        try await h.cleaner.clean(cache)
+        #expect(h.fs.trashed.isEmpty && h.runner.calls.isEmpty)
     }
 
     @Test(arguments: [
@@ -306,6 +317,7 @@ private struct Harness {
         let h = Harness()
         h.fs.state.withLock {
             $0.symlinks["\(home)/.bun/install/cache"] = "\(home)/.cache/huggingface"
+            $0.existing.insert("\(home)/.bun/install/cache")
             $0.children["\(home)/.bun/install/cache"] = ["\(home)/.bun/install/cache/hub"]
         }
         let bun = try #require(CacheCatalog.entries(home: home).first { $0.id == "bun-cache" })
