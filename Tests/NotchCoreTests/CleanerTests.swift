@@ -254,6 +254,14 @@ private struct Harness {
         #expect(h.fs.trashed.isEmpty)
     }
 
+    @Test func commandNamesItsToolByFileName() throws {
+        let command = CleanCommand(
+            candidates: ["/opt/homebrew/bin/pnpm", "/usr/local/bin/pnpm"],
+            arguments: ["store", "prune"])
+        #expect(command.tool == "pnpm")
+        #expect(command.display == "pnpm store prune")
+    }
+
     @Test func missingToolIsReported() async throws {
         let h = Harness()
         h.fs.state.withLock { $0.executables = [] }
