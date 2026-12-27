@@ -37,6 +37,8 @@ public enum Changelog {
 
     public static let releases: [Release] = [
         Release(version: nil, entries: [
+            Entry("Storage no longer shows an error when ~/hconfig/repos.conf is missing; it "
+                + "notes that there are no worktrees to scan and still lists the caches."),
             Entry("Before / After shows only the latest turn's images, leaves out pages that "
                   + "did not change or are JSON, and its right arrow goes to the next turn.",
                   pullRequest: 84),
