@@ -51,6 +51,8 @@ final class CleanerModel {
     private(set) var confirmation: CleanerConfirmation?
     private(set) var isWorking = false
     private(set) var actionError: String?
+    /// True after a scan found no repos.conf, so the worktree list is empty by design.
+    private(set) var hasNoReposConf = false
     let caches: [CacheEntry]
 
     @ObservationIgnored var sessionPaths: () -> [String] = { [] }
@@ -229,7 +231,7 @@ final class CleanerModel {
         let scanner = scanner
         let repos: [RepoEntry]
         do {
-            repos = try readRepos()
+            repos = try readRepos() ?? []
         } catch {
             Self.log.error("No repos.conf for \(path, privacy: .public): \(error, privacy: .public)")
             return nil
@@ -370,15 +372,17 @@ final class CleanerModel {
         if selection == .worktree(row.path) { selection = nil }
     }
 
-    private func readRepos() throws -> [RepoEntry] {
-        let text = try String(contentsOf: ReposConf.defaultURL, encoding: .utf8)
-        return ReposConf.parse(text, home: home)
+    private func readRepos() throws -> [RepoEntry]? {
+        try ReposConf.load(from: ReposConf.defaultURL, home: home)
     }
 
     private func loadRepos() -> [RepoEntry] {
         do {
-            return try readRepos()
+            let repos = try readRepos()
+            hasNoReposConf = repos == nil
+            return repos ?? []
         } catch {
+            hasNoReposConf = false
             actionError = "Could not read \(ReposConf.defaultURL.path): "
                 + error.localizedDescription
             return []

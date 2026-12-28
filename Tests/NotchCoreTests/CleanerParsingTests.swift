@@ -3,6 +3,29 @@ import Testing
 @testable import NotchCore
 
 @Suite struct ReposConfTests {
+    @Test func missingFileMeansNoRepos() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathComponent("repos.conf")
+        #expect(try ReposConf.load(from: url, home: "/h") == nil)
+    }
+
+    @Test func unreadableFileStillThrows() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(throws: (any Error).self) { try ReposConf.load(from: folder, home: "/h") }
+    }
+
+    @Test func loadsEntriesFromAFile() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + "-repos.conf")
+        try "app|https://example.com/app.git|~/app"
+            .write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(try ReposConf.load(from: url, home: "/h")?.map(\.path) == ["/h/app"])
+    }
+
     @Test func parsesEntriesAndExpandsHome() {
         let text = """
             # Repos bootstrap.sh clones
