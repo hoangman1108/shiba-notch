@@ -41,6 +41,9 @@ public enum Changelog {
                 + "cache: their tools keep what projects still use, so those tiles now read "
                 + "\"Cleaned by pnpm\" or \"Cleaned by brew\" instead.",
                   pullRequest: 85, media: .screenshot("panel-cleaner.png")),
+            Entry("Storage no longer shows an error when ~/hconfig/repos.conf is missing; it "
+                + "notes that there are no worktrees to scan and still lists the caches.",
+                  pullRequest: 86),
             Entry("Before / After shows only the latest turn's images, leaves out pages that "
                   + "did not change or are JSON, and its right arrow goes to the next turn.",
                   pullRequest: 84),

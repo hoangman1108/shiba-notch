@@ -19,6 +19,16 @@ public enum ReposConf {
             .appendingPathComponent("hconfig/repos.conf")
     }
 
+    /// The repos in the file at `url`, or nil when there is no such file: not having one means no
+    /// repos are set up, not an error. Any other read failure still throws.
+    public static func load(from url: URL, home: String) throws -> [RepoEntry]? {
+        do {
+            return parse(try String(contentsOf: url, encoding: .utf8), home: home)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
+    }
+
     /// Skips comments, blank lines and lines without exactly three non-empty fields; the file
     /// is shared with shell scripts, so a malformed line must not hide the rest.
     public static func parse(_ text: String, home: String) -> [RepoEntry] {

@@ -223,6 +223,12 @@ private struct WorktreeHeatmap: View {
                     repoGroup(scan.repo, rows: model.ordered(rows))
                 }
             }
+            if model.hasNoReposConf {
+                Text("No worktrees to scan: list repos in ~/hconfig/repos.conf")
+                    .font(.caption2)
+                    .foregroundStyle(Theme.textTertiary)
+                    .padding(.horizontal, 8)
+            }
             if !quietRepos.isEmpty {
                 Text(quietRepos.joined(separator: " · "))
                     .font(.caption2)
